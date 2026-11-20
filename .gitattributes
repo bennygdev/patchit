@@ -1,0 +1,19 @@
+# LF in the repo and in working trees on every OS, so Windows checkouts make no CRLF diffs
+* text=auto eol=lf
+
+# Windows-only scripts need CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files: no line-ending conversion and no text diffs
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.webp  binary
+*.woff2 binary
+*.pdf   binary
+*.zip   binary
+*.gz    binary
