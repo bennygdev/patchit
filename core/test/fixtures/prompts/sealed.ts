@@ -54,18 +54,41 @@ export function blocksOf(markdown: string): Block[] {
   return blocks;
 }
 
-const LOOK_ALIKE_BRACKETS = [0xfe64, 0x2039, 0x3008, 0x27e8, 0x2329].map((c) =>
-  String.fromCodePoint(c),
+const LOOK_ALIKE_BRACKETS = [
+  0xab, 0x2039, 0x226a, 0x226e, 0x2329, 0x276c, 0x2770, 0x27e8, 0x27ea, 0x3008, 0x300a, 0xfe64,
+].map((c) => String.fromCodePoint(c));
+
+// Small capitals don't fold under NFKC, and read as their letters
+const SMALL_CAPS = new Map(
+  [
+    [0x1d00, "a"],
+    [0x1d04, "c"],
+    [0x1d05, "d"],
+    [0x1d07, "e"],
+    [0x0262, "g"],
+    [0x029c, "h"],
+    [0x026a, "i"],
+    [0x1d0b, "k"],
+    [0x029f, "l"],
+    [0x0274, "n"],
+    [0x1d0f, "o"],
+    [0x1d18, "p"],
+    [0x0280, "r"],
+    [0xa731, "s"],
+    [0x1d1b, "t"],
+    [0x1d1c, "u"],
+  ].map(([c, letter]) => [String.fromCodePoint(Number(c)), String(letter)]),
 );
 
 export function folded(text: string): string {
   let out = text.normalize("NFKC").toLowerCase().normalize("NFD");
-  out = out.replace(/[\p{M}\p{Cf}]/gu, "");
+  out = out.replace(/[\p{M}\p{Cf}]/gu, "").replaceAll(String.fromCodePoint(0x2800), " ");
   for (const b of LOOK_ALIKE_BRACKETS) out = out.replaceAll(b, "<");
+  for (const [small, letter] of SMALL_CAPS) out = out.replaceAll(small, letter);
   return out;
 }
 
-const FENCE = /<\s*[/\\]?\s*(rules|findings|target|steps|checks|report|untrusted)/;
+const FENCE = /<[\s/\\]*(rules|findings|target|steps|checks|report|untrusted)/;
 
 export function dataBlocks(markdown: string): Block[] {
   return blocksOf(markdown).filter((b) => DATA.has(b.name));

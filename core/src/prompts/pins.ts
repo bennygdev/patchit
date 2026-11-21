@@ -1,3 +1,4 @@
+import { API_VERSION } from "../github/rest.ts";
 import { safeValue } from "./values.ts";
 
 export type UsesRef = { action: string; ref: string };
@@ -39,7 +40,7 @@ export async function lookupSha(
   const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${ref}`;
   const headers: Record<string, string> = {
     accept: SHA_MEDIA_TYPE,
-    "x-github-api-version": "2022-11-28",
+    "x-github-api-version": API_VERSION,
   };
   if (token !== null) headers.authorization = `Bearer ${token}`;
   try {

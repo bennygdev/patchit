@@ -153,10 +153,11 @@ export function excerptPart(
   redact(lines, path, secrets);
   const available = new Set(lines.keys());
   const picked = pickLines(available, findings);
+  // Escaped as one text, so a bracket at the end of one line and a name on the next still count
   const blocks = runs(picked).map(([a, b]) => {
     const text = [];
-    for (let n = a; n <= b; n++) text.push(escapeFences(clipLine(lines.get(n) ?? "")));
-    return `<untrusted-file path="${attribute(path)}" lines="${a}-${b}">\n${text.join("\n")}\n</untrusted-file>`;
+    for (let n = a; n <= b; n++) text.push(clipLine(lines.get(n) ?? ""));
+    return `<untrusted-file path="${attribute(path)}" lines="${a}-${b}">\n${escapeFences(text.join("\n"))}\n</untrusted-file>`;
   });
   const cut: string[] = [];
   let note: string | null = null;

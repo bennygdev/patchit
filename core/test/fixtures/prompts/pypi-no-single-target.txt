@@ -23,7 +23,7 @@ From patchit 0.1.0's scan of `harbour-scripts` on 2026-11-21.
 patchit couldn't work out one version of `requests`. Each advisory's fixed versions:
 - PYSEC-2026-11, CVE-2026-1011: `2.20.0`
 - GHSA-j8r2-6x86-q33q, CVE-2026-1012: `2.31.0`
-These versions weren't checked against malicious-package records.
+patchit checked these versions against OSV's malicious-package records, and left out any that have one.
 </target>
 
 <untrusted-advisory id="PYSEC-2026-11" source="https://osv.dev/vulnerability/PYSEC-2026-11">

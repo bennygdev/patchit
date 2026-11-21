@@ -74,6 +74,56 @@
     "desc": "overly broad permissions",
     "url": "https://docs.zizmor.sh/audits/#excessive-permissions",
     "determinations": {
+      "confidence": "Medium",
+      "severity": "Medium",
+      "persona": "Pedantic"
+    },
+    "locations": [
+      {
+        "symbolic": {
+          "key": {
+            "Local": {
+              "verbatim_path": "C:\\scan\\bad\\.github\\workflows\\bad.yml"
+            }
+          },
+          "annotation": "default permissions used due to no permissions: block",
+          "route": {
+            "route": []
+          },
+          "feature_kind": "Normal",
+          "kind": "Primary"
+        },
+        "concrete": {
+          "location": {
+            "start_point": {
+              "row": 0,
+              "column": 0
+            },
+            "end_point": {
+              "row": 15,
+              "column": 0
+            },
+            "offset_span": {
+              "start": 0,
+              "end": 393
+            }
+          },
+          "feature": "name: bad\non:\n  pull_request_target:\n  issues:\n    types: [opened]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    permissions: write-all\n    steps:\n      # PLANTED-COMMENT-TEXT-c41e\n      - uses: actions/checkout@v4\n      - name: Greet\n        run: echo \"${{ github.event.issue.title }} PLANTED-WORKFLOW-TEXT-7f3a\"\n      - uses: aquasecurity/trivy-action@0.28.0 # zizmor: ignore[unpinned-uses]\n",
+          "comments": [
+            "# PLANTED-COMMENT-TEXT-c41e",
+            "# zizmor: ignore[unpinned-uses]"
+          ]
+        }
+      }
+    ],
+    "ignored": false,
+    "fixes": []
+  },
+  {
+    "ident": "excessive-permissions",
+    "desc": "overly broad permissions",
+    "url": "https://docs.zizmor.sh/audits/#excessive-permissions",
+    "determinations": {
       "confidence": "High",
       "severity": "High",
       "persona": "Regular"
@@ -669,6 +719,151 @@
       }
     ],
     "ignored": true,
+    "fixes": []
+  },
+  {
+    "ident": "anonymous-definition",
+    "desc": "workflow or action definition without a name",
+    "url": "https://docs.zizmor.sh/audits/#anonymous-definition",
+    "determinations": {
+      "confidence": "High",
+      "severity": "Informational",
+      "persona": "Pedantic"
+    },
+    "locations": [
+      {
+        "symbolic": {
+          "key": {
+            "Local": {
+              "verbatim_path": "C:\\scan\\bad\\.github\\workflows\\bad.yml"
+            }
+          },
+          "annotation": "this job",
+          "route": {
+            "route": [
+              {
+                "Key": "jobs"
+              },
+              {
+                "Key": "build"
+              }
+            ]
+          },
+          "feature_kind": "KeyOnly",
+          "kind": "Primary"
+        },
+        "concrete": {
+          "location": {
+            "start_point": {
+              "row": 6,
+              "column": 2
+            },
+            "end_point": {
+              "row": 6,
+              "column": 7
+            },
+            "offset_span": {
+              "start": 75,
+              "end": 80
+            }
+          },
+          "feature": "build",
+          "comments": []
+        }
+      }
+    ],
+    "ignored": false,
+    "fixes": []
+  },
+  {
+    "ident": "concurrency-limits",
+    "desc": "insufficient job-level concurrency limits",
+    "url": "https://docs.zizmor.sh/audits/#concurrency-limits",
+    "determinations": {
+      "confidence": "High",
+      "severity": "Low",
+      "persona": "Pedantic"
+    },
+    "locations": [
+      {
+        "symbolic": {
+          "key": {
+            "Local": {
+              "verbatim_path": "C:\\scan\\bad\\.github\\workflows\\bad.yml"
+            }
+          },
+          "annotation": "workflow is missing concurrency setting",
+          "route": {
+            "route": [
+              {
+                "Key": "on"
+              }
+            ]
+          },
+          "feature_kind": "Normal",
+          "kind": "Primary"
+        },
+        "concrete": {
+          "location": {
+            "start_point": {
+              "row": 1,
+              "column": 0
+            },
+            "end_point": {
+              "row": 4,
+              "column": 19
+            },
+            "offset_span": {
+              "start": 10,
+              "end": 66
+            }
+          },
+          "feature": "on:\n  pull_request_target:\n  issues:\n    types: [opened]",
+          "comments": []
+        }
+      },
+      {
+        "symbolic": {
+          "key": {
+            "Local": {
+              "verbatim_path": "C:\\scan\\bad\\.github\\workflows\\bad.yml"
+            }
+          },
+          "annotation": "job affected by missing workflow concurrency",
+          "route": {
+            "route": [
+              {
+                "Key": "jobs"
+              },
+              {
+                "Key": "build"
+              }
+            ]
+          },
+          "feature_kind": "KeyOnly",
+          "kind": "Related"
+        },
+        "concrete": {
+          "location": {
+            "start_point": {
+              "row": 6,
+              "column": 2
+            },
+            "end_point": {
+              "row": 6,
+              "column": 7
+            },
+            "offset_span": {
+              "start": 75,
+              "end": 80
+            }
+          },
+          "feature": "build",
+          "comments": []
+        }
+      }
+    ],
+    "ignored": false,
     "fixes": []
   }
 ]

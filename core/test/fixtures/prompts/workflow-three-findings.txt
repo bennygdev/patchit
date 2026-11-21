@@ -59,9 +59,8 @@ Confidence: high.
 
 <checks>
 Run exactly these commands from the repository root:
-1. `zizmor --offline --no-config --no-ignores .github/workflows/triage.yml`
+1. `zizmor --offline --no-config --no-ignores --persona=pedantic .github/workflows/triage.yml`
 If a command isn't installed, say so. Don't install it.
-This repository has its own scanner config files, and these commands may obey them. patchit's rescan doesn't.
 patchit scans the copy on GitHub, so "Rescan to verify" shows the fix only after the user has pushed it.
 </checks>
 

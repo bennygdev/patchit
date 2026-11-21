@@ -8,7 +8,9 @@ import {
   fixtureInput,
   localRepo,
 } from "../../test/fixtures/export/scan.ts";
+import { secret, stored } from "../../test/fixtures/findings/builders.ts";
 import { buildSarifExport, type SarifExport } from "./sarif.ts";
+import { messageOf } from "./sarif-results.ts";
 import type { SarifResult } from "./sarif-types.ts";
 
 const check = sarifValidator();
@@ -133,4 +135,15 @@ test("no secret value, redacted match, absolute path or excerpt anywhere in the 
     const uris = [...body.matchAll(/"uri": "([^"]*)"/g)].map((m) => m[1] ?? "");
     for (const uri of uris) assert.doesNotMatch(uri, /^(\/|[A-Za-z]:|file:)/);
   }
+});
+
+test("an untracked secret file is kept out of git, unless a commit held it", () => {
+  const base = stored(secret({ path: ".env", tracked: "untracked" }));
+  assert.match(messageOf(base), /Keep the file out of git; rotate it only if/);
+  const committed = stored(
+    secret({ path: ".env", tracked: "untracked", commits: ["a".repeat(40)] }),
+  );
+  assert.match(messageOf(committed), /Rotate it, then remove it\.$/);
+  const code = stored(secret({ path: "src/app.ts", tracked: "untracked" }));
+  assert.match(messageOf(code), /Rotate it/);
 });

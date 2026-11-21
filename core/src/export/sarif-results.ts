@@ -1,6 +1,7 @@
 import type { IgnoreReason } from "../api/findings.ts";
 import type { EvaluatedFinding } from "../findings/evaluate.ts";
 import type { StoredFinding } from "../findings/schema.ts";
+import { keptOutOfGit } from "../prompts/steps/secret.ts";
 import { levelOf, ruleIdOf } from "./sarif-rules.ts";
 import type { SarifLocation, SarifResult, SarifSuppression } from "./sarif-types.ts";
 
@@ -53,7 +54,11 @@ export function messageOf(f: StoredFinding): string {
     }
     case "secret": {
       const s = f.secret;
-      return `${s.description} found ${TRACKED_WORDS[s.tracked]} (Betterleaks rule ${s.ruleId}). Rotate it, then remove it.`;
+      const states = [{ tracked: s.tracked, commits: s.commits.length }];
+      const fix = keptOutOfGit(f.location.path, states)
+        ? "Keep the file out of git; rotate it only if it was ever committed or shared."
+        : "Rotate it, then remove it.";
+      return `${s.description} found ${TRACKED_WORDS[s.tracked]} (Betterleaks rule ${s.ruleId}). ${fix}`;
     }
     case "workflow":
       return `${f.title} (zizmor rule ${f.workflow.ruleId}).`;

@@ -3,6 +3,7 @@ import {
   affects,
   comparableRanges,
   contains,
+  entriesFor,
   fixedVersionsOf,
   type OsvTargetAdvisory,
 } from "./ranges.ts";
@@ -61,10 +62,15 @@ function distinctSorted(versions: readonly SemVer[]): SemVer[] {
   });
 }
 
-function rawFixedVersions(advisories: readonly OsvTargetAdvisory[], extra: readonly string[]) {
+// Only the package's own affected entries: another package's fixes say nothing about this one
+function rawFixedVersions(
+  pkg: UpgradePackage,
+  advisories: readonly OsvTargetAdvisory[],
+  extra: readonly string[],
+) {
   const seen = new Set<string>();
   for (const a of advisories) {
-    for (const entry of a.affected ?? []) {
+    for (const entry of entriesFor(a, pkg)) {
       for (const r of entry.ranges ?? []) {
         for (const e of r.events) if (e.fixed !== undefined) seen.add(e.fixed);
       }
@@ -84,7 +90,7 @@ export function planUpgrade(
   const ranges = advisories.map((a) => comparableRanges(a, pkg));
   const usable = ranges.filter((r): r is AdvisoryRanges => r !== null);
   if (from === null || usable.length === 0 || usable.length !== ranges.length) {
-    return { comparable: false, fixedVersions: rawFixedVersions(advisories, findingFixes) };
+    return { comparable: false, fixedVersions: rawFixedVersions(pkg, advisories, findingFixes) };
   }
   const candidates = usable.map((r) => candidateOf(r, from)).filter((v) => v !== null);
   const highest = maxOf(candidates);

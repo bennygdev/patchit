@@ -14,11 +14,21 @@ export type PatDeps = {
 
 const NOT_A_TOKEN = "That isn't a GitHub token. Paste a fine-grained personal access token.";
 
+export const CLASSIC_TOKEN_WARNING =
+  "This is a classic token: it can reach every repository your account can, often with write access. A fine-grained token with Contents read on the repositories you choose is safer.";
+
+// DESIGN.md §11.4: classic PATs (ghp_) and OAuth tokens (gho_) carry scopes, not chosen repos
+export function isClassicToken(token: string): boolean {
+  return token.startsWith("ghp_") || token.startsWith("gho_");
+}
+
+export type PatConnected = { ok: true; login: string; warning: string | null };
+
 // DESIGN.md §11.4: checked with GET /user and the repository list before it's stored
 export async function connectWithPat(
   deps: PatDeps,
   value: string,
-): Promise<{ ok: true; login: string } | GithubFailure> {
+): Promise<PatConnected | GithubFailure> {
   const token = value.trim();
   if (!TOKEN_PATTERN.test(token)) return failure("token_rejected", NOT_A_TOKEN);
   if (!(await deps.auth.canStore())) return failure("store_unavailable", MESSAGES.storeUnavailable);
@@ -35,5 +45,7 @@ export async function connectWithPat(
   );
   if (!repos.ok) return repos;
   const saved = await deps.auth.savePat(token);
-  return saved.ok ? { ok: true, login: user.user.login } : saved;
+  if (!saved.ok) return saved;
+  const warning = isClassicToken(token) ? CLASSIC_TOKEN_WARNING : null;
+  return { ok: true, login: user.user.login, warning };
 }

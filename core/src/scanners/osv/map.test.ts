@@ -210,3 +210,14 @@ test("output that isn't OSV-Scanner's JSON fails the lane instead of reading as 
     );
   }
 });
+
+test("an advisory ID of __proto__ never becomes a key that replaces the map's prototype", () => {
+  const mapped = map([
+    result("/scan-root/pnpm-lock.yaml", [
+      entry([{ ids: ["__proto__", "GHSA-aaaa"] }], [vuln("__proto__"), vuln("GHSA-aaaa")]),
+    ]),
+  ]);
+  assert.equal(Object.getPrototypeOf(mapped.advisories), Object.prototype);
+  assert.deepEqual(Object.keys(mapped.advisories), ["GHSA-aaaa"]);
+  assert.deepEqual(mapped.findings[0]?.ids, ["GHSA-aaaa"]);
+});

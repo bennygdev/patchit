@@ -1,5 +1,5 @@
+import { maskLine } from "../scan/mask.ts";
 import type { Redaction } from "../scanners/betterleaks/redact.ts";
-import { maskRepoText } from "./mask.ts";
 import { type AiPayload, aiPayload } from "./payload.ts";
 
 export type Redactor = (text: string) => Promise<Redaction>;
@@ -57,7 +57,10 @@ export async function redactPayload(
   });
   const parsed = aiPayload.safeParse(rebuilt);
   if (!parsed.success) return failed("the secret check changed the payload's shape");
-  const masked = parsed.data.excerpts?.map((e) => ({ ...e, text: maskRepoText(e.text) }));
+  const masked = parsed.data.excerpts?.map((e) => ({
+    ...e,
+    text: e.text.split("\n").map(maskLine).join("\n"),
+  }));
   const out = masked === undefined ? parsed.data : { ...parsed.data, excerpts: masked };
   return { ok: true, payload: out, redactedLines: result.redactedLines };
 }

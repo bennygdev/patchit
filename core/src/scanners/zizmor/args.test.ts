@@ -8,10 +8,11 @@ test("the arguments are the fixed flags, then the scan root, and nothing else", 
     "--no-config",
     "--no-ignores",
     "--collect=all",
+    "--persona=pedantic",
     "--format=json-v1",
     "/tmp/patchit-src-1",
   ]);
-  assert.equal(ZIZMOR_FLAGS.length, 5);
+  assert.equal(ZIZMOR_FLAGS.length, 6);
 });
 
 test("the scan root must be absolute, and is given in one resolved form", () => {

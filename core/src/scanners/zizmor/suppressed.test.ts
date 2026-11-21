@@ -29,6 +29,7 @@ test("the ignore comment marks only the finding it names, with no line text kept
   ]);
   assert.deepEqual(marked, [
     ["jobs/build/steps/0", null],
+    [null, null],
     ["jobs/build/permissions", null],
     ["on/pull_request_target", null],
     ["jobs/build/steps/1/run", null],
@@ -37,6 +38,8 @@ test("the ignore comment marks only the finding it names, with no line text kept
       "jobs/build/steps/2/uses",
       { marker: "zizmor: ignore[unpinned-uses]", path: ".github/workflows/bad.yml", line: 15 },
     ],
+    ["jobs/build", null],
+    ["on", null],
   ]);
   assert.ok(!JSON.stringify(marked).includes("trivy"));
 });

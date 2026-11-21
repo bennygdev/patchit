@@ -4,8 +4,8 @@ import type { Ran } from "../../../src/scanners/run/launch.ts";
 import type { RunResult } from "../../../src/scanners/run/process.ts";
 
 // Output of the real zizmor v1.32.0 with patchit's flags on the repos in ./repos.
-// Linux ran in a throwaway container with each repo at /scan/<name>; Windows ran through
-// patchit's runner with each repo at C:\scan\<name>. The *-git copies were git repositories.
+// Linux ran in a throwaway container with each repo at /scan/<name>; Windows ran on a temporary
+// copy, its root then rewritten to C:\scan\<name>. The *-git copies held an empty .git folder.
 export type CaptureOs = "linux" | "windows";
 
 export const CAPTURE_EXITS = {

@@ -4,7 +4,7 @@ import { repo } from "../../test/fixtures/github/fake-github.ts";
 import { assertNoSecrets, harness } from "../../test/fixtures/github/fakes.ts";
 import { patResponse } from "../api/github.ts";
 import { apiErrorCode } from "./failures.ts";
-import { connectWithPat } from "./pat.ts";
+import { CLASSIC_TOKEN_WARNING, connectWithPat } from "./pat.ts";
 import { parseStoredToken } from "./token.ts";
 
 const PAT = "github_pat_11DDDDDDD0abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -20,7 +20,7 @@ test("a PAT is checked with GET /user and the repository list, then stored", asy
   h.github.addPat(PAT);
   h.github.patRepos = [repo("sam-lee", "notes")];
   const result = await connect(`  ${PAT}\n`);
-  assert.deepEqual(result, { ok: true, login: "sam-lee" });
+  assert.deepEqual(result, { ok: true, login: "sam-lee", warning: null });
   assert.ok(result.ok && patResponse.safeParse({ login: result.login }).success);
   assert.deepEqual(
     h.github.requests.map((r) => r.url),
@@ -31,6 +31,15 @@ test("a PAT is checked with GET /user and the repository list, then stored", asy
   const connection = await h.auth.connection();
   assert.equal(connection.method, "pat");
   assertNoSecrets(connection, [PAT]);
+});
+
+test("a classic token is accepted with a warning; the warning never holds the token", async () => {
+  const { h, connect } = setup();
+  const classic = "ghp_0123456789abcdefghijklmnopqrstuvwxyzAB";
+  h.github.addPat(classic);
+  const result = await connect(classic);
+  assert.deepEqual(result, { ok: true, login: "sam-lee", warning: CLASSIC_TOKEN_WARNING });
+  assertNoSecrets(result, [classic]);
 });
 
 test("a PAT GitHub rejects is invalid_token and isn't stored", async () => {

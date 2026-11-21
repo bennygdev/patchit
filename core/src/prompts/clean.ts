@@ -95,9 +95,16 @@ const BLOCK_NAMES = ["rules", "findings", "target", "steps", "checks", "report",
 const LONGEST_NAME = Math.max(...BLOCK_NAMES.map((n) => n.length));
 
 const BRACKETS = new Set([
-  0x3c, 0xff1c, 0xfe64, 0x2039, 0x3008, 0x27e8, 0x2329, 0x02c2, 0x1438, 0x276e,
+  0x3c, 0xab, 0x02c2, 0x1438, 0x2039, 0x2264, 0x2266, 0x226a, 0x226e, 0x227a, 0x22d6, 0x22d8,
+  0x2329, 0x276c, 0x276e, 0x2770, 0x27e8, 0x27ea, 0x2991, 0x2993, 0x2995, 0x29fc, 0x2a7d, 0x2aa1,
+  0x3008, 0x300a, 0xfe3d, 0xfe3f, 0xfe64, 0xff1c,
 ]);
-const SLASHES = new Set([0x2f, 0x5c, 0xff0f, 0xff3c, 0x2215, 0x2044, 0x29f8, 0x29f5, 0xfe68]);
+const SLASHES = new Set([
+  0x2f, 0x5c, 0x2044, 0x2215, 0x2216, 0x2571, 0x2572, 0x27cb, 0x27cd, 0x29f5, 0x29f8, 0x29f9,
+  0xfe68, 0xff0f, 0xff3c,
+]);
+// Not \s, but drawn as a blank
+const BLANKS = new Set([0x2800]);
 
 // Cyrillic, Greek and Armenian letters that survive NFKC; i, l, 1 and | also read alike
 const LOOK_ALIKES = new Map<string, string>(
@@ -145,7 +152,10 @@ const SAME_SHAPE = new Map([
 ]);
 
 const MARKS = /\p{M}/gu;
+const MARK = /^\p{M}$/u;
+const LETTER = /^\p{L}$/u;
 const WORD_CHAR = /^[a-z0-9|]$/;
+const ANY_LETTER = "*";
 
 function shapeOf(ch: string): string {
   const base = LOOK_ALIKES.get(ch) ?? ch;
@@ -160,30 +170,37 @@ function fold(ch: string): string {
 const NAME_SHAPES = BLOCK_NAMES.map((name) => [...name].map(shapeOf).join(""));
 
 function isSpace(ch: string): boolean {
-  return /^\s+$/u.test(ch.normalize("NFKC"));
+  return BLANKS.has(ch.codePointAt(0) ?? 0) || /^\s+$/u.test(ch.normalize("NFKC"));
 }
 
 function isSlash(ch: string): boolean {
   return [ch, ch.normalize("NFKC")].some((c) => SLASHES.has(c.codePointAt(0) ?? 0));
 }
 
-function skipSpaces(chars: readonly string[], from: number): number {
+// Any run of spaces, marks and slashes may sit between the bracket and the name: `<\/rules>`
+function skipJoiners(chars: readonly string[], from: number): number {
   let i = from;
-  while (i < chars.length && isSpace(chars[i] ?? "")) i++;
+  for (; i < chars.length; i++) {
+    const ch = chars[i] ?? "";
+    if (!isSpace(ch) && !isSlash(ch) && !MARK.test(ch)) break;
+  }
   return i;
 }
 
+// A letter that folds to no ASCII letter (a small capital, a rarer homoglyph) matches any letter
 function fenceFollows(chars: readonly string[], from: number): boolean {
-  let i = skipSpaces(chars, from);
-  if (i < chars.length && isSlash(chars[i] ?? "")) i = skipSpaces(chars, i + 1);
-  let word = "";
-  while (i < chars.length && word.length < LONGEST_NAME) {
-    const folded = fold(chars[i] ?? "");
-    if (![...folded].every((c) => WORD_CHAR.test(c))) break;
-    word += folded;
-    i++;
+  let i = skipJoiners(chars, from);
+  const word: string[] = [];
+  for (; i < chars.length && word.length < LONGEST_NAME; i++) {
+    const ch = chars[i] ?? "";
+    const folded = [...fold(ch)];
+    if (folded.every((c) => WORD_CHAR.test(c))) word.push(...folded);
+    else if (LETTER.test(ch)) word.push(ANY_LETTER);
+    else break;
   }
-  return NAME_SHAPES.some((name) => word.startsWith(name));
+  return NAME_SHAPES.some((name) =>
+    [...name].every((c, k) => word[k] === c || word[k] === ANY_LETTER),
+  );
 }
 
 export function escapeFences(text: string): string {

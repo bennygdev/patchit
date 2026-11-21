@@ -59,7 +59,7 @@ test("the captured output parses, and its raw text fields are dropped", () => {
   }
   const parsed = parseZizmorJson(out);
   assert.ok(parsed.ok);
-  assert.equal(parsed.value.length, 6);
+  assert.equal(parsed.value.length, 9);
   const text = JSON.stringify(parsed.value);
   for (const planted of PLANTED) assert.ok(!text.includes(planted));
   assert.ok(!text.includes("feature") && !text.includes("comments") && !text.includes("fixes"));

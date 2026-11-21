@@ -38,7 +38,6 @@ Run exactly these commands from the repository root:
 1. `osv-scanner scan source --no-call-analysis=all --no-resolve --lockfile=package-lock.json`
 2. `npm ls event-streamer`
 If a command isn't installed, say so. Don't install it.
-This repository has its own scanner config files, and these commands may obey them. patchit's rescan doesn't.
 Then ask the user to press "Rescan to verify" in patchit.
 </checks>
 
@@ -131,7 +130,7 @@ From patchit 0.1.0's scan of `harbour-api` on 2026-11-21.
 patchit couldn't work out one version of `requests`. Each advisory's fixed versions:
 - PYSEC-2026-11, CVE-2026-1011: `2.20.0`
 - GHSA-j8r2-6x86-q33q, CVE-2026-1012: `2.31.0`
-These versions weren't checked against malicious-package records.
+patchit checked these versions against OSV's malicious-package records, and left out any that have one.
 </target>
 
 <untrusted-advisory id="PYSEC-2026-11" source="https://osv.dev/vulnerability/PYSEC-2026-11">
@@ -155,7 +154,6 @@ The header is kept when a redirect changes host.
 Run exactly these commands from the repository root:
 1. `osv-scanner scan source --no-call-analysis=all --no-resolve --lockfile=requirements.txt`
 If a command isn't installed, say so. Don't install it.
-This repository has its own scanner config files, and these commands may obey them. patchit's rescan doesn't.
 Then ask the user to press "Rescan to verify" in patchit.
 </checks>
 

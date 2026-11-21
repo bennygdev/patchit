@@ -104,15 +104,40 @@ async function checked(pkg: Pkg, plan: Computed, online: boolean, deps: TargetDe
   return upgrade(pkg, { fixedVersions, note: NOTE_NONE_CLEAN });
 }
 
+// DESIGN.md §9.5: versions patchit can't order are each checked, up to 5 lookups, before they're
+// named; one with a MAL- record is left out, and any left unchecked fails the check
+async function checkedUnordered(
+  pkg: Pkg,
+  versions: readonly string[],
+  online: boolean,
+  deps: TargetDeps,
+): Promise<Upgrade> {
+  const base = { fixedVersions: [...versions], note: NOTE_NO_ONE_VERSION };
+  if (deps.osvMode === "offline") return upgrade(pkg, { ...base, malCheck: "skipped_offline" });
+  if (!online) return upgrade(pkg, { ...base, malCheck: "failed" });
+  const kept: string[] = [];
+  let unchecked = versions.length > MAX_MAL_LOOKUPS_PER_TARGET;
+  for (const version of versions.slice(0, MAX_MAL_LOOKUPS_PER_TARGET)) {
+    const verdict = await queryVersion(deps.osvFetch, { ...pkg, version }, deps.signal);
+    if (verdict.kind === "cancelled") throw new Cancelled();
+    if (verdict.kind === "failed") unchecked = true;
+    if (verdict.kind !== "malicious") kept.push(version);
+  }
+  kept.push(...versions.slice(MAX_MAL_LOOKUPS_PER_TARGET));
+  return upgrade(pkg, { ...base, fixedVersions: kept, malCheck: unchecked ? "failed" : "passed" });
+}
+
 const isMalicious = (f: TargetFinding): boolean =>
   f.package?.malicious === true || f.ids.some((id) => id.startsWith("MAL-"));
 
-type PackageWork = { done: Target[] } | { pkg: Pkg; plan: Computed };
+type PackageWork =
+  | { done: Target[] }
+  | { pkg: Pkg; plan: Computed }
+  | { pkg: Pkg; unordered: string[] };
 
 function planPackage(
   members: readonly TargetFinding[],
   advisories: ReadonlyMap<string, OsvTargetAdvisory>,
-  deps: TargetDeps,
 ): PackageWork {
   const pkg = members[0]?.package ?? null;
   if (pkg === null) return { done: [] };
@@ -126,13 +151,7 @@ function planPackage(
     records,
     members.flatMap((m) => m.package?.fixedVersions ?? []),
   );
-  if (plan.comparable) return { pkg, plan };
-  const malCheck = deps.osvMode === "offline" ? "skipped_offline" : "passed";
-  return {
-    done: [
-      upgrade(pkg, { fixedVersions: plan.fixedVersions, note: NOTE_NO_ONE_VERSION, malCheck }),
-    ],
-  };
+  return plan.comparable ? { pkg, plan } : { pkg, unordered: plan.fixedVersions };
 }
 
 async function packageTargets(work: readonly PackageWork[], deps: TargetDeps): Promise<Target[][]> {
@@ -140,9 +159,12 @@ async function packageTargets(work: readonly PackageWork[], deps: TargetDeps): P
   const jobs = work.map((w) =>
     "done" in w ? w : { ...w, online: checkedSoFar++ < MAX_CHECKED_PACKAGES },
   );
-  return pool(jobs, async (job) =>
-    "done" in job ? job.done : [await checked(job.pkg, job.plan, job.online, deps)],
-  );
+  return pool(jobs, async (job) => {
+    if ("done" in job) return job.done;
+    if ("unordered" in job)
+      return [await checkedUnordered(job.pkg, job.unordered, job.online, deps)];
+    return [await checked(job.pkg, job.plan, job.online, deps)];
+  });
 }
 
 async function shas(
@@ -178,7 +200,7 @@ export async function computeTargets(
   ];
   pins.sort((a, b) => byText(pinKey(a), pinKey(b)));
   try {
-    const work = packageKeys.map((k) => planPackage(groups.get(k) ?? [], advisories, deps));
+    const work = packageKeys.map((k) => planPackage(groups.get(k) ?? [], advisories));
     const [shaMap, packageResults] = await Promise.all([
       shas(pins, deps),
       packageTargets(work, deps),

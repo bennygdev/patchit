@@ -1,11 +1,13 @@
 import { posix, win32 } from "node:path";
 import type { Result } from "../../findings/result.ts";
 
+// DESIGN.md §5.7: the pedantic persona also reports smells such as workflow-wide write-all
 export const ZIZMOR_FLAGS = [
   "--offline",
   "--no-config",
   "--no-ignores",
   "--collect=all",
+  "--persona=pedantic",
   "--format=json-v1",
 ] as const;
 

@@ -23,8 +23,9 @@ export function clipText(text: string, max: number): string {
   return text.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max);
 }
 
+// IDs become keys of the scan's advisories map, where "__proto__" would replace its prototype
 export function isAdvisoryId(id: string): boolean {
-  return id.length > 0 && id.length <= ADVISORY_ID_MAX;
+  return id.length > 0 && id.length <= ADVISORY_ID_MAX && id !== "__proto__";
 }
 
 const timeOrNull = (value: string | undefined): string | null =>

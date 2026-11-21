@@ -41,6 +41,8 @@ const summary = (lane: ZizmorLane) =>
 
 const BAD = [
   ["artipacked", ".github/workflows/bad.yml", 12, "jobs/build/steps/0", "medium", "low"],
+  // The pedantic persona: write-all for the whole workflow, at its first line (no route)
+  ["excessive-permissions", ".github/workflows/bad.yml", 1, null, "medium", "medium"],
   [
     "excessive-permissions",
     ".github/workflows/bad.yml",
@@ -60,10 +62,12 @@ const BAD = [
   ["template-injection", ".github/workflows/bad.yml", 14, "jobs/build/steps/1/run", "high", "high"],
   ["unpinned-uses", ".github/workflows/bad.yml", 12, "jobs/build/steps/0/uses", "high", "high"],
   ["unpinned-uses", ".github/workflows/bad.yml", 15, "jobs/build/steps/2/uses", "high", "high"],
+  ["anonymous-definition", ".github/workflows/bad.yml", 7, "jobs/build", "informational", "high"],
+  ["concurrency-limits", ".github/workflows/bad.yml", 2, "on", "low", "high"],
 ];
 
 for (const os of ["linux", "windows"] as const) {
-  test(`${os}: the bad workflow gives the six findings, with 1-based lines and routes`, async () => {
+  test(`${os}: the bad workflow gives the nine findings, with 1-based lines and routes`, async () => {
     const lane = done(await readZizmorRun(ranCapture(os, "bad"), ctx(os, "bad")));
     assert.deepEqual(summary(lane), BAD);
     assert.equal(lane.highest, "high");
@@ -97,9 +101,15 @@ for (const os of ["linux", "windows"] as const) {
       [
         ["dependabot-cooldown", ".github/dependabot.yml"],
         ["unpinned-uses", ".github/workflows/good.yml"],
+        ["anonymous-definition", ".github/workflows/good.yml"],
+        ["concurrency-limits", ".github/workflows/good.yml"],
         ["template-injection", ".github/workflows/twice.yml"],
+        ["anonymous-definition", ".github/workflows/twice.yml"],
+        ["concurrency-limits", ".github/workflows/twice.yml"],
         ["unpinned-uses", "actions/setup/action.yml"],
         ["unpinned-uses", "sub/.github/workflows/nested.yml"],
+        ["anonymous-definition", "sub/.github/workflows/nested.yml"],
+        ["concurrency-limits", "sub/.github/workflows/nested.yml"],
       ],
     );
     assert.ok(!JSON.stringify(lane).includes(PLANTED[2]));
@@ -157,7 +167,11 @@ test("a repo with no workflows is not checked, and nothing is listed", async () 
 
 test("two results on one route are one finding that keeps both results' lines", async () => {
   const lane = done(await readZizmorRun(ranCapture("linux", "mixed"), ctx("linux", "mixed")));
-  const twice = lane.hits.filter((h) => h.finding.location.path === ".github/workflows/twice.yml");
+  const twice = lane.hits.filter(
+    (h) =>
+      h.finding.location.path === ".github/workflows/twice.yml" &&
+      h.finding.workflow.ruleId === "template-injection",
+  );
   assert.equal(twice.length, 1);
   assert.deepEqual(twice[0]?.spans, [{ line: 10, endLine: 10 }]);
 });

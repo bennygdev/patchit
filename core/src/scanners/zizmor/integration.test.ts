@@ -82,10 +82,13 @@ describe("zizmor v1.32.0, installed and run for real", { skip }, () => {
       [
         "artipacked",
         "excessive-permissions",
+        "excessive-permissions",
         "dangerous-triggers",
         "template-injection",
         "unpinned-uses",
         "unpinned-uses",
+        "anonymous-definition",
+        "concurrency-limits",
       ],
     );
     assert.equal(lane.highest, "high");
@@ -93,7 +96,7 @@ describe("zizmor v1.32.0, installed and run for real", { skip }, () => {
     const marks = lane.hits.map((h) => zizmorSuppression(h, (n) => lines[n - 1] ?? null));
     assert.deepEqual(
       marks.map((m) => m?.line ?? null),
-      [null, null, null, null, null, 15],
+      [null, null, null, null, null, null, 15, null, null],
     );
 
     // Without patchit's flags, the same folder's own config and comment hide them

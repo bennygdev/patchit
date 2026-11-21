@@ -68,7 +68,7 @@ test("a run passes only the fixed flags and the root, and reads the findings", a
   );
   assert.deepEqual(seen, [[...ZIZMOR_FLAGS, "/scan/bad"]]);
   assert.equal(lane.state, "done");
-  if (lane.state === "done") assert.equal(lane.hits.length, 6);
+  if (lane.state === "done") assert.equal(lane.hits.length, 9);
 });
 
 test("exit 3 with a broken file is not checked, with the file named", async () => {

@@ -2,6 +2,7 @@ import type { Target } from "../api/findings.ts";
 import { maliciousId } from "../findings/tier.ts";
 import { blockLine } from "./clean.ts";
 import type { PromptFinding } from "./inputs.ts";
+import { keptOutOfGit, secretStatesOf } from "./steps/secret.ts";
 import { NOTE_NO_ONE_VERSION, NOTE_NONE_CLEAN, NOTE_OVER_CAP } from "./targets.ts";
 import { code, nameKind } from "./values.ts";
 
@@ -33,14 +34,24 @@ function malCheckLine(t: Upgrade): string {
   return "Not checked against malicious-package records: the lookup failed.";
 }
 
-// DESIGN.md §9.5: each advisory's own fixed versions, when no single version could be worked out
-function perAdvisory(findings: readonly PromptFinding[]): string[] {
+// DESIGN.md §9.5: each advisory's fixed versions, only those the target still names (no MAL-)
+function perAdvisory(findings: readonly PromptFinding[], named: ReadonlySet<string>): string[] {
   return findings.flatMap(({ finding: f }) =>
     f.package === null
       ? []
-      : [`- ${idList(f.ids.slice(0, 3))}: ${versionList(f.package.fixedVersions)}`],
+      : [
+          `- ${idList(f.ids.slice(0, 3))}: ${versionList(f.package.fixedVersions.filter((v) => named.has(v)))}`,
+        ],
   );
 }
+
+const UNORDERED_CHECK: Readonly<Record<Upgrade["malCheck"], string>> = {
+  passed:
+    "patchit checked these versions against OSV's malicious-package records, and left out any that have one.",
+  skipped_offline: "These versions weren't checked against malicious-package records (offline).",
+  failed:
+    "patchit couldn't check every one of these against malicious-package records, so check the one you pick with the user.",
+};
 
 function upgradeLines(t: Upgrade, findings: readonly PromptFinding[]): string[] {
   const name = code(nameKind(t.ecosystem), t.name, "this package");
@@ -58,8 +69,8 @@ function upgradeLines(t: Upgrade, findings: readonly PromptFinding[]): string[] 
   if (t.note === NOTE_NO_ONE_VERSION) {
     return [
       `patchit couldn't work out one version of ${name}. Each advisory's fixed versions:`,
-      ...perAdvisory(findings),
-      "These versions weren't checked against malicious-package records.",
+      ...perAdvisory(findings, new Set(t.fixedVersions)),
+      UNORDERED_CHECK[t.malCheck],
     ];
   }
   if (t.note === NOTE_NONE_CLEAN) {
@@ -84,10 +95,14 @@ function pinLine(t: Extract<Target, { kind: "pin" }>): string {
   return `\`${pinned}\`: pin to \`${t.action}@${t.sha} # ${t.ref}\`.`;
 }
 
-function fileLine(t: Target): string | null {
+function fileLine(t: Target, keep: boolean): string | null {
   switch (t.kind) {
-    case "rotate":
-      return `Rotate, then remove: the secret found by ${code("rule", t.ruleId, "a Betterleaks rule")}.`;
+    case "rotate": {
+      const rule = code("rule", t.ruleId, "a Betterleaks rule");
+      return keep
+        ? `Keep out of git: the secret found by ${rule}. Rotate it only if it was ever committed or shared.`
+        : `Rotate, then remove: the secret found by ${rule}.`;
+    }
     case "pin":
       return pinLine(t);
     case "manual":
@@ -116,8 +131,10 @@ export function targetBlock(targets: readonly Target[], ctx: TargetContext): str
     } else if (upgrade !== undefined) lines.push(...upgradeLines(upgrade, ctx.findings));
     else lines.push("patchit has no target for this package.");
   } else {
+    const path = ctx.findings[0]?.finding.location.path ?? "";
+    const keep = keptOutOfGit(path, secretStatesOf(ctx.findings));
     for (const t of targets) {
-      const line = fileLine(t);
+      const line = fileLine(t, keep);
       if (line !== null) lines.push(line);
     }
   }

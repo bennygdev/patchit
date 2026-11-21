@@ -47,7 +47,15 @@ function stepsFor(
   const secrets = numbered.flatMap(({ n, f }) =>
     f.secret === null
       ? []
-      : [{ n, ruleId: f.secret.ruleId, line: f.location.line, tracked: f.secret.tracked }],
+      : [
+          {
+            n,
+            ruleId: f.secret.ruleId,
+            line: f.location.line,
+            tracked: f.secret.tracked,
+            commits: f.secret.commits.length,
+          },
+        ],
   );
   const workflows = numbered.flatMap(({ n, f }) =>
     f.workflow === null ? [] : [{ n, ruleId: f.workflow.ruleId }],

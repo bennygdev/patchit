@@ -144,10 +144,10 @@ Each scan file (§12.2) stores its findings in this shape. The API's view of a f
 | `primaryId` | string | §3.2 |
 | `ids` | string[] | `primaryId` first, then the other OSV record IDs, then aliases. No duplicates |
 | `title` | string, ≤ 200 characters | The advisory summary or the rule description, cleaned (§9.4) |
-| `location` | `{ path, line, endLine }` | `path` is POSIX, relative to the scan root, NFC. `line` and `endLine` are 1-based or `null` |
-| `package` | `{ ecosystem, name, version, fixedVersions[], malicious }` | `package` kind only |
+| `location` | `{ path, line, endLine }` | `path` is POSIX, relative to the scan root, NFC. A secret inside an archive keeps Betterleaks' `<archive>!<inner path>`. `line` and `endLine` are 1-based or `null` |
+| `package` | `{ ecosystem, name, version, fixedVersions[], malicious }` | `package` kind only. `fixedVersions`: the `SEMVER` fixes above the installed version, sorted, then `ECOSYSTEM` fixes as given (not compared); `GIT` ranges are left out |
 | `secret` | `{ ruleId, description, redactedMatch, tracked, commits[] }` | `secret` kind only. `tracked` is `tracked`, `history`, `untracked` or `unknown` (§5.10) |
-| `workflow` | `{ ruleId, severity, confidence, route, annotation }` | `workflow` kind only. `route` is zizmor's symbolic location when it gives one |
+| `workflow` | `{ ruleId, severity, confidence, route, annotation }` | `workflow` kind only. `route` (≤ 1,000 characters) is zizmor's symbolic location when it gives one; `annotation` is ≤ 500 |
 | `severity` | `{ score, label, source }` | §3.4 |
 | `threatAtScan` | `{ kev, epss }` | The values joined at scan time (§7.1). `kev` is `{ dateAdded, ransomware }` or `null`; `epss` is `{ probability, percentile, scoreDate }` or `null`. `scoreDate` is a date (`YYYY-MM-DD`) |
 | `suppressedInCode` | `{ marker, path, line }` or `null` | §3.10 |
@@ -173,9 +173,9 @@ A fingerprint identifies a finding across scans and scanner versions.
 
 - **`primaryId`** (packages): a `MAL-` record's ID when the group has one; otherwise the lowest, by code-point order, of the OSV record IDs in the alias group (`ids` as OSV-Scanner reports them, not the aliases). Record IDs don't change when aliases are added later.
 - **`primaryId`** (secrets and workflows): the rule ID, and `ids` is `[ruleId]`.
-- **`redactedMatch`** (secrets): Betterleaks' `Match` field after its own redaction, so the secret reads `REDACTED`. It stays the same when the line moves. Betterleaks replaces every copy of the secret inside `Match` and keeps the text around it (read in `report/finding.go` at v1.10.1). Where a rule's match is the secret alone, `occurrence` still separates repeats.
+- **`redactedMatch`** (secrets): Betterleaks' `Match` field after its own redaction, so the secret reads `REDACTED`. It stays the same when the line moves. Betterleaks replaces every copy of the secret inside `Match` and keeps the text around it (read in `report/finding.go` at v1.10.1). Where a rule's match is the secret alone, `occurrence` still separates repeats. A match over 1,000 characters is stored as `REDACTED` alone.
 - **`occurrence`** (secrets): the 0-based index among findings in the same file with the same rule and redacted match, ordered by line, then column. It's counted within one source: the working tree, or one commit. Written as a decimal string.
-- **`anchor`** (workflows): the route of zizmor's `Primary` location (`locations[].symbolic.route.route`, a list of `{ "Key" }` and `{ "Index" }` steps, read in zizmor's v1.32.0 docs), joined with `/` (for example `jobs/build/steps/2/uses`). Without one, the start line as a decimal string.
+- **`anchor`** (workflows): the route of zizmor's `Primary` location (`locations[].symbolic.route.route`, a list of `{ "Key" }` and `{ "Index" }` steps, read in zizmor's v1.32.0 docs), joined with `/` (for example `jobs/build/steps/2/uses`). Without one, the start line as a decimal string. Two results on one route (two expressions in one `run`) are one finding: the reader merges them, keeping the higher severity and every result's lines.
 - History findings (`betterleaks-history`) use the same array. Since `occurrence` is counted per commit, the same secret in many commits is one finding, with every commit listed in `secret.commits`. Its `location` comes from the working tree when it's there, else from its newest commit (Betterleaks' `Date`).
 
 ### 3.3 Aliases and matching
@@ -195,7 +195,7 @@ Every finding has a severity score from 0.0 to 10.0, or `null` when unknown.
 
 | Kind | Score |
 |---|---|
-| `package`, not malicious | OSV-Scanner's group `max_severity` (a CVSS base score). Else the advisory's own label: Critical 9.0, High 7.0, Moderate or Medium 4.0, Low 0.1. Else `null` |
+| `package`, not malicious | OSV-Scanner's group `max_severity` (a CVSS base score, as text; `""` when no record has one). Else the advisory's own label: Critical 9.0, High 7.0, Moderate or Medium 4.0, Low 0.1. Else `null` |
 | `package`, malicious | 10.0 |
 | `secret` | Tracked file 9.0; only in history 7.0; untracked 1.0; unknown 9.0 |
 | `workflow` | zizmor's severity: High 7.0, Medium 4.0, Low 1.0, Informational 0.0 |
@@ -295,7 +295,7 @@ States: `new`, `persisting`, `reopened`, `not_observed`, `resolved`. "Not observ
 
 Scanners run with inline suppressions off (§5.6, §5.7). patchit then marks the findings that a comment would have hidden.
 - **Betterleaks:** the finding's start line contains `gitleaks:allow` or `betterleaks:allow`. Only working-tree findings are checked; history has no scan root to read.
-- **zizmor:** a YAML comment `# zizmor: ignore[...]` that names the finding's rule appears on any line of the finding's span, at most 500 lines **(default)**.
+- **zizmor:** a YAML comment `# zizmor: ignore[...]` that names the finding's rule appears on any line of the spans of every location in the finding's file (zizmor honours one on any of them: primary, related or hidden), at most 500 lines **(default)**.
   - The check is a pattern on each line, so a `#` inside a YAML string counts as a comment too.
 - patchit reads those lines from the scan root to check. It keeps only the marker, path and line, never the line's text.
 - Suppressed findings get `suppressedInCode`. They're kept out of the Open tab, the default counts, prompts and the AI pass, but always shown in their own tab.
@@ -516,17 +516,18 @@ The child's environment is built from nothing, never copied from `process.env`. 
 | git `--version` (`doctor`) | as `ls-files` | 64 MiB | |
 
 All are **(default)**.
+- Betterleaks `stdin` takes at most 1 MiB of input **(default)**. A larger text isn't checked, so it isn't sent (§10.4).
 - stderr is capped at 4 MiB. The last 64 KiB is kept for error messages, after control characters are stripped.
 - Crossing a cap kills the process (§5.1), and the lane fails: "output too large".
 - A report file is size-checked before it's read, read once, then deleted with the run dir.
 
 ### 5.5 OSV-Scanner
 
-Docs: [scan-source](https://github.com/google/osv-scanner/blob/main/docs/scan-source.md), [offline mode](https://github.com/google/osv-scanner/blob/main/docs/offline-mode.md), [configuration](https://github.com/google/osv-scanner/blob/main/docs/configuration.md), [return codes](https://github.com/google/osv-scanner/blob/main/docs/output.md). Checked hands-on with v2.7.0.
+Docs: [scan-source](https://github.com/google/osv-scanner/blob/main/docs/scan-source.md), [offline mode](https://github.com/google/osv-scanner/blob/main/docs/offline-mode.md), [configuration](https://github.com/google/osv-scanner/blob/main/docs/configuration.md), [return codes](https://github.com/google/osv-scanner/blob/main/docs/output.md). Checked hands-on with v2.7.1.
 
 ```
 osv-scanner scan source
-  --config=<core>/scanners/osv/config.toml
+  --config=<run dir>/osv-scanner-config.toml
   --recursive
   --no-ignore
   --no-call-analysis=all
@@ -534,16 +535,18 @@ osv-scanner scan source
   --x-disable-plugins=filesystem/vendored
   --format=json
   [--offline] [--download-offline-databases]
-  [--x-exclude=<name> ...]            local folders only: the default skip list (§6.4)
-  <scan root>
+  [--x-exclude=g:**/<name> ...]       local folders only: the default skip list (§6.4)
+  -- <scan root>
 ```
 
-- **`--config`:** our own config, an empty file with comments only. It overrides every `osv-scanner.toml` in the repository ("ignore `osv-scanner.toml` in all directories"). A planted one hid every finding in testing.
+- **`--config`:** our own config, an empty file with comments only, written into the run dir for each run (flag `wx`). It overrides every `osv-scanner.toml` in the repository ("ignore `osv-scanner.toml` in all directories"). A planted one hid every finding in testing; with our `--config`, all five came back.
+- **`--x-exclude=g:**/<name>`:** a glob per skip-list name. v2.7.1 on Windows ignored plain folder names under an absolute root. OSV-Scanner skips `node_modules` by itself.
+- **`--`** before the scan root, so it can't read as a flag (v2.7.1 accepts it).
 - **`--recursive`:** lockfiles in subfolders (monorepos).
 - **`--no-ignore`:** the repository's `.gitignore` can't hide a lockfile from the scan.
 - **`--no-call-analysis=all`:** Go call analysis needs the `go` toolchain, and Rust call analysis runs `build.rs`.
 - **`--no-resolve`, always:** transitive resolution of Maven `pom.xml` queries deps.dev, which would send more names to another host. So manifest-only Maven projects get their direct dependencies only.
-- **`--x-disable-plugins=filesystem/vendored`, always:** in online mode, that extractor sends the MD5 hash and relative path of every C and C++ file under folders named `vendor`, `deps`, `libs`, `external`, `third_party` and similar to OSV's `determineversion` API (read in `internal/scalibrextract/filesystem/vendored/vendored.go` at v2.7.1). That is project data, not package names. Unverified: that the flag takes this plugin name. The OSV reader confirms it against the pinned version; if it doesn't work, that's a change to this section before online mode ships.
+- **`--x-disable-plugins=filesystem/vendored`, always:** in online mode, that extractor sends the MD5 hash and relative path of every C and C++ file under folders named `vendor`, `deps`, `libs`, `external`, `third_party` and similar to OSV's `determineversion` API (read in `internal/scalibrextract/filesystem/vendored/vendored.go` at v2.7.1). That is project data, not package names. v2.7.1 accepts any plugin name without an error, so this was checked another way: with the flag off, the extractor ran and one tunnel went to `api.osv.dev` through a logging proxy; with it on, the extractor never ran and nothing went out. The integration test compares the extractor's calls. `--offline` turns the extractor off anyway.
 - **Online (the default):** OSV-Scanner queries `api.osv.dev` with package names and versions, and with the commit IDs of git submodules ([scan-source](https://github.com/google/osv-scanner/blob/main/docs/scan-source.md)). Commit IDs aren't code.
 - **Offline:** add `--offline`. Add `--download-offline-databases` only when the last successful database download is older than 24 hours, or when the run before exited 127 for a missing ecosystem (one retry).
   - The download fetches only the ecosystems in use, from `osv-vulnerabilities.storage.googleapis.com`.
@@ -551,27 +554,29 @@ osv-scanner scan source
   - If a download attempt fails (no network), the run is repeated once without the download flag, on the cache.
   - Unverified: whether `--download-offline-databases` re-downloads an unchanged database.
 - **Never run:** `osv-scanner fix` ("may trigger the package manager to execute scripts"), `--licenses`, `--serve`, `--call-analysis`.
-- **Parsing:** JSON from stdout, read with zod. A result whose `source.path` isn't inside the scan root is dropped with a note.
+- **Parsing:** JSON from stdout, read with zod. `source.path` is always absolute (`C:/…` with forward slashes on Windows) and is made relative to the scan root's real path. A result whose path isn't inside the scan root is dropped with a note.
+- **Lockfiles that don't parse:** OSV-Scanner names them on stderr. They're listed in the lane's `notParsed`, and the lane is partial (§5.8).
+- **Advisory records** kept per scan are capped (§12.3).
 
 | Exit code | Meaning |
 |---|---|
 | 0 | Done, no vulnerabilities. The JSON must parse |
-| 1 | Done, vulnerabilities found. The JSON must parse |
-| 128 | Not checked: "no lockfiles or manifests found" |
-| 127 | Failed. With "no offline version of the OSV database" on stderr: "offline database missing for <ecosystem>" |
+| 1 | Done, vulnerabilities found, or a lockfile that didn't parse beside others that did. The JSON must parse |
+| 128 | Not checked: "no lockfiles or manifests found", or "no lockfile or manifest could be read" when every one failed to parse |
+| 127 | Failed, told apart by lines of stderr (each pattern anchored at a line's start): "no offline version of the OSV database" is "offline database missing for <ecosystems>" (Download offline data); "could not retrieve OSV database archive" is a failed download (Retry, then the no-download retry above); a `vulnmatch/osvdev` extraction error is no network for the online lookup (Retry) |
 | anything else, or a signal | Failed |
 
 ### 5.6 Betterleaks
 
-Docs: [repository](https://github.com/betterleaks/betterleaks). Flags read from its source at v1.10.1 ([cmd/root.go](https://github.com/betterleaks/betterleaks/blob/v1.10.1/cmd/root.go)); behaviour checked hands-on with v1.9.0.
+Docs: [repository](https://github.com/betterleaks/betterleaks). Flags read from its source at v1.10.1 ([cmd/root.go](https://github.com/betterleaks/betterleaks/blob/v1.10.1/cmd/root.go)); behaviour checked hands-on with v1.10.1.
 
 ```
-betterleaks dir   <common flags> <scan root>        working tree
-betterleaks git   <common flags> <mirror folder>    history, only when asked (§6.6)
-betterleaks stdin <common flags>                    redaction of AI payloads (§10.4)
+betterleaks dir   <common flags> -- <scan root>        working tree
+betterleaks git   <common flags> -- <mirror folder>    history, only when asked (§6.6)
+betterleaks stdin <common flags>                       redaction of AI payloads (§10.4)
 
 common flags:
-  --config=<core>/scanners/betterleaks/<config file>
+  --config=<run dir>/betterleaks-config.toml
   --gitleaks-ignore-path=<run dir>/cwd
   --redact=100
   --ignore-gitleaks-allow
@@ -584,9 +589,12 @@ common flags:
   --log-level=warn
 ```
 
-- **Our config:** `config.toml` extends Betterleaks' default rules and adds no allowlist. For local folders, `config-local.toml` adds a path allowlist for the default skip list only (§6.4). Unverified: the exact allowlist syntax in the pinned version.
+- **Our config:** written into the run dir for each run (flag `wx`): `[extend] useDefault = true`, so Betterleaks' default rules and nothing else.
+  - For local folders it adds a legacy `[[allowlists]]` `paths` regex for the default skip list (§6.4), anchored at the scan target. Path filters see absolute paths, so an unanchored one hid everything under a parent folder named `build/`.
+  - A legacy allowlist is ORed into the built-in prefilter; a top-level `prefilter` would replace it. The `[[allowlists]]` syntax is deprecated, so it's re-checked at every pin bump (§4.7).
+  - Residual: the built-in prefilter's own path rules see absolute paths too.
 - **Config precedence:** `--config` beats the env variables and the target's own `.betterleaks.toml` or `.gitleaks.toml`. A planted `.gitleaks.toml` hid every finding in testing. Since v1.10, Betterleaks only reads the target's config with `--unsafe-auto-load-config`, which patchit never passes.
-- **Ignore files: Betterleaks reads `.betterleaksignore` or `.gitleaksignore` from the scan target's root, and no flag turns that off** (read in `cmd/root.go`). So patchit never lets Betterleaks see one:
+- **Ignore files: Betterleaks reads `.betterleaksignore` or `.gitleaksignore` from the scan target's root, and no flag turns that off** (read in `cmd/root.go`; verified with v1.10.1, where a planted root `.gitleaksignore` hid 3 of 4 findings in `dir` mode even with `--gitleaks-ignore-path` at an empty folder). Its entries match Betterleaks' absolute fingerprints (`C:/…` on Windows). So patchit never lets Betterleaks see one:
   - temporary copies (tarballs, uploads): patchit lists those two files (§5.9) and never writes them into its copy. The names match in any case, since Betterleaks on Windows and macOS opens `.GITLEAKSIGNORE` too; only files count, not folders;
   - local folders with either name at the root (any entry but a folder): the working-tree lane scans a staged copy, made with the upload rules (§6.2) minus those two files;
   - history: always a mirror clone, which has no working tree (§6.6).
@@ -594,10 +602,10 @@ common flags:
 - **`--redact=100`:** Betterleaks writes `REDACTED` in `Secret`, `Match`, `MatchContext` and capture groups, so the secret never reaches our files.
 - **`--ignore-gitleaks-allow`:** inline `gitleaks:allow` comments don't hide findings; patchit marks them (§3.10).
 - **`--exit-code=3`:** by default Betterleaks exits 1 both for leaks and for errors, including partial scans. A distinct code tells them apart. (Go itself uses 2 for panics.)
-- **Never:** `--validation` (it sends found secrets to their providers), `--baseline-path`, `--follow-symlinks`, `--diagnostics`, `--match-context`.
-- **Parsing (allowlist of fields):** only `RuleID`, `Description`, `StartLine`, `EndLine`, `StartColumn`, `EndColumn`, `Match`, `Secret`, `File`, `Commit`, `Date` and `Tags` are read. Everything else is dropped unread.
-  - Some fields hold raw text that `--redact` doesn't touch: `Fragment.Raw` is the scanned content itself (read in `report/finding.go` at v1.10.1). Unverified whether reports ever fill it in; the allowlist makes it harmless either way.
-  - **If any `Secret` isn't exactly `REDACTED`, the whole report is discarded** and the lane fails: "redaction check failed". Nothing from it is stored or logged.
+- **Never:** `--validation` (it sends found secrets to their providers), `--baseline-path`, `--follow-symlinks`, `--diagnostics`, `--match-context`, `--unsafe-auto-load-config`, `--trust-local-git-config` (off by default).
+- **Parsing (allowlist of fields):** only `RuleID`, `Description`, `StartLine`, `EndLine`, `StartColumn`, `EndColumn`, `Match`, `Secret`, `File`, `Commit`, `Date` and `ComponentSets[].components[].StartLine` and `EndLine` are read. Everything else is dropped unread.
+  - v1.10.1's reports have no `Fragment`. `git` mode adds `Author`, `Email`, `Message` and the remote URL in `Attributes`, all dropped.
+  - **Every `Secret` at any depth (a composite rule's component secrets included) must be exactly `REDACTED`, and every `Match` must contain `REDACTED`, or the whole report is discarded** and the lane fails: "redaction check failed". Nothing from it is stored or logged.
 - `dir` mode reads gitignored files too (a gitignored `.env` is found), so tracked or not is patchit's job (§5.10).
 
 | Exit code | Meaning |
@@ -605,13 +613,13 @@ common flags:
 | 0 | Done, no leaks. The report must be `[]` |
 | 3 | Done, leaks found. The report must be non-empty |
 | 0 or 3 with no readable report | Failed: "no report" |
-| 1 | Failed. If a report was written, its findings are kept and the lane is marked partial |
+| 1 | Failed. If a report was written, its findings are kept (stored as observed) and the lane is marked partial; the lane still counts as failed for carrying (§3.7) |
 | 126 | Failed: an unknown flag, which is a patchit bug |
 | anything else, or a signal | Failed |
 
 ### 5.7 zizmor
 
-Docs: [usage](https://docs.zizmor.sh/usage/), [configuration](https://docs.zizmor.sh/configuration/). Checked hands-on with v1.31.1; flags and exit codes read in the v1.32.0 docs.
+Docs: [usage](https://docs.zizmor.sh/usage/), [configuration](https://docs.zizmor.sh/configuration/). Checked hands-on with v1.32.0.
 
 ```
 zizmor
@@ -619,6 +627,7 @@ zizmor
   --no-config
   --no-ignores
   --collect=all
+  --persona=pedantic
   --format=json-v1
   <scan root>
 ```
@@ -627,9 +636,17 @@ zizmor
 - **`--no-config`:** "no configuration is ever loaded", so a planted `zizmor.yml` or `.github/zizmor.yml` is listed, not obeyed. A planted one hid every finding in testing.
 - **`--no-ignores`:** inline `# zizmor: ignore[...]` comments and config ignores don't hide findings; patchit marks them (§3.10).
 - **`--collect=all`:** workflows, actions, Dependabot files and `.pre-commit-config.yaml`, ignoring `.gitignore`, so a repository can't hide a workflow by listing it there.
+  - A folder with a `.git` entry (even an empty folder) is a Git root to zizmor, which then collects by its repository rules: a nested `sub/.github/workflows/` isn't collected.
+- **`--persona=pedantic`:** also reports code smells, such as `permissions: write-all` for a whole workflow, missing `concurrency` limits and unnamed jobs. They keep zizmor's own severity (§3.4), so the low ones rank low.
 - **`--format=json-v1`:** the versioned JSON (`json` is an alias that may change). **Its line numbers (`row`) are 0-based**; patchit adds 1.
-- **Parsing (allowlist of fields):** per finding `ident`, `desc`, `url` and `determinations`; per location `symbolic.key`, `symbolic.annotation`, `symbolic.route`, `symbolic.kind` and `concrete.location`. `concrete.feature` and `concrete.comments` hold the workflow's own text and are dropped unread. Route keys (job and step names) come from the repository, so they're cleaned before display (§9.4).
-- **Files that don't parse:** zizmor skips a broken YAML file with a warning on stderr. patchit reads those warnings into the lane's `notParsed` list, so each skipped file is shown as "Not checked: didn't parse". The warning format is pinned by a fixture test against the pinned version.
+- **Parsing (allowlist of fields):** per finding `ident`, `desc`, `url` and `determinations`; per location `symbolic.key.Local.verbatim_path` (absolute), `symbolic.annotation`, `symbolic.route.route`, `symbolic.kind` and `concrete.location`.
+  - `concrete.feature`, `concrete.comments`, `symbolic.feature_kind` and `fixes` hold the workflow's own text and are dropped unread.
+  - Titles are capped at 200 characters, routes at 1,000 and annotations at 500. Route keys (job and step names) come from the repository, so they're cleaned before display (§9.4).
+  - A result outside the scan root is dropped, and the scan's notes count them.
+- **Files that don't parse:** zizmor skips a file it can't read with a warning on stderr. A schema error names the file; a YAML syntax error doesn't.
+  - patchit names syntax errors by comparing zizmor's `completed` lines with its own list of the files zizmor would collect, when the counts match. Otherwise it keeps an unnamed count (never 0).
+  - Named files go in the lane's `notParsed` list ("Not checked: didn't parse"); an unnamed count goes in the scan's notes. Either makes the lane partial.
+  - `-v` isn't used: its debug lines carry workflow text. The warning format is pinned by fixture tests against the pinned version.
 
 | Exit code | Meaning |
 |---|---|
@@ -651,6 +668,8 @@ Each lane ends in one state: `done` (with a count), `not_checked` (with a reason
 
 - **A failed lane is never "0 findings".** Its count is hidden. Its earlier findings carry forward as "not checked in the latest scan" (§3.7).
 - **A failed lane doesn't fail the scan.** The scan is `done`, and the scan run screen shows the failed row. A scan is `failed` only when the source can't be brought in (§6).
+- **A partial lane** is `done` with `partial: true`: a lockfile OSV-Scanner couldn't parse, a workflow zizmor couldn't read (§5.5, §5.7).
+- **Lane messages and reasons are patchit's own words.** They never hold an absolute path, a secret or text from the repository's files, since scan files and exports keep them as they are (§15.1).
 
 ### 5.9 The repository's own scanner configs
 
@@ -675,8 +694,8 @@ patchit uses the system's `git`, never one it downloads. `doctor` shows whether 
   - for a local folder, also `-c safe.directory=<folder>`, in case the folder belongs to another user (Docker bind mounts often do). On Windows the folder is written with forward slashes, which is how Git for Windows compares it (unverified that backslashes fail).
   - Command-line config beats the repository's own `.git/config`, so a planted `core.fsmonitor` can't run a program.
 - **Tracked status** (local folders that are git repositories):
-  - `git -C <folder> ls-files -z --cached` lists tracked paths;
-  - a secret in a tracked path is `tracked`, in any other path `untracked`;
+  - `git -C <folder> ls-files -z --cached --stage` lists tracked paths, with submodules marked, so a file inside a submodule is `unknown`;
+  - a secret in a tracked path is `tracked`, in any other path `untracked`. A hit inside an archive (`<archive>!<inner path>`) takes the archive's status. Paths are matched case-insensitively on Windows and macOS;
   - if the folder isn't a repository, or git fails, `unknown`, which ranks like `tracked` (§3.4).
   - Tarball files are `tracked`: GitHub builds the tarball from the commit. Uploaded files are `unknown`.
 - **History clones** are in §6.6.
@@ -685,7 +704,8 @@ patchit uses the system's `git`, never one it downloads. `doctor` shows whether 
 
 ### 6.1 GitHub tarballs
 
-- Resolve the commit: `GET https://api.github.com/repos/{owner}/{repo}/commits/{ref}` (`ref` defaults to the default branch). The scan records the SHA.
+- Resolve the commit: `GET https://api.github.com/repos/{owner}/{repo}/commits/{ref}` with `Accept: application/vnd.github.sha`, which answers the bare SHA (`ref` defaults to the default branch). The scan records the SHA.
+- **Names are checked before they go into a URL:** `owner` matches GitHub's login pattern, `repo` matches `[A-Za-z0-9._-]{1,100}` and is never `.` or `..`, and each `/` segment of `ref` matches `[A-Za-z0-9_-][A-Za-z0-9._-]*`, with no `..`, no segment ending in `.` or `.lock`, and at most 255 characters in all.
 - Download: `GET https://api.github.com/repos/{owner}/{repo}/tarball/{sha}` with the token. It answers 302 to `codeload.github.com`. For a private repository that link expires after five minutes ([docs](https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-tar)).
   - The redirect may only go to `codeload.github.com`. The `Authorization` header is never sent to it.
   - The link is never logged.
@@ -722,7 +742,7 @@ patchit uses the system's `git`, never one it downloads. `doctor` shows whether 
 - **npx:** any folder path the user types. **Docker:** only `/src` or a folder under it.
 - The server resolves the path with `fs.realpath`, checks it's a readable folder, and stores the real path.
 - Scanned in place. **patchit never writes into the folder,** and the scanners only read it.
-- The default skip list applies (§6.4): OSV-Scanner gets `--x-exclude` per name, Betterleaks gets `config-local.toml`.
+- The default skip list applies (§6.4): OSV-Scanner gets `--x-exclude=g:**/<name>` per name, Betterleaks a skip-list allowlist in its config (§5.6).
 - Betterleaks scans a staged copy when the folder has an ignore file at its root (§5.6).
   - The copy follows the upload caps (§6.5). Files over 20 MiB are left out of it and listed; more than 2 GiB or 200,000 entries is `too_large`.
   - Names the upload rules would refuse are left out and listed (`reserved_name`), rather than failing the scan. Links are left out and listed, and unreadable entries are counted in a note.
@@ -771,11 +791,11 @@ Only when the user asks, per scan (`history: true`). Daily re-scans never scan h
   - local folders: `git clone --mirror --no-local -- <folder> <temp>`.
   - `owner` and `repo` must match `^[A-Za-z0-9_.-]+$`, and `<folder>` is the absolute real path (§6.3). With `--` before them, neither can read as an option.
 - **The token** (GitHub) goes in the child's environment as `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=http.https://github.com/.extraheader`, `GIT_CONFIG_VALUE_0=AUTHORIZATION: basic <base64 of x-access-token:TOKEN>`.
-  - That keeps it out of the command line (which other local users can read) and out of the clone's config.
+  - That keeps it out of the command line (which other local users can read) and out of the clone's config. Checked with git 2.51 against a local fake host: the token appeared in neither.
   - Unverified: that GitHub accepts this header with a GitHub App user token; it's how `actions/checkout` passes installation tokens.
-- Then `betterleaks git` runs on the mirror (§5.6). A mirror has no working tree, so no root ignore file, and no `textconv` driver from the repository's config.
+- **A GitHub mirror also fetches `refs/pull/*`,** so a history scan covers unmerged pull-request branches, outside contributors' included. They're public on GitHub anyway, so a secret there is a real exposure. The UI says so before a GitHub history scan.
+- Then `betterleaks git` runs on the mirror (§5.6). A mirror has no working tree, so no root ignore file, and no `textconv` driver from the repository's config. Checked with v1.10.1: on a `--mirror --no-local` clone it found every planted secret, a deleted file's included, with its commit and date.
 - **The clone still reads the repository through git.** git has had bugs where cloning a crafted local repository ran code ([CVE-2024-32004](https://nvd.nist.gov/vuln/detail/CVE-2024-32004)). The UI says so before a local history scan, and `doctor` shows git's version.
-- Unverified: whether Betterleaks' `git` mode works on a bare repository; the Betterleaks reader confirms it.
 
 ### 6.7 Temp folders
 
@@ -848,8 +868,8 @@ Every database is downloaded at run time, never bundled in a release or an image
 5. **Lanes:** `osv`, `betterleaks` and `zizmor` run in parallel. `betterleaks-history` runs after them, only when asked.
 6. **Parse** each lane's output with zod, into findings. Drop results with paths outside the scan root.
 7. **Enrich:** tracked status (§5.10), suppressed in code (§3.10), fingerprints and alias groups (§3.2, §3.3), severity (§3.4), `threatAtScan` (§7).
-   - **Excerpts:** the ±20 lines around each `secret` and `workflow` finding are read from the scan root now, cleaned and redacted (§10.4), and stored in the scan file. Tarballs and uploads are deleted after the scan, and a local folder may change, so prompts, the detail view and the AI pass use only these stored excerpts.
-   - **Targets** for every unit key (§3.12) are worked out from all of the unit's observed findings, ignored ones included (§9.5), with their network lookups, and stored in the scan file. Prompts are then built from the scan file alone, and the same scan always gives the same bytes.
+   - **Excerpts:** the ±20 lines around each `secret` and `workflow` finding are read from the scan root now, cleaned line by line and redacted (§9.4, §10.4), and stored in the scan file. Tarballs and uploads are deleted after the scan, and a local folder may change, so prompts, the detail view and the AI pass use only these stored excerpts.
+   - **Targets** for every unit key (§3.12) are worked out from all of the unit's observed findings, ignored ones included (§9.5), with their network lookups, and stored in the scan file. The target step gets OSV-Scanner's full advisory records, since the scan file's records keep no `affected` ranges. Prompts are then built from the scan file alone, and the same scan and threat data always give the same bytes (KEV, EPSS and rank order are joined at read time).
 8. **Lifecycle** against the previous finished scan, carrying lanes that didn't finish (§3.7).
 9. **Write** the scan file atomically (§12.4). Status `done`.
 10. **Clean up** every temp folder, in `finally`.
@@ -867,7 +887,7 @@ Every database is downloaded at run time, never bundled in a release or an image
 
 - **One prompt per unit,** naming every open finding in it.
 - **Our template, our instructions.** Only patchit's own text gives instructions. Repository text, advisory text and AI text appear only inside data blocks (§9.4).
-- **Deterministic:** the same inputs always give the same bytes. No AI is needed. Without an AI explanation, the advisory's own summary is there.
+- **Deterministic:** the same scan and threat data always give the same bytes. No AI is needed. Without an AI explanation, the advisory's own summary is there.
 - **Explicit steps and exact checks,** so the agent has nothing to improvise. In a hands-on test, explicit steps decided whether a fix was complete.
 
 ### 9.2 Skeleton
@@ -884,9 +904,9 @@ Blocks appear in this order. A block with nothing to say is left out, except `<r
 </rules>
 
 <findings unit="<unit key>">
-1. <IDs>: <title>. Severity <label> (<score>). KEV: <yes, added YYYY-MM-DD | no>.
+1. <IDs>: <title>. Severity <label> (<score>). KEV: <yes, added YYYY-MM-DD | no | not available>.
    EPSS: <p>% (<n>th percentile) | not available. Fix: <yes | no>.
-   Found by <scanner> <version> in <path>[ line <n>].
+   Found by <scanner> <version> in <path>[ line <n>].[ Git: <tracked | only in history | not tracked | unknown whether tracked>[ (<n> commits)].]
 2. …
 </findings>
 
@@ -923,10 +943,11 @@ Show the diff and the output of each check. List anything you couldn't verify. D
 ```
 
 - **Titles:** a package unit is "Upgrade `<name>` `<from>` in `<ecosystem>`", or "Remove `<name>` (malicious)". A file unit is "Fix `<path>`". A name or path that fails §9.7's patterns reads "a package" or "a file".
-- **Findings** are listed in rank order.
+- **The scope line** names the repository by its label only when the label matches §9.7's path pattern and is at most 100 characters; otherwise it says "this repository".
+- **Findings** are listed in rank order, with at most 10 IDs each **(default)** ("and N more"). The Git part is for secrets only. KEV reads "not available" when there's no KEV data (§7.3).
 - **Advisories:** at most 10 in full, 4,000 characters each **(default)**. Others are listed by ID with their osv.dev link.
 - **Excerpts:** ±20 lines around each finding, merged where they overlap, at most 120 lines per prompt. Lines over 400 characters are cut with `…[cut]` **(default)**.
-- **A prompt is at most 60,000 characters.** Past that, excerpts go first, then advisory details. What was cut is said in the scope line.
+- **A prompt is at most 60,000 characters.** Past that, these go, in order: excerpts, advisory details, advisory summaries, the AI analysis, then findings from the end of the list. What was cut is said in the scope line and listed in `cut` (§16.12).
 
 ### 9.3 The rules block (exact text)
 
@@ -949,14 +970,17 @@ Show the diff and the output of each check. List anything you couldn't verify. D
      - zero-width and joiners: U+200B–U+200F, U+2060–U+2064, U+FEFF, U+180E, U+00AD;
      - bidirectional controls: U+061C, U+202A–U+202E, U+2066–U+2069;
      - Unicode tag characters: U+E0000–U+E007F;
-     - and, though they aren't Cf, variation selectors (U+FE00–U+FE0F, U+E0100–U+E01EF), the combining grapheme joiner U+034F and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0.
-  3. Strip complete HTML comments (`<!-- … -->`). Escape any leftover `<!--`.
+     - and, though they aren't Cf, variation selectors (U+FE00–U+FE0F, U+E0100–U+E01EF, and the Mongolian U+180B–U+180F), the combining grapheme joiner U+034F and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0.
+  3. Strip complete HTML comments (`<!-- … -->`), keeping the line breaks inside them. Escape any leftover `<!--`.
   4. Turn other control characters into spaces, except tab and newline.
-- **Escaping inside a block:** a fence-like sequence is `<`, an optional `/`, optional spaces, then one of our block names (`rules`, `findings`, `target`, `steps`, `checks`, `report`, or anything starting `untrusted`), in any case.
-  - Detection compares an NFKC-folded, case-folded copy, character by character, so full-width letters count too.
-  - Look-alike brackets count as `<` for detection: U+FF1C, U+FE64, U+2039, U+3008, U+27E8, U+2329.
-  - Every such `<`, or its look-alike, is written as `&lt;`. So text inside a block can't close it or open another.
-- **Attribute values** (paths, IDs, models) are cleaned, then `&`, `"`, `<`, `>` and newlines are written as entities.
+- **Excerpts are cleaned line by line** (`cleanLines`): a line break inside one line (such as U+2028) becomes a space, so line N stays line N, and §10.4's redaction of a secret's lines can't land on its neighbours.
+- **Escaping inside a block:** a fence-like sequence is a `<` or a look-alike, then any run of spaces, combining marks and slashes, then one of our block names (`rules`, `findings`, `target`, `steps`, `checks`, `report`, or anything starting `untrusted`), in any case. So `</rules>`, `< / rules>`, `<//rules>` and the JSON-style `<\/rules>` all count.
+  - Detection compares a folded copy, character by character: NFKC, lower case, accents removed, then Cyrillic, Greek and Armenian look-alikes read as their Latin letters, `i`, `l`, `1` and `|` as one shape, and `0` and `o` as one. Full-width letters, ligatures and mathematical letters count too.
+  - A letter that still isn't ASCII after folding (a small capital such as `ʀ`, or a rarer homoglyph) matches any letter of a name.
+  - Look-alike brackets count as `<`: U+00AB, U+02C2, U+1438, U+2039, U+2264, U+2266, U+226A, U+226E, U+227A, U+22D6, U+22D8, U+2329, U+276C, U+276E, U+2770, U+27E8, U+27EA, U+2991, U+2993, U+2995, U+29FC, U+2A7D, U+2AA1, U+3008, U+300A, U+FE3D, U+FE3F, U+FE64, U+FF1C.
+  - Look-alike slashes count as `/`: `\` and U+2044, U+2215, U+2216, U+2571, U+2572, U+27CB, U+27CD, U+29F5, U+29F8, U+29F9, U+FE68, U+FF0F, U+FF3C. The braille blank U+2800 counts as a space.
+  - Every such `<`, or its look-alike, is written as `&lt;`. So text inside a block can't close it or open another. A block's text is escaped as a whole, so a `<` at the end of one excerpt line and a name at the start of the next count too.
+- **Attribute values** (paths, IDs, models) are cleaned, then `&`, `"`, `<`, `>` and newlines are written as entities, and look-alike brackets are escaped as above.
 - **Not cleaned or escaped:** patchit's own text.
 - This is defence in depth. No method prevents prompt injection completely ([OWASP LLM01](https://genai.owasp.org/llmrisk/llm01-prompt-injection/)). Marking where text came from helps a lot ([spotlighting](https://arxiv.org/abs/2403.14720)), and GitHub strips hidden characters before its own agent reads issue text ([GitHub coding agent risks](https://docs.github.com/en/copilot/concepts/agents/coding-agent/risks-and-mitigations)).
 
@@ -965,26 +989,28 @@ Show the diff and the output of each check. List anything you couldn't verify. D
 Worked out by patchit, never by the AI. The `<target>` block states it.
 
 - **When:** once per scan, while the scan root still exists, and stored in the scan file (§8, §12.3). Prompts are built on request from that stored value, so viewing a prompt makes no network call.
+- **Caps (default):** at most 100 packages per scan are checked against OSV (the rest get `malCheck: "failed"` and say why), and at most 30 action pins are looked up, 4 lookups at a time. Which ones get lookups depends only on unit key order, so results repeat.
 - **Package upgrade:**
   - **Candidates:** for each advisory in the unit, the `fixed` event of the affected range that contains the installed version. If that range has none, the lowest `fixed` version above the installed one in any range.
-  - **Target:** the highest of those candidates. Taking the installed version's own range keeps it to a minor or patch upgrade where one exists. A target in a higher major version says "major upgrade: may break".
+  - **Target:** the highest of those candidates. Taking the installed version's own range keeps it to a minor or patch upgrade where one exists. A target in a higher major version says "major upgrade: may break"; on `0.x`, a minor bump counts as major.
   - **Checked locally:** patchit tests the target against every range of every advisory in the unit. If one still covers it (an advisory with several ranges), the target moves to that range's `fixed` version and is checked again. If that goes nowhere, the target lists the advisory as "still affects …".
-  - **Version order:** patchit compares `SEMVER` ranges itself (OSV's semantic versioning type, used by npm, crates.io and Go). For `ECOSYSTEM` ranges (PyPI, Maven and others), v0.1 doesn't compare. The target says "patchit couldn't work out one version" and lists each advisory's fixed versions.
+  - **Version order:** patchit compares `SEMVER` ranges itself, with no library (OSV's semantic versioning type, used by npm, crates.io and Go). For `ECOSYSTEM` ranges (PyPI, Maven and others), v0.1 doesn't compare. The target says "patchit couldn't work out one version" and lists each advisory's fixed versions, from the package's own affected entries only.
   - **Never a malicious version:** in online mode, patchit asks OSV about the target (`POST https://api.osv.dev/v1/query` with ecosystem, name and version):
     - if it has a `MAL-` record, patchit tries the next higher `fixed` version named by the unit's advisories, up to 5 lookups in all; if none is clean, `to` is `null` and the note says "no fixed version is free of malicious-package records";
-    - advisories that still affect the target are listed ("still affected by …");
+    - advisories that still affect the target are listed ("still affected by …"), those OSV reports on the target itself included;
     - a failed lookup sets `malCheck: "failed"`, and the target says it wasn't checked.
+    - Versions patchit can't order are each looked up before they're named, up to 5 lookups: one with a `MAL-` record is left out of the list. If a lookup failed, or there were more versions than lookups, `malCheck` is `"failed"` and the target says not every one was checked.
     - In offline mode the target says "not checked against malicious-package records (offline)".
 - **Malicious package:** the target is "remove". patchit never suggests a replacement package.
 - **Unpinned action:** `<owner>/<repo>@<40-hex SHA> # <tag>`.
-  - The SHA comes from `GET https://api.github.com/repos/{owner}/{repo}/commits/{tag}`, with the user's GitHub token when one is set.
+  - The SHA comes from `GET https://api.github.com/repos/{owner}/{repo}/commits/{tag}` with `Accept: application/vnd.github.sha` (a bare SHA; 422 for an unknown ref), with the user's GitHub token when one is set.
   - If the lookup fails, the target says to look the SHA up, and the steps give a command for it.
-- **Secret:** "rotate, then remove".
+- **Secret:** "rotate, then remove". For a file that commonly holds secrets (§9.8), untracked, with no commit found in history: "keep out of git", and rotate only if it was ever committed or shared (§9.6).
 
 ### 9.6 Steps
 
 From a table in `core/src/prompts/steps/`, per unit kind.
-- **Package upgrade,** by lockfile. Package-manager commands carry `--ignore-scripts` where the tool has it:
+- **Package upgrade,** by lockfile, one step per lockfile. Package-manager commands carry `--ignore-scripts` where the tool has it. npm and pnpm steps give both branches, since patchit can't tell which applies: the agent checks whether a `package.json` lists the package itself.
   - `package-lock.json`, `npm-shrinkwrap.json`: direct: `npm install <name>@<to> --ignore-scripts`; transitive: an `overrides` entry, then `npm install --ignore-scripts`;
   - `pnpm-lock.yaml`: direct: `pnpm update <name>@<to> --ignore-scripts`; transitive: a pnpm `overrides` entry, then `pnpm install --ignore-scripts`;
   - `yarn.lock`: a `resolutions` entry, then tell the user to run the project's install without scripts (Yarn's flag differs between versions);
@@ -1004,21 +1030,26 @@ From a table in `core/src/prompts/steps/`, per unit kind.
   - `dangerous-triggers`: explain the risk to the user. Don't change the trigger unless the user agrees.
   - any other rule: "Fix `<rule>` as zizmor's documentation describes: https://docs.zizmor.sh/audits/#<rule>".
 - **Secrets,** always first in a file unit:
-  1. Tell the user to rotate (revoke and replace) the `<rule description>` at its provider first. Don't try to do it yourself.
+  1. Tell the user to rotate (revoke and replace) each secret at its provider first, named by its finding number, rule ID and line. Don't try to do it yourself.
   2. Remove the value from the file, and read it from an environment variable or the project's secret store instead. Don't put a new secret in the file.
-  3. If it's tracked or in history: removing it doesn't undo the exposure. Tell the user they can purge it with `git filter-repo` after rotating, and that rewriting history affects everyone with a clone. Don't run it yourself.
+  3. If it's tracked, only in history, or the history scan found commits that held it (a file untracked now may have been committed before): removing it doesn't undo the exposure. Tell the user they can purge it with `git filter-repo` after rotating, and that rewriting history affects everyone with a clone. Don't run it yourself.
+- **An untracked file that commonly holds secrets** (§9.8), when every secret in it is untracked with no commit found, is where secrets belong, so it isn't emptied:
+  1. Don't remove the secrets. Make sure the file is never committed: the check `git check-ignore -v <path>` prints the rule that keeps it out of git. If nothing does, tell the user and suggest adding it to `.gitignore`.
+  2. Tell the user a secret there needs rotating only if it was ever committed or shared; a history scan shows any commit that held it.
 
 ### 9.7 Checks, and values in commands
 
 - **The scanner command,** scoped to the unit:
-  - `zizmor --offline --no-config --no-ignores <path>`;
+  - `zizmor --offline --no-config --no-ignores --persona=pedantic <path>`;
   - `betterleaks dir --redact=100 --no-banner --ignore-gitleaks-allow <path>`;
-  - `osv-scanner scan source --no-call-analysis=all --no-resolve --lockfile=<path>`.
-- **One resolve check per package unit,** which runs no project code:
+  - `osv-scanner scan source --no-call-analysis=all --no-resolve --lockfile=<path>`, one per lockfile;
+  - for an untracked secret file kept out of git (§9.6), `git check-ignore -v <path>` instead of Betterleaks, which would find the secrets that belong there.
+- **One resolve check per lockfile,** which runs no project code:
   - npm `npm ls <name>`, pnpm `pnpm why <name>`, yarn `yarn why <name>`;
   - Cargo `cargo tree -i <name>`, Go `go list -m <module>`;
   - none for other lockfiles.
-- **These checks are a quick signal, not the verdict.** Unlike patchit's own runs (§5.5 to §5.7), the OSV-Scanner and Betterleaks commands read the repository's own config and ignore files, so a planted one can make them pass. When the scan listed any (§5.9), the config line says: "This repository has its own scanner config files, and these commands may obey them. patchit's rescan doesn't."
+  - For a lockfile in a subfolder it reads "In `<dir>`: `<command>`".
+- **These checks are a quick signal, not the verdict.** Unlike patchit's own runs (§5.5 to §5.7), the OSV-Scanner and Betterleaks commands read the repository's own config and ignore files, so a planted one can make them pass. When the scan listed an OSV-Scanner or Betterleaks config (§5.9) and the checks run that scanner, the config line says: "This repository has its own scanner config files, and these commands may obey them. patchit's rescan doesn't." The zizmor check passes `--no-config` and `--no-ignores`, so a `zizmor.yml` alone adds no line.
 - **The rescan line** depends on the source:
   - local folder: "Then ask the user to press "Rescan to verify" in patchit.";
   - GitHub: "patchit scans the copy on GitHub, so "Rescan to verify" shows the fix only after the user has pushed it.";
@@ -1045,7 +1076,7 @@ From a table in `core/src/prompts/steps/`, per unit kind.
 - **A secret's value never appears.** The prompt names its rule, file, line and whether it's tracked, never the value.
 - **Excerpts of any file** are the redacted ones stored with the scan (§8, §10.4): Betterleaks, then the lines it flags replaced whole. If redaction failed, the scan stored no excerpt for that file, and the prompt says why.
 - **Files that commonly hold secrets are never excerpted:** `.env`, `.env.*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.docker/config.json`.
-- The steps rotate first, then remove (§9.6).
+- The steps rotate first, then remove, except for an untracked secret file with no commit found, which is kept out of git instead (§9.6).
 
 ### 9.9 Batches
 
@@ -1086,15 +1117,16 @@ From a table in `core/src/prompts/steps/`, per unit kind.
 
 - **The key and base URL are always passed explicitly.** A client is never built without them. The SDKs would otherwise read `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `*_BASE_URL` or saved sign-in profiles, and send data on an account the user didn't pick.
 - **The SDK's `fetch` is the allowlisted client** (§17.1), limited to that provider's host.
+- **Nothing from the environment reaches the provider.** Both SDKs also read variables such as `*_CUSTOM_HEADERS`, `*_LOG`, `*_BASE_URL` and `*_API_KEY`. So the key, base URL and `fetch` are explicit, `logLevel` is `off`, OpenTelemetry is off, and organisation, project, admin and webhook keys are `null`. The SDK's `fetch` keeps only `accept`, `content-type`, `authorization` (both SDKs send the key as a Bearer token) and, for Anthropic, `anthropic-version`; every other header is dropped.
 - `maxRetries: 0`: patchit's own queue handles retries and rate limits (§10.7).
 - **No tools, ever.** No `tools` parameter, no file access, no agent loop. One request in, one JSON answer out.
-- No sampling parameters (`temperature`, `top_p`): Anthropic's current API version refuses them with a 400. `max_tokens` (or `max_completion_tokens`) is 2,048 **(default)**, and 8,192 for Anthropic **(default)**: current Claude models think by default, and thinking counts toward the cap. The Anthropic adapter also sets `output_config.effort` to `low` **(default)**.
-- A reply cut off at the cap (`stop_reason: "max_tokens"`, `finish_reason: "length"`) counts as an invalid reply (§10.7).
+- No sampling parameters (`temperature`, `top_p`): Anthropic's current API version refuses them with a 400. The output cap is 2,048 tokens **(default)**, as `max_completion_tokens` for OpenAI and `max_tokens` for Gemini, Ollama and compatible endpoints, and 8,192 for Anthropic **(default)**: current Claude models think by default, and thinking counts toward the cap. The Anthropic adapter also sets `output_config.effort` to `low` **(default)**.
+- A reply cut off at the cap (`stop_reason: "max_tokens"`, `finish_reason: "length"`) counts as an invalid reply (§10.7), even when what came back parses.
 - **Structured output:**
   - Anthropic: `output_config.format` with the JSON schema;
-  - OpenAI-compatible: `response_format` `json_schema` with `strict: true`. If the provider rejects it, one retry with `json_object` and the schema in the instructions.
+  - OpenAI-compatible: `response_format` `json_schema` with `strict: true`. If the provider rejects it (400 or 422), one retry with `json_object`; the system prompt states the schema. patchit remembers that per provider, URL and model.
   - The reply is always checked with zod.
-- **OpenAI only:** `safety_identifier` is the per-install ID (§12.3), so a `cyber_policy` revocation hits this install, not the whole organisation ([cybersecurity checks](https://developers.openai.com/api/docs/guides/safety-checks/cybersecurity), [safety best practices](https://developers.openai.com/api/docs/guides/safety-best-practices)). It's a random value with nothing identifying in it. It isn't sent to other providers.
+- **OpenAI only:** `store: false`, so OpenAI doesn't store the completion for its evals and distillation tools. And `safety_identifier` is the per-install ID (§12.3), so a `cyber_policy` revocation hits this install, not the whole organisation ([cybersecurity checks](https://developers.openai.com/api/docs/guides/safety-checks/cybersecurity), [safety best practices](https://developers.openai.com/api/docs/guides/safety-best-practices)). It's a random value with nothing identifying in it. It isn't sent to other providers.
 
 ### 10.3 The payload
 
@@ -1125,20 +1157,23 @@ One payload per unit of fix. It's JSON, sent as the user message. The system pro
 - `ref` is a short handle (`f1`, `f2`). The fingerprint isn't sent.
 - **Advisories:** summary and details, cleaned (§9.4), 4,000 characters each.
 - **Excerpts:** the stored ±20 lines around `secret` and `workflow` findings (§8), at most 200 lines per unit, lines cut at 400 characters. `package` findings have none: lockfile lines add nothing.
-- **Size:** at most 32,000 characters **(default)**. Past that, excerpts are cut first, then advisory details, and `notes` says so.
+- **Size:** at most 32,000 characters **(default)**, as sent. Past that, these go, in order: excerpt lines from the end, advisory details, whole advisories, then the lowest-ranked findings. `notes` says what went.
 - Files that commonly hold secrets (§9.8) are never excerpted.
 
 ### 10.4 Redaction
 
 Applied to every excerpt, in this order, once, when the scan stores it (§8). Payloads and prompts (§9.8) use only stored excerpts. **If any step fails, that file's excerpt isn't stored, and nothing unredacted is ever stored or sent.**
-1. **Clean** (§9.4).
-2. **Betterleaks `stdin`** (§5.6) over each excerpt's text, with the pinned binary and our config. Every line it flags is replaced whole with `[REDACTED:<rule>]`.
-3. **The finding's own secret lines** are replaced the same way, whatever step 2 found.
+1. **Clean,** line by line (§9.4).
+2. **Betterleaks `stdin`** (§5.6) over each excerpt's text, with the pinned binary and our config. Every line it flags, and each line of a composite rule's other parts (such as the AWS secret key beside its key ID), is replaced whole with `[REDACTED:<rule>]`. A partial run counts as failed.
+3. **Every secret finding's own lines** in that file are replaced the same way, whatever step 2 found. Prompts and payloads do this again when they're built.
 4. **Mask:**
    - email addresses as `[EMAIL]`;
    - IPv4 and IPv6 addresses as `[IP]`;
    - credentials in URLs (`scheme://user:pass@`) as `[REDACTED:url-credentials]`.
    - Only in repository text, not in advisories.
+
+**Before each send, one last pass** over the payload (§10.3): every string in it except `ref` and `kind` goes through Betterleaks `stdin` in one run, with flagged lines replaced the same way and the line count checked, then the file excerpts are masked again (step 4).
+- Betterleaks missing (no build, not installed) fails the whole automatic pass (`scanner_unavailable`). A failed check, or a unit too large even cut down, fails that unit. Nothing is sent either way.
 
 Redaction is pattern-based, so it can miss a secret. The preview (§10.6) is the user's chance to catch what it missed.
 
@@ -1170,16 +1205,18 @@ A provider "trains on input" when §10.1's table says so: Gemini's free tier, an
 
 Runs after each finished scan, when `ai.autoExplain` is on, a provider is set and its key is present.
 - **What:** one explanation per unit of fix with open findings, in unit rank order.
-- **Skipped:** units whose current explanation has the same `inputHash` (the SHA-256 of the system prompt version, provider, model and payload). So unchanged units are never paid for twice.
+- **Skipped:** units whose current explanation, or a decline, has the same `inputHash`: the SHA-256 of the system prompt version, provider, model and the payload before the last redaction pass (§10.4), so the check needs no Betterleaks run. Unchanged units are never paid for twice, and a declined payload isn't sent again, since that repeats the refusal and counts toward OpenAI's cyber checks. Regenerate still sends.
+- **A failed attempt never replaces** a current explanation of the same inputs.
 - **Cap:** `ai.maxUnitsPerScan` units per scan (default 50, from 0 to 1,000). "Explain the rest" adds 50 more for that scan.
-- **One call at a time.**
-- **Rate limits:** on a 429, pause until `retry-after`, or back off from 30 seconds doubling to 15 minutes, then resume. The state is `paused_rate_limit`, with `pausedUntil`.
+- **One call at a time,** across every scan, in the order passes started. A newer scan's pass for the same repository stops the older one.
+- **Rate limits:** on a 429, every pass pauses until `retry-after` (capped at 24 hours), or backs off from 30 seconds doubling to 15 minutes, then resumes. The state is `paused_rate_limit`, with `pausedUntil`.
 - **Errors:**
-  - 401 or 403 stops the pass ("the provider rejected the key");
-  - 5xx or a network error retries twice with back-off, then marks that unit `failed` and moves on;
+  - 401 or 403 stops the pass ("the provider rejected the key"); so do an OpenAI 429 with `insufficient_quota` and a 402 (no credit);
+  - a missing key fails the pass with `key_missing`;
+  - 5xx or a network error retries after 10 seconds, then 30 **(default)**, then marks that unit `failed` and moves on;
   - a refusal marks the unit `declined` and moves on (§10.9);
   - an invalid reply retries once, then marks the unit `invalid_output`.
-- **Survives restarts:** the pass state is in the scan file. A pass that was `running` or `paused_rate_limit` resumes at start-up.
+- **Survives restarts:** the pass state is in the scan file. A pass that was `running`, `queued`, `paused_rate_limit` or `awaiting_consent` is restored at start-up.
 - **Stop:** `POST /api/scans/:scanId/ai/stop`.
 
 ### 10.8 Output schema
@@ -1208,11 +1245,11 @@ Runs after each finished scan, when `ai.autoExplain` is on, a provider is set an
 
 ### 10.9 Refusals
 
-- **Anthropic:** `stop_reason: "refusal"` with HTTP 200. `stop_details.category` (for example `cyber`) is shown ([refusals](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback)).
-- **OpenAI:** an error with code `cyber_policy`, or a `refusal` field in the message.
-  - After a `cyber_policy` error, the automatic pass stops for OpenAI and says why: repeated hits can revoke access.
+- **Anthropic:** `stop_reason: "refusal"` with HTTP 200. `stop_details.category` (for example `cyber`) is shown when it's a plain identifier (`[a-z0-9_]`, at most 50 characters) ([refusals](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback)).
+- **OpenAI-compatible:** an error with code `cyber_policy`, a `refusal` field in the message, or `finish_reason: "content_filter"`.
+  - After a `cyber_policy` error, the automatic pass stops and says why: repeated hits can revoke access. Unverified: the HTTP status that error comes with.
 - **Shown as** "This model declined (<category>). Try another model, or copy the fix prompt into your own agent."
-- **Fallback:** if the user set `ai.fallbackModel`, an Anthropic refusal is retried once on that model. v0.1 doesn't use Anthropic's server-side fallback option.
+- **Fallback:** if the user set `ai.fallbackModel`, an Anthropic refusal is retried once on that model (Anthropic only). v0.1 doesn't use Anthropic's server-side fallback option.
 - Refusals are recorded per unit, with provider, model and category, never hidden.
 
 ### 10.10 Where AI output goes
@@ -1231,6 +1268,7 @@ Runs after each finished scan, when `ai.autoExplain` is on, a provider is set an
   - Ollama: `qwen3.5:9b`;
   - Gemini and `openai-compatible`: none; the user picks.
 - **Never suggested:** gated cyber programmes (Anthropic's Mythos, OpenAI's Daybreak) and premium tiers (Fable). The user can still type any model.
+- Unverified: the `claude-haiku-5-5` ID, and `effort: "low"` on every Anthropic model; Gemini's free-tier limits, its strict `json_schema`, `max_tokens` and `models/` prefix on model IDs; Ollama's `json_schema` through its OpenAI-compatible layer.
 
 ## 11. Keys and tokens
 
@@ -1244,27 +1282,29 @@ Runs after each finished scan, when `ai.autoExplain` is on, a provider is set an
 | `openai-compatible` | JSON: `{ baseUrl, apiKey }`, the URL it was set for (§10.1) | `PATCHIT_OPENAI_COMPATIBLE_API_KEY`, used only with the URL in `PATCHIT_OPENAI_COMPATIBLE_BASE_URL` | `/run/secrets/patchit_openai_compatible_api_key`, same rule |
 | `github` | Token JSON: `{ kind: "app" \| "pat", accessToken, refreshToken?, accessExpiresAt?, refreshExpiresAt? }` | `PATCHIT_GITHUB_TOKEN` (a PAT or token, as plain text) | `/run/secrets/patchit_github_token` |
 
-- Only `PATCHIT_*` names are read, never `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, so a key the user exported for another tool is never used by surprise.
+- Only `PATCHIT_*` names are read, never `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GITHUB_TOKEN` or `GH_TOKEN`, so a key the user exported for another tool is never used by surprise.
+- An empty env variable counts as unset. One that breaks §11.3's value rules is skipped, with a note in the start-up log that names the variable, never the value.
+- **`PATCHIT_GITHUB_TOKEN`** (and its secret file) holds a plain token, which is used as `{ kind: "pat", accessToken }` whatever its prefix, so a `ghu_` token lists `/user/repos`, not installations.
 - Ollama needs no key.
-- **The `openai-compatible` key and its URL:** `use()` gives the key only when `ai.baseUrl` equals the URL stored with it. While `PATCHIT_OPENAI_COMPATIBLE_BASE_URL` is set, it is `ai.baseUrl` for that provider, and Settings can't change it.
+- **The `openai-compatible` key and its URL:** `use()` gives the key only when `ai.baseUrl` is exactly the URL string stored with it: a trailing slash or a different host case is another URL. While `PATCHIT_OPENAI_COMPATIBLE_BASE_URL` is set, it is `ai.baseUrl` for that provider, and Settings can't change it: a UI key must be set for that same address.
 
 ### 11.2 Backends and order
 
 A name resolves to the first of these that has it:
 1. **The env variable.**
-2. **The Docker secret file** (read once at start-up, checked to be a regular file under 16 KiB).
-3. **The OS keychain,** npx mode only: `@napi-rs/keyring`, service `patchit`, account = the name (Windows Credential Manager, macOS Keychain, Linux Secret Service).
+2. **The Docker secret file** (read once at start-up): a regular file under 16 KiB, never a symbolic link. It's opened with `O_NOFOLLOW` where the OS has it, then checked to be the same file (device and inode) it looked at. So Kubernetes-style secret mounts, which are links, aren't read; Docker Compose and Swarm secrets are regular files (unverified hands-on).
+3. **The OS keychain,** npx mode only: `@napi-rs/keyring`, service `patchit`, account = the name (Windows Credential Manager, macOS Keychain, Linux Secret Service). On Linux every entry is pinned to Secret Service: otherwise the library falls back, silently, to the kernel keyring, which is lost at logout.
 4. **Memory,** Docker mode only: keys set in the UI and device-flow tokens. They're lost when the container stops, and the UI says so.
 
-Keys from 1 and 2 are "managed outside patchit": the UI shows the source and can't delete them. If npx mode finds no working keychain, setting a key fails with "No keychain found. Set `PATCHIT_…` instead."
+Keys from 1 and 2 are "managed outside patchit": the UI shows the source and can't delete them. If npx mode finds no working keychain, setting a key fails with "No keychain found. Set `PATCHIT_…` instead." Nothing is cached: the keychain is read on every `has` and `use`.
 
 ### 11.3 Set, delete and `has`, only
 
 - **`core/src/keys/` exposes three things:** `set(name, value)`, `delete(name)` and `has(name) → { set, source }`.
   - A fourth, `use(name)`, gives the value only to server-side callers that send it to its own host: an AI adapter or the GitHub client.
 - **Nothing ever reads a key back to the browser.** No route returns one, and errors and logs never contain one (§13.8, §13.9). The SPA never keeps a key in browser storage either: it sends the value once and forgets it.
-- Values are trimmed, 1 to 8,192 characters, with no control characters.
-  - Windows Credential Manager holds at most 2,560 bytes per entry (`CRED_MAX_CREDENTIAL_BLOB_SIZE`), and how `@napi-rs/keyring` encodes the value (UTF-16 would halve the room) is unverified. A value that doesn't fit fails with a plain error, never a cut-off key.
+- Values are trimmed, 1 to 8,192 characters, with no control characters and no lone surrogates.
+  - Windows Credential Manager holds at most 2,560 bytes per entry (`CRED_MAX_CREDENTIAL_BLOB_SIZE`), and `@napi-rs/keyring` stores UTF-16LE, so an entry holds 1,280 UTF-16 code units (checked hands-on: 1,281 ASCII characters were refused). A longer value is refused before anything is written (`too_large_for_keychain`), pointing at the env variable, never stored cut off.
 - Keys and tokens are never written to the data folder.
 - **Other tools' credentials are never read:** not `~/.claude/.credentials.json`, not `~/.codex/auth.json`, not any SDK's saved profile (§10.2). patchit never offers a Claude.ai or ChatGPT sign-in.
 
@@ -1275,21 +1315,28 @@ Keys from 1 and 2 are "managed outside patchit": the UI shows the source and can
   2. The UI shows the code and links to `https://github.com/login/device`.
   3. The server polls `POST https://github.com/login/oauth/access_token` with `client_id`, `device_code` and `grant_type=urn:ietf:params:oauth:grant-type:device_code`, no faster than `interval`:
      - `authorization_pending`: keep polling;
-     - `slow_down`: add 5 seconds (or use the interval GitHub returns);
+     - `slow_down`: wait the longer of the current wait plus 5 seconds and GitHub's new `interval`; never under 5 seconds, at most 600;
      - `expired_token` (also documented as `token_expired`): Expired;
      - `access_denied`: Cancelled on GitHub;
      - `device_flow_disabled`, `incorrect_client_credentials` and others: Failed, with the code.
-  4. On success: `access_token` (`ghu_`, 8 hours) and `refresh_token` (`ghr_`, 6 months) go to the key store as `github`. The login (from `GET /user`) goes in settings.
+     - The flow also ends at `expires_in` by patchit's own clock, and after 5 failed polls in a row. Unverified whether GitHub sends these errors with HTTP 200 or a 4xx; both are read.
+  4. On success: `access_token` (`ghu_`, 8 hours) and `refresh_token` (`ghr_`, `refresh_token_expires_in` 15,897,600 seconds, 184 days) go to the key store as `github`. The login (from `GET /user`) goes in settings. An app can turn token expiry off; then there's no refresh token and no dates.
   - One flow at a time. Starting another cancels the first.
-- **Refresh:** when the access token has under 5 minutes left, or on a 401: `POST https://github.com/login/oauth/access_token` with `client_id`, `grant_type=refresh_token` and `refresh_token`. No secret is needed for device-flow tokens ([refreshing](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)). The new pair replaces the old. If refresh fails, the state is "Sign in again".
-- **The client ID:** the project's public app ID, a constant in `core/src/github/app.ts`. Settings can replace it with the user's own app's client ID and slug. While neither is set, the device flow is unavailable and the PAT is the only option.
-- **Fine-grained PAT:** pasted once (`POST /api/github/pat`), checked with `GET /user`, stored as `github` with `kind: "pat"`. Contents read on chosen repositories is enough.
+- **Refresh:** when the access token has under 5 minutes left, or on a 401: `POST https://github.com/login/oauth/access_token` with `client_id`, `grant_type=refresh_token` and `refresh_token`. No secret is needed for device-flow tokens ([refreshing](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)). The new pair replaces the old.
+  - A refresh token works once, so only one refresh runs at a time.
+  - Any `error` from a refresh means "Sign in again", and the token is deleted if the store still holds that one. A network error or a 5xx keeps it.
+  - Changing `github.clientId` signs the user out.
+- **The client ID:** the project's public app ID, a constant in `core/src/github/app.ts`. Settings can replace it with the user's own app's client ID and slug. While neither is set, the device flow is unavailable (`github_app_not_configured`) and the PAT is the only option. Until the project registers its app, the constant is `null`.
+- **Fine-grained PAT:** pasted once (`POST /api/github/pat`), checked with `GET /user` and one page of `GET /user/repos`, stored as `github` with `kind: "pat"`. Contents read on chosen repositories is enough.
+  - **Classic PATs (`ghp_`) and OAuth tokens (`gho_`)** are accepted, with a warning: they carry scopes, not chosen repositories, so they reach every repository the account can, often with write access. The UI recommends a fine-grained token with Contents read on the repositories the user picks.
 - **Repositories:**
   - with the app: `GET /user/installations`, then `GET /user/installations/{id}/repositories`;
   - with a PAT: `GET /user/repos`. Unverified: that this lists exactly a fine-grained PAT's chosen repositories.
+  - patchit builds every page URL itself, 100 entries a page, and reads only whether the `Link` header has `rel="next"`, so a header can't send the token anywhere new. At most 100 installations and 1,000 repositories **(default)**, with `truncated` past that.
+  - Entries that fail the name patterns (§6.1), Enterprise accounts, and `html_url`s off `https://github.com` are skipped and counted.
   - A user token reaches only repositories both the user and the installation can reach. The UI says so, and links to `https://github.com/apps/<slug>/installations/new` to change the selection.
 - **Disconnect:** deletes `github` from the key store and links to `https://github.com/settings/apps/authorizations` to revoke it at GitHub.
-- **Headers:** `Accept: application/vnd.github+json`, `X-GitHub-Api-Version` (a constant in `core/src/github/`), and `User-Agent: patchit/<version>`.
+- **Headers:** `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2026-03-10` (a constant in `core/src/github/rest.ts`), and `User-Agent: patchit/<version>`. None of that version's breaking changes touch a field patchit reads; `GET https://api.github.com/versions` listed it and `2022-11-28` on 2026-11-21.
 
 ## 12. Storage
 
@@ -1336,7 +1383,7 @@ Every file has `"schema": 1`. Each schema lives next to the code that writes it.
 - **`repo.json`:** `{ id, kind, label, createdAt, dailyRescan, github?: { owner, name, defaultBranch, ref, private, installationId }, local?: { path }, upload?: { folderName } }`. `ref` is `null` for the default branch.
 - **`scans/<scanId>.json`:**
   - `{ id, repoId, trigger, status, startedAt, finishedAt, source: { kind, label, ref, commit, history }, lanes[], data, repoConfigs[], skipped[] }`;
-  - `findings[]` (§3.1), `advisories` (a map from ID to `{ id, aliases, summary, details, published, modified, references[], severity[] }`);
+  - `findings[]` (§3.1), `advisories` (a map from ID to `{ id, aliases, summary, details, published, modified, references[], severity[] }`: summary at most 1,000 characters, details 20,000, 50 aliases, 50 references, 10 severity entries; at most 5,000 records a scan **(default)**);
   - `excerpts` (a map from path to `{ ranges: [{ startLine, endLine, text }] }` or `{ error }`), cleaned and redacted (§8, §10.4);
   - `targets` (a map from unit key to `Target[]`, §9.5, §16.4);
   - `ai` (the pass state, §10.7).
@@ -1486,31 +1533,36 @@ The API can set a key, delete it, and say whether one is set and where from (§1
 
 ## 15. Export: JSON and SARIF
 
-`core/src/export/`. `GET /api/repos/:repoId/export?format=json|sarif&scan=latest|<scanId>` sends a file with `Content-Disposition: attachment; filename="patchit-<slug>-<date>.<ext>"`. The slug is the label in ASCII letters, digits and hyphens.
+`core/src/export/`. `GET /api/repos/:repoId/export?format=json|sarif&scan=latest|<scanId>` sends a file with `Content-Disposition: attachment; filename="patchit-<slug>-<YYYY-MM-DD>.<json|sarif>"`, typed `application/json` or `application/sarif+json`. The slug is the label in ASCII letters, digits and hyphens.
 
 ### 15.1 JSON
 
 - `{ "schema": "patchit-findings/1", generatedAt, patchitVersion, repo, scan, data, findings[], units[] }`.
-- Findings are as in the API view (§16.11), including triage and rank.
-- AI explanations are included under `ai`, marked `"untrusted": true`.
-- No secret values (they were never stored), and no excerpts.
+- `repo` leaves out a local folder's path: an export is made to be shared. `scan` includes its `lanes`, whose messages are exported as stored (§5.8), and `data` includes `threatAvailable`.
+- Findings are as in the API view (§16.11), including triage and rank. Every tab is included.
+- Each unit's AI explanation is included under `ai`, marked `"untrusted": true`.
+- No secret values (they were never stored), no redacted matches, and no excerpts.
 
 ### 15.2 SARIF 2.1.0
 
-- **One run,** `tool.driver.name: "patchit"`, with `version` and `informationUri`.
-- **Rules,** one per stable `ruleId`:
+- **One run per scanner:** `tool.driver` is the scanner, with its name and version, and patchit is `run.conversion.tool` (name, version, `informationUri` `https://github.com/bennygdev/patchit`). `automationDetails.id` is `patchit/<scanner>/<scanId>`.
+  - A scanner whose lane ran gets a run even with no results. So a clean scanner closes its own alerts on GitHub, while a failed lane, whose earlier findings are carried (§3.7), closes none.
+- **Rules,** one per stable `ruleId`, with `security-severity` from the highest score among its results:
   - `package/<primaryId>`;
   - `secret/<betterleaks rule>`;
   - `workflow/<zizmor rule>`.
 - **Results:**
   - `level`: `error` for severity ≥ 7.0, `warning` for ≥ 4.0, `note` otherwise;
   - `message.text`: our own plain text;
-  - `locations`: the repository-relative path, and `region.startLine` when known (package findings point at line 1 of the lockfile);
+  - `locations`: the repository-relative path, each segment percent-encoded, with `uriBaseId: "%SRCROOT%"`, and `region.startLine` when known (package findings point at line 1 of the lockfile);
   - no `snippet`.
-- **`partialFingerprints`:** `{ "primaryLocationLineHash": "<fingerprint>:1", "patchit/v1": "<fingerprint>" }`. GitHub deduplicates on these ([SARIF support](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/sarif-support-for-code-scanning)). Betterleaks and zizmor don't set usable ones, so patchit always sets its own.
-- **`suppressions`:** `inSource` for suppressed-in-code findings; `external` with the reason and comment for ignored ones. Not-observed findings are left out.
-- **GitHub's limits:** 20 runs per file, 25,000 results per run (of which it keeps the top 5,000), 10 MB gzipped. patchit writes one run. Past 25,000 results it keeps the first 25,000 by rank and says so in `run.properties`.
-- Tests validate the output against the SARIF 2.1.0 schema, vendored with its source and licence noted.
+- **`partialFingerprints`:** `{ "primaryLocationLineHash": "<fingerprint>:1", "patchit/v1": "<fingerprint>" }`. GitHub deduplicates on these ([SARIF support](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support)). Betterleaks and zizmor don't set usable ones, so patchit always sets its own.
+- **`suppressions`:** open results get `[]`; `inSource` for suppressed-in-code findings; `external` for active ignores, with the reason, the VEX justification and comment, and the ignore's ID as `guid`. A lapsed ignore isn't a suppression. Fixed-tab findings are left out.
+- **GitHub's limits:** 20 runs per file, 25,000 results per run (of which it shows the top 5,000), 10 MB gzipped (read as 10,000,000 bytes, to be safe).
+  - Past 25,000 a run keeps its first 25,000 by rank. If the file is still too big, results are cut by overall rank until it fits.
+  - The cut is noted in `run.properties.patchit.trimmed` and as a warning in `invocations[0].toolExecutionNotifications`.
+- **No time is written** by the export itself, so exporting the same scan twice gives the same bytes.
+- Tests validate the output against the SARIF 2.1.0 schema, vendored with its source, licence and the standard's Notices section.
 
 ## 16. The API contract
 
@@ -1606,14 +1658,16 @@ type LaneStatus = {
   reason: string | null                                 // not_checked
   error: { message: string; action: "retry" | "reinstall" | "download_offline"
            | "switch_online" | null } | null            // failed
-  notParsed: string[]                                   // zizmor files skipped
+  notParsed: string[]                                   // didn't parse (§5.5, §5.7)
   startedAt: string | null; finishedAt: string | null
 }
 
 type AiPassStatus = {
   state: AiPassState; provider: ProviderId | null; model: string | null
   done: number; total: number; declined: number; failed: number
+  remaining: number                                     // units still queued
   pausedUntil: string | null; firstUnitId: string | null  // for awaiting_consent
+  error: ApiErrorBody | null                            // why the pass failed
 }
 
 type ScanDetail = ScanSummary & {
@@ -1722,7 +1776,7 @@ type UnitView = {
 | `POST /api/github/device` | `{}` | 201 `{ flowId, userCode, verificationUri, expiresAt, intervalSeconds }` |
 | `GET /api/github/device/:flowId` | | `{ state: "pending" \| "connected" \| "expired" \| "denied" \| "cancelled" \| "failed", expiresAt, login, error }` |
 | `DELETE /api/github/device/:flowId` | | 204 |
-| `POST /api/github/pat` | `{ token }` | `{ login }` |
+| `POST /api/github/pat` | `{ token }` | `{ login, warning }`: `warning` is the classic-token warning (§11.4), or `null` |
 | `DELETE /api/github` | | 204: disconnects (§11.4) |
 | `GET /api/github/repos` | | `{ installations: [{ id, account: { login, type }, repositorySelection: "all" \| "selected", manageUrl }], repos: [{ owner, name, fullName, private, defaultBranch, installationId, repoId }], truncated }` |
 
@@ -1822,7 +1876,7 @@ type UnitView = {
   - `evidence`:
     - packages: `{ lockfiles: string[] }`;
     - secrets: `{ redactedMatch }`;
-    - workflows: `{ locations: [{ path, line, endLine, annotation }], docsUrl }`;
+    - workflows: `{ locations: [{ path, line, endLine, annotation }], docsUrl }`, where `docsUrl` is `https://docs.zizmor.sh/audits/#<ruleId>`, built from the rule ID rather than taken from zizmor's output;
   - `excerpt`: `{ path, startLine, endLine, text }` or `null`, redacted (§10.4);
   - `history`: the last 50 `{ scanId, at, observed }`;
   - `unit`: `UnitView` (with no fingerprints when the finding isn't open), and `explanation`: `Explanation` or `null`.
@@ -1909,8 +1963,9 @@ type Settings = {
 | `DELETE /api/keys/:name` | | 204 |
 
 - **Never returns a value.**
-- **`PUT`:** `key_store_unavailable` (503) when there's no writable backend.
-- **`PUT /api/keys/openai-compatible`** stores the key with the current `ai.baseUrl` (§10.1); with no URL set, 409 `provider_not_configured`. `GET` reports it as `set: false` while the URL differs.
+- **`GET`** reports `set: false` with a non-null `source` when the stored key can't be used: set for another address, a corrupt entry, or an env key with no `PATCHIT_OPENAI_COMPATIBLE_BASE_URL`.
+- **`PUT`:** `key_store_unavailable` (503) when there's no writable backend; `key_managed_externally` (409) when an env variable or secret file already provides the key; `invalid_request` (400) for a value that breaks §11.3's rules or doesn't fit the keychain.
+- **`PUT /api/keys/openai-compatible`** stores the key with the current `ai.baseUrl` (§10.1); with no URL set, 409 `provider_not_configured`. While `PATCHIT_OPENAI_COMPATIBLE_BASE_URL` is set, a key for any other address is 409 `provider_not_configured` too. `GET` reports it as `set: false` while the URL differs.
 - **`DELETE`:** `key_managed_externally` (409) when the key comes from an env variable or secret file.
 - **`PUT /api/keys/github`** is refused (400): GitHub tokens come only from the device flow or `POST /api/github/pat`.
 
