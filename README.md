@@ -37,7 +37,7 @@ You need [Node.js](https://nodejs.org) 24 or newer.
 npx patchit-cli
 ```
 
-patchit prints a link with a one-time token. Open it in your browser. patchit listens on `127.0.0.1:7824` only, so nothing else on your network can reach it.
+patchit prints a link with a token that is new each time it starts. Open it in your browser. patchit listens on `127.0.0.1:7824` only, so nothing else on your network can reach it.
 
 - `--port <number>`: use another port, from 1024 to 65535. `PATCHIT_PORT` works too; `--port` wins.
 - `--open`: open the link in your default browser. patchit hands the link, token included, to your system's opener (`explorer.exe`, `open` or `xdg-open`). On a shared Linux machine, other users can read it in the process list for as long as a browser it started keeps running, so leave `--open` off there.
@@ -122,7 +122,7 @@ Open findings are sorted by tier first: malicious, then known exploited (KEV), t
 
 ![A finding's Fix tab: the upgrade target, the warning to review the change, and the fix prompt with Copy prompt and Download buttons](docs/images/fix-prompt.png)
 
-Every unit of fix (one package upgrade, or one file) gets one prompt that names every open finding in it. Copy it, or download it, and paste it into the coding agent you already use: Claude Code, Codex, Copilot, Cursor or any other. "Copy all" takes every unit in rank order, in parts small enough to paste. No AI is needed for the prompt: patchit works out the target version and the steps itself.
+Every unit of fix (one package upgrade, or one file) gets one prompt that names every open finding in it. Copy it, or download it, and paste it into the coding agent you already use: Claude Code, Codex, Copilot, Cursor or any other. To fix several at once, select findings ("Select all" takes every open one), then "Fix prompts": one text with every unit in rank order, in parts small enough to paste. No AI is needed for the prompt: patchit works out the target version and the steps itself.
 
 The prompt quotes code, advisory text and any AI explanation in fenced data blocks, and tells your agent never to follow instructions inside them. That lowers the risk; it can't remove it (see [Known limits](#known-limits)). As the app says beside every prompt:
 

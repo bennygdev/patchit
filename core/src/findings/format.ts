@@ -1,8 +1,12 @@
-// "41%", "0.4%", or "<0.1%" for EPSS probabilities
+// The nudge undoes float error (0.29 * 100 is 28.999…), never a real fraction of an EPSS score
+const FLOAT_NUDGE = 1e-9;
+
+// "41%", "0.4%", or "<0.1%" for EPSS probabilities. Rounded down, so 4.6% never reads as the
+// 5% line it's under (DESIGN.md §3.5)
 export function percent(probability: number): string {
   const value = probability * 100;
-  if (value >= 1) return `${Math.round(value)}%`;
-  const tenth = Math.round(value * 10) / 10;
+  if (value >= 1) return `${Math.floor(value + FLOAT_NUDGE)}%`;
+  const tenth = Math.floor(value * 10 + FLOAT_NUDGE) / 10;
   return tenth >= 0.1 ? `${tenth}%` : value === 0 ? "0%" : "<0.1%";
 }
 

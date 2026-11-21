@@ -1,14 +1,87 @@
+import type { Settings } from "@patchit/core/api/settings";
 import { CheckCircle2 } from "lucide-react";
+import { useId, useState } from "react";
 import { useDisconnectGithub } from "@/api/mutations-sources";
+import { usePatchSettings } from "@/api/mutations-system";
 import { useGithub } from "@/api/queries";
-import { Failure, OutLink, Section } from "@/components/bits";
+import { ErrorText, Failure, OutLink, Section } from "@/components/bits";
 import { LineSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { formatDateTime } from "@/lib/format";
 import { go } from "@/lib/use-route";
+import { type GithubAppInput, parseGithubApp } from "@/screens/settings/logic";
+
+type AppProblem = Extract<GithubAppInput, { ok: false }>;
+
+// DESIGN.md §11.4, §16.14: sign-in with a code through the user's own GitHub App
+function GithubAppFields({ github }: { github: Settings["github"] }) {
+  const id = useId();
+  const patch = usePatchSettings();
+  const [problem, setProblem] = useState<AppProblem | null>(null);
+  return (
+    <form
+      className="flex flex-col gap-2 border-t pt-4 text-sm"
+      onChange={() => setProblem(null)}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const form = new FormData(e.currentTarget);
+        const text = (name: string) => {
+          const value = form.get(name);
+          return typeof value === "string" ? value : "";
+        };
+        const parsed = parseGithubApp(text("clientId"), text("appSlug"));
+        setProblem(parsed.ok ? null : parsed);
+        if (parsed.ok) patch.mutate({ github: parsed.patch });
+      }}
+    >
+      <p className="font-medium">Your own GitHub App</p>
+      <p className="text-muted-foreground">
+        For sign-in with a code. The app needs Contents and Metadata read-only, Device Flow on, and
+        no webhooks. Changing it signs you out of the old app; an empty client ID stops using your
+        own.
+      </p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${id}-client`}>Client ID</Label>
+          <Input
+            key={github.clientId ?? ""}
+            id={`${id}-client`}
+            name="clientId"
+            defaultValue={github.clientId ?? ""}
+            className="font-mono"
+            spellCheck={false}
+            autoComplete="off"
+            aria-invalid={problem?.field === "clientId"}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${id}-slug`}>App name in its address (optional)</Label>
+          <Input
+            key={github.appSlug ?? ""}
+            id={`${id}-slug`}
+            name="appSlug"
+            defaultValue={github.appSlug ?? ""}
+            placeholder="github.com/apps/<name>"
+            className="font-mono"
+            spellCheck={false}
+            autoComplete="off"
+            aria-invalid={problem?.field === "appSlug"}
+          />
+        </div>
+      </div>
+      {problem && <ErrorText message={problem.message} />}
+      {patch.error && <Failure failure={patch.error.failure} />}
+      <Button type="submit" variant="outline" className="self-start" disabled={patch.isPending}>
+        Save
+      </Button>
+    </form>
+  );
+}
 
 // DESIGN.md §11.4: who is connected and how; Disconnect deletes the token here only
-export function GithubSettings() {
+export function GithubSettings({ settings }: { settings: Settings }) {
   const query = useGithub();
   const disconnect = useDisconnectGithub();
   if (query.isError) {
@@ -76,6 +149,9 @@ export function GithubSettings() {
           <Button onClick={() => go({ name: "github" })}>Connect GitHub</Button>
         </div>
       )}
+      <div className="mt-4">
+        <GithubAppFields github={settings.github} />
+      </div>
     </Section>
   );
 }

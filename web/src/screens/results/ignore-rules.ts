@@ -15,6 +15,15 @@ export function expiryDateProblem(date: string, now: Date): string | null {
   return date > utcDay(now) ? null : "Pick a date after today.";
 }
 
+// A field's error goes as soon as it changes, so no message outlives what it was about
+export function withoutProblems(
+  problems: Readonly<Record<string, string>>,
+  fields: readonly string[],
+): Readonly<Record<string, string>> {
+  if (!fields.some((field) => field in problems)) return problems;
+  return Object.fromEntries(Object.entries(problems).filter(([field]) => !fields.includes(field)));
+}
+
 // "Until a fix is available" only when no finding in scope has a fixed version yet
 export function canWaitForFix(findings: readonly Pick<FindingView, "package">[]): boolean {
   return (

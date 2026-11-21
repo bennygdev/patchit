@@ -167,7 +167,7 @@ const lane = (
   ...rest,
 });
 
-export const versions = { osv: "2.7.1", betterleaks: "1.10.0", zizmor: "1.32.0" } as const;
+export const versions = { osv: "2.7.1", betterleaks: "1.10.1", zizmor: "1.32.0" } as const;
 
 export const finishedLanes: LaneStatus[] = [
   lane("osv", "osv-scanner", versions.osv, {

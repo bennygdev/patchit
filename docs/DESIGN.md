@@ -238,6 +238,7 @@ The order is strict and public. Open findings are sorted by these keys, in order
   - `epss`, e.g. "EPSS 41% (97th percentile), scores of 2026-11-20";
   - `severity`, e.g. "CVSS 9.8 (Critical)";
   - `fix`, e.g. "Fixed in 4.17.21".
+- **EPSS percentages are rounded down** wherever they're shown (the UI, reasons, notes, prompts and AI payloads), to a whole percent from 1% and to a tenth below it, so a score just under the 5% line never reads as 5%.
 - **No threat data** (offline with no cache, §7.3): tiers 2 and 4 can't be worked out. Findings rank by the other keys, and the UI says "KEV and EPSS not available".
 
 ### 3.6 Rank-change notes
@@ -1121,7 +1122,7 @@ From a table in `core/src/prompts/steps/`, per unit kind.
 
 ### 9.9 Batches
 
-- **A batch is a list of units in rank order.** "Copy all" takes every open unit.
+- **A batch is a list of units in rank order.** "Select all" on the Open tab, then "Fix prompts", takes every open unit (a single part copies with "Copy all").
 - Each part holds at most 20 units or 120,000 characters, whichever comes first **(default)**, so a part stays small enough to paste. Each part is headed: "Work through the units below one at a time, in order. Finish each unit's checks and report before you start the next."
 - Each unit inside is a full prompt (§9.2), separated by `---`.
 

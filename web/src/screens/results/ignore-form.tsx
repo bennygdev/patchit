@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { plural } from "@/lib/format";
-import { expiryDateProblem, tomorrowUtc } from "@/screens/results/ignore-rules";
+import { expiryDateProblem, tomorrowUtc, withoutProblems } from "@/screens/results/ignore-rules";
 
 export const reasonText: Record<IgnoreReason, string> = {
   not_affected: "Not affected",
@@ -73,8 +73,9 @@ export function IgnoreForm({
   const [comment, setComment] = useState(initialComment);
   const [expiry, setExpiry] = useState<ExpiryKind>("none");
   const [date, setDate] = useState("");
-  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [problems, setProblems] = useState<Readonly<Record<string, string>>>({});
   const needsComment = reason === "not_affected" || reason === "false_positive";
+  const clear = (...fields: string[]) => setProblems((p) => withoutProblems(p, fields));
 
   const save = useCreateIgnores();
 
@@ -125,7 +126,10 @@ export function IgnoreForm({
         <legend className="mb-2 text-sm font-medium">Reason</legend>
         <RadioGroup
           value={reason}
-          onValueChange={(v) => setReason(reasons.find((r) => r === v) ?? reason)}
+          onValueChange={(v) => {
+            setReason(reasons.find((r) => r === v) ?? reason);
+            clear("comment", "justification");
+          }}
         >
           {reasons.map((r) => (
             <label
@@ -149,7 +153,10 @@ export function IgnoreForm({
             value={justification}
             placeholder="Choose one"
             options={justifications}
-            onChange={setJustification}
+            onChange={(value) => {
+              setJustification(value);
+              clear("justification");
+            }}
           />
           {problems.justification && <ErrorText message={problems.justification} />}
         </div>
@@ -162,7 +169,10 @@ export function IgnoreForm({
         <Textarea
           id={`${id}-comment`}
           value={comment}
-          onChange={(e) => setComment(e.target.value)}
+          onChange={(e) => {
+            setComment(e.target.value);
+            clear("comment");
+          }}
           maxLength={2000}
           rows={3}
           aria-invalid={Boolean(problems.comment)}
@@ -179,7 +189,10 @@ export function IgnoreForm({
         <legend className="mb-2 text-sm font-medium">Until</legend>
         <RadioGroup
           value={expiry}
-          onValueChange={(v) => setExpiry(expiries.find((x) => x === v) ?? expiry)}
+          onValueChange={(v) => {
+            setExpiry(expiries.find((x) => x === v) ?? expiry);
+            clear("expiry");
+          }}
         >
           <label className="flex min-h-9 items-center gap-2 text-sm" htmlFor={`${id}-none`}>
             <RadioGroupItem id={`${id}-none`} value="none" />
@@ -195,7 +208,10 @@ export function IgnoreForm({
                 type="date"
                 min={tomorrowUtc(new Date())}
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(e) => {
+                  setDate(e.target.value);
+                  clear("expiry");
+                }}
                 aria-label="Ignore until"
                 className="w-auto"
               />

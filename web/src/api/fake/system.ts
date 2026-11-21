@@ -10,7 +10,7 @@ import { versions } from "./repos.ts";
 export const appInfo: AppInfo = {
   version: "0.1.0",
   mode: "npx",
-  platform: "win32-x64",
+  platform: "win32",
   localRoots: null,
   features: { githubApp: true, keychain: true, history: true },
 };
@@ -113,7 +113,7 @@ export const githubRepos: GithubReposResponse = {
 };
 
 export const doctor: Doctor = {
-  platform: "win32-x64",
+  platform: "win-x64",
   mode: "npx",
   version: "0.1.0",
   scanners: [

@@ -85,6 +85,14 @@ test("formats percentages and ordinals", () => {
     "<0.1%",
     "0%",
   ]);
+  // Rounded down: a score under the 5% line never reads as 5%, and float error never costs a point
+  assert.deepEqual([0.04581, 0.05, 0.29, 0.0099, 0.0287].map(percent), [
+    "4%",
+    "5%",
+    "29%",
+    "0.9%",
+    "2%",
+  ]);
   assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 92, 97, 100].map(ordinal), [
     "1st",
     "2nd",

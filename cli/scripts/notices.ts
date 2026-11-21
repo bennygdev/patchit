@@ -12,7 +12,8 @@ export const ALLOWED_LICENCES: ReadonlySet<string> = new Set([
   "BlueOak-1.0.0",
 ]);
 
-const LICENCE_FILE = /^(licen[cs]e|copying)([.-](md|txt|markdown|mit))?$/i;
+// Every licence file a package ships, and Apache-2.0's NOTICE, which must travel with the code
+const LICENCE_FILE = /^(licen[cs]e|copying|notice)([.-](md|txt|markdown|mit))?$/i;
 const NODE_MODULES = "/node_modules/";
 
 export type ModuleKind =
@@ -82,11 +83,20 @@ async function readPackage(root: string, fs: NoticeFs): Promise<BundledPackage |
   const licence = parsed.license ?? "";
   if (!ALLOWED_LICENCES.has(licence)) return `${label}: licence "${licence}" isn't allowed`;
   const files = (await fs.list(root).catch(() => [])).filter((f) => LICENCE_FILE.test(f)).sort();
-  const first = files[0];
-  if (first === undefined) return `${label}: no licence file`;
-  const text = (await fs.readText(`${root}/${first}`)).replaceAll("\r\n", "\n").trim();
-  if (text === "") return `${label}: empty licence file`;
-  return { name: parsed.name, version: parsed.version, licence, text, usedIn: [] };
+  if (files.length === 0) return `${label}: no licence file`;
+  const texts: string[] = [];
+  for (const file of files) {
+    const text = (await fs.readText(`${root}/${file}`)).replaceAll("\r\n", "\n").trim();
+    if (text === "") return `${label}: empty licence file ${file}`;
+    texts.push(files.length === 1 ? text : `${file}:\n\n${text}`);
+  }
+  return {
+    name: parsed.name,
+    version: parsed.version,
+    licence,
+    text: texts.join("\n\n"),
+    usedIn: [],
+  };
 }
 
 export type ModuleGroup = {

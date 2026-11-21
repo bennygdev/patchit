@@ -29,13 +29,6 @@ export function ago(iso: string, now = Date.now()): string {
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
 
-// EPSS as people read it: 41%, with small values kept visible (0.4%, not 0%)
-export function percent(p: number): string {
-  const value = p * 100;
-  if (value >= 1) return `${Math.round(value)}%`;
-  return `${value.toFixed(1)}%`;
-}
-
 const SUFFIX: Record<number, string> = { 1: "st", 2: "nd", 3: "rd" };
 
 export function ordinal(n: number): string {

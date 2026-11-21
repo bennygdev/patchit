@@ -147,6 +147,38 @@ describe("collecting the notices", () => {
     );
     assert.equal(collected.ok, false);
   });
+
+  // A package relicensed to Apache-2.0 keeps its old MIT text for earlier code, and both must ship
+  test("keeps every licence file and the NOTICE, each named; an empty one is refused", async () => {
+    const sdk = `${NM}/sdk@1.8.0/node_modules/sdk`;
+    const files = {
+      [`${sdk}/package.json`]: pkg("sdk", "1.8.0", "Apache-2.0"),
+      [`${sdk}/LICENSE`]: "Apache License",
+      [`${sdk}/LICENSE-MIT`]: "MIT License\r\n\r\nCopyright (c) sdk",
+      [`${sdk}/NOTICE`]: "sdk notice",
+      [`${sdk}/README.md`]: "not a licence",
+    };
+    const ids = [`${sdk}/index.js`];
+    const collected = await collectPackages(
+      [{ label: "server", moduleIds: ids }],
+      WS,
+      () => rolldown,
+      fakeFs(files),
+    );
+    assert.ok(collected.ok);
+    assert.equal(
+      collected.packages[0]?.text,
+      "LICENSE:\n\nApache License\n\nLICENSE-MIT:\n\nMIT License\n\nCopyright (c) sdk\n\nNOTICE:\n\nsdk notice",
+    );
+    const empty = await collectPackages(
+      [{ label: "server", moduleIds: ids }],
+      WS,
+      () => rolldown,
+      fakeFs({ ...files, [`${sdk}/NOTICE`]: " " }),
+    );
+    assert.ok(!empty.ok);
+    assert.deepEqual(empty.problems, ["sdk@1.8.0: empty licence file NOTICE"]);
+  });
 });
 
 describe("copied code's notice", () => {

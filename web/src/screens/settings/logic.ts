@@ -1,5 +1,10 @@
 import type { DailyStatus, Doctor } from "@patchit/core/api/doctor";
-import { MAX_UNITS_PER_SCAN } from "@patchit/core/api/settings";
+import {
+  githubAppSlug,
+  githubClientId,
+  MAX_UNITS_PER_SCAN,
+  type SettingsPatch,
+} from "@patchit/core/api/settings";
 
 export const POLL_MS = 1500;
 // A threat refresh or daily run answers 202 at once; the screen watches for this long
@@ -92,4 +97,26 @@ export function parseCap(text: string): number | null {
 export function modelOrNull(text: string): string | null {
   const trimmed = text.trim();
   return trimmed === "" ? null : trimmed.slice(0, MODEL_MAX);
+}
+
+export type GithubAppInput =
+  | { ok: true; patch: NonNullable<SettingsPatch["github"]> }
+  | { ok: false; field: "clientId" | "appSlug"; message: string };
+
+// DESIGN.md §11.4: the user's own app; an empty client ID goes back to the project's app
+export function parseGithubApp(clientIdText: string, slugText: string): GithubAppInput {
+  const clientId = clientIdText.trim();
+  const slug = slugText.trim();
+  if (clientId === "") return { ok: true, patch: { clientId: null, appSlug: null } };
+  if (!githubClientId.safeParse(clientId).success) {
+    return { ok: false, field: "clientId", message: "Paste the client ID from the app's page." };
+  }
+  if (slug !== "" && !githubAppSlug.safeParse(slug).success) {
+    return {
+      ok: false,
+      field: "appSlug",
+      message: "Use the app's name as its address shows it: lower-case letters, digits, hyphens.",
+    };
+  }
+  return { ok: true, patch: { clientId, appSlug: slug === "" ? null : slug } };
 }

@@ -8,6 +8,7 @@ import {
   lapseText,
   resolvable,
   tomorrowUtc,
+  withoutProblems,
 } from "./ignore-rules.ts";
 import { laneText, shownLanes, unnamedText } from "./lanes.ts";
 
@@ -102,6 +103,15 @@ test("an expiry date must be after today in UTC", () => {
   assert.equal(expiryDateProblem("2026-11-21", now), "Pick a date after today.");
   assert.equal(expiryDateProblem("2025-01-01", now), "Pick a date after today.");
   assert.equal(expiryDateProblem("", now), "Pick a date.");
+});
+
+test("a changed field's error goes, and the others stay until their own field changes", () => {
+  const problems = { expiry: "Pick a date.", comment: "Say why, in a sentence or two." };
+  assert.deepEqual(withoutProblems(problems, ["expiry"]), { comment: problems.comment });
+  assert.deepEqual(withoutProblems(problems, ["comment", "justification"]), {
+    expiry: problems.expiry,
+  });
+  assert.equal(withoutProblems(problems, ["justification"]), problems);
 });
 
 test("until a fix is available: only packages with no fixed version", () => {

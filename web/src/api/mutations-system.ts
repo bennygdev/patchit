@@ -5,12 +5,13 @@ import { useApiAction, useApiMutation } from "./mutation.ts";
 import { useApi } from "./provider.tsx";
 import { queryKeys as k } from "./query-keys.ts";
 
-// A provider or URL change moves the model list, the key status and the consent key
+// A provider or URL change moves the model list, the key status and the consent key; a GitHub
+// App change moves the device flow's availability and can sign the user out
 export function usePatchSettings() {
   const api = useApi();
   return useApiMutation(
     (body: SettingsPatch) => api.patchSettings(body),
-    () => [k.settings, k.ai, k.apiKeys, k.doctor, k.daily],
+    () => [k.settings, k.ai, k.apiKeys, k.doctor, k.daily, k.app, k.github],
   );
 }
 

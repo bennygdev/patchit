@@ -8,6 +8,7 @@ import {
   modelOrNull,
   POLL_MS,
   parseCap,
+  parseGithubApp,
   REFRESH_WAIT_MS,
   RUN_WAIT_MS,
   scannerActions,
@@ -148,5 +149,25 @@ describe("fields", () => {
     assert.equal(modelOrNull("  "), null);
     assert.equal(modelOrNull(" claude-haiku-5-5 "), "claude-haiku-5-5");
     assert.equal(modelOrNull("m".repeat(300))?.length, 200);
+  });
+
+  test("your own GitHub App: an empty client ID goes back, and only the documented shapes pass", () => {
+    assert.deepEqual(parseGithubApp(" ", "my-app"), {
+      ok: true,
+      patch: { clientId: null, appSlug: null },
+    });
+    assert.deepEqual(parseGithubApp(" Iv23liAbc.123 ", ""), {
+      ok: true,
+      patch: { clientId: "Iv23liAbc.123", appSlug: null },
+    });
+    assert.deepEqual(parseGithubApp("Iv23liAbc", " my-app "), {
+      ok: true,
+      patch: { clientId: "Iv23liAbc", appSlug: "my-app" },
+    });
+    for (const bad of ["Iv23 li", "Iv23/li", "a".repeat(101)]) {
+      assert.equal(parseGithubApp(bad, "").ok, false, bad);
+    }
+    const slug = parseGithubApp("Iv23liAbc", "My_App");
+    assert.equal(slug.ok === false && slug.field, "appSlug");
   });
 });

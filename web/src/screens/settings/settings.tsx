@@ -33,7 +33,7 @@ export function Settings() {
         <AiSettings settings={value} />
         <Health settings={value} />
         <ReposSchedule settings={value} />
-        <GithubSettings />
+        <GithubSettings settings={value} />
       </div>
     </>
   );

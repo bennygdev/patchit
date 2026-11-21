@@ -1,8 +1,9 @@
 import type { ScanStatus, SeverityLabel, Tier } from "@patchit/core/api/common";
 import type { FindingView } from "@patchit/core/api/findings";
+import { percent } from "@patchit/core/findings/format";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
-import { percent, percentile, severityText } from "@/lib/format";
+import { percentile, severityText } from "@/lib/format";
 
 const severityDot: Record<SeverityLabel, string> = {
   critical: "bg-destructive",
