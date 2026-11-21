@@ -1,6 +1,8 @@
 import { spawn as nodeSpawn } from "node:child_process";
+import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { buildChildEnv, type EnvProfile, systemRootOf } from "./env.ts";
+import { join } from "node:path";
+import { buildChildEnv, type EnvProfile, GIT_CONFIG_FILE, systemRootOf } from "./env.ts";
 import type { SpawnFn } from "./kill.ts";
 import { KILL_GRACE_MS, type RunLimits } from "./limits.ts";
 import { type ProcessDeps, type RunResult, runProcess } from "./process.ts";
@@ -49,7 +51,19 @@ export async function launch(spec: LaunchSpec, deps: RunnerDeps): Promise<Launch
     return { kind: "start_failed", message: "couldn't create a temporary folder for the run" };
   }
   try {
-    const env = buildChildEnv(spec.profile, dirs, parentEnv, process.platform);
+    const gitConfig = join(dirs.root, GIT_CONFIG_FILE);
+    if (spec.profile.kind === "git" && spec.profile.globalConfig !== null) {
+      const written = await writeFile(gitConfig, spec.profile.globalConfig, {
+        flag: "wx",
+        mode: 0o600,
+      }).then(
+        () => true,
+        () => false,
+      );
+      if (!written)
+        return { kind: "start_failed", message: "couldn't write git's config for the run" };
+    }
+    const env = buildChildEnv(spec.profile, { ...dirs, gitConfig }, parentEnv, process.platform);
     const args = spec.args(dirs);
     const outcome = await runProcess(
       {

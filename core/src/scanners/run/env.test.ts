@@ -109,14 +109,36 @@ describe("per-tool variables", () => {
   });
 
   test("git gets the isolation variables, and the token only as an extraheader", () => {
-    assert.deepEqual(extras({ kind: "git", githubToken: null }), GIT_ISOLATION);
+    assert.deepEqual(extras({ kind: "git", githubToken: null, globalConfig: null }), GIT_ISOLATION);
     const basic = Buffer.from("x-access-token:ghu_example", "utf8").toString("base64");
-    assert.deepEqual(extras({ kind: "git", githubToken: "ghu_example" }), {
+    assert.deepEqual(extras({ kind: "git", githubToken: "ghu_example", globalConfig: null }), {
       ...GIT_ISOLATION,
       GIT_CONFIG_COUNT: "1",
       GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
       GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
     });
-    assert.throws(() => build({ kind: "git", githubToken: "" }), /empty/);
+    assert.throws(() => build({ kind: "git", githubToken: "", globalConfig: null }), /empty/);
+  });
+
+  test("a git profile with its own global config points git at the run dir's file", () => {
+    const profile: EnvProfile = { kind: "git", githubToken: null, globalConfig: "[safe]\n" };
+    const gitConfig = "/tmp/patchit-run-1/gitconfig";
+    const env = buildChildEnv(profile, { ...POSIX_DIRS, gitConfig }, POSIX_PARENT, "linux");
+    assert.deepEqual(
+      [env.GIT_CONFIG_GLOBAL, env.GIT_CONFIG_NOSYSTEM, env.GIT_TERMINAL_PROMPT],
+      [gitConfig, "1", "0"],
+    );
+    assert.equal(env.GIT_CONFIG_PARAMETERS, undefined);
+    assert.throws(() => build(profile), /absolute/);
+    const relative = { ...POSIX_DIRS, gitConfig: "gitconfig" };
+    assert.throws(() => buildChildEnv(profile, relative, POSIX_PARENT, "linux"), /absolute/);
+    // The file's path is never used for a profile without config of its own
+    const plain = buildChildEnv(
+      { kind: "git", githubToken: null, globalConfig: null },
+      { ...POSIX_DIRS, gitConfig },
+      POSIX_PARENT,
+      "linux",
+    );
+    assert.equal(plain.GIT_CONFIG_GLOBAL, "/dev/null");
   });
 });

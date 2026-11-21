@@ -4,9 +4,17 @@ export type EnvProfile =
   | { readonly kind: "osv-scanner"; readonly osvCacheDir: string }
   | { readonly kind: "betterleaks"; readonly gitHistory: boolean }
   | { readonly kind: "zizmor" }
-  | { readonly kind: "git"; readonly githubToken: string | null };
+  | {
+      readonly kind: "git";
+      readonly githubToken: string | null;
+      // The text of a global config file the runner writes into the run dir; null: /dev/null
+      readonly globalConfig: string | null;
+    };
 
-export type EnvDirs = { readonly home: string; readonly tmp: string };
+// gitConfig: where the runner wrote a git profile's globalConfig, inside the run dir
+export type EnvDirs = { readonly home: string; readonly tmp: string; readonly gitConfig?: string };
+
+export const GIT_CONFIG_FILE = "gitconfig";
 
 const GITHUB_EXTRAHEADER_KEY = "http.https://github.com/.extraheader";
 
@@ -52,7 +60,7 @@ export function buildChildEnv(
     env.TMPDIR = dirs.tmp;
   }
   env.NO_COLOR = "1";
-  Object.assign(env, profileVars(profile, platform));
+  Object.assign(env, profileVars(profile, dirs, platform));
   return env;
 }
 
@@ -68,10 +76,14 @@ function windowsNeutralVars(home: string): Record<string, string> {
   };
 }
 
-function profileVars(profile: EnvProfile, platform: NodeJS.Platform): Record<string, string> {
+function profileVars(
+  profile: EnvProfile,
+  dirs: EnvDirs,
+  platform: NodeJS.Platform,
+): Record<string, string> {
+  const isAbsolute = platform === "win32" ? win32.isAbsolute : posix.isAbsolute;
   switch (profile.kind) {
     case "osv-scanner": {
-      const isAbsolute = platform === "win32" ? win32.isAbsolute : posix.isAbsolute;
       if (!isAbsolute(profile.osvCacheDir)) throw new Error("osvCacheDir must be absolute");
       return { OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: profile.osvCacheDir };
     }
@@ -79,14 +91,20 @@ function profileVars(profile: EnvProfile, platform: NodeJS.Platform): Record<str
       return profile.gitHistory ? gitIsolationVars() : {};
     case "zizmor":
       return {};
-    case "git":
-      return { ...gitIsolationVars(), ...githubTokenVars(profile.githubToken) };
+    case "git": {
+      if (profile.globalConfig === null) {
+        return { ...gitIsolationVars(), ...githubTokenVars(profile.githubToken) };
+      }
+      const file = dirs.gitConfig;
+      if (file === undefined || !isAbsolute(file)) throw new Error("gitConfig must be absolute");
+      return { ...gitIsolationVars(file), ...githubTokenVars(profile.githubToken) };
+    }
   }
 }
 
 // DESIGN.md §5.10: git and Betterleaks' history lane only; /dev/null works on Windows too
-function gitIsolationVars(): Record<string, string> {
-  return { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
+function gitIsolationVars(globalConfig = "/dev/null"): Record<string, string> {
+  return { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: globalConfig, GIT_TERMINAL_PROMPT: "0" };
 }
 
 // DESIGN.md §6.6: the token rides in the env as an extraheader, never in arguments

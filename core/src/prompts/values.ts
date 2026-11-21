@@ -116,3 +116,8 @@ export function cmd(strings: TemplateStringsArray, ...values: Value[]): string |
 export function cmdOrLeftOut(command: string | null): string {
   return command ?? LEFT_OUT;
 }
+
+// DESIGN.md §9.7: a left-out check is skipped and reported, never improvised or waited on
+export function leftOutCheck(what: string): string {
+  return `patchit left out ${what}: a name or path in it has characters patchit won't put in a command. Don't run it or anything in its place, and don't stop to ask: say in your report that it wasn't run and why, then go on.`;
+}

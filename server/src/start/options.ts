@@ -47,8 +47,13 @@ export function parseStartOptions(argv: readonly string[], env: Env): OptionsRes
   }
   const mode = runMode.safeParse(env.PATCHIT_MODE ?? "npx");
   if (!mode.success) return fail("PATCHIT_MODE must be npx or docker.");
-  // DESIGN.md §13.10: LAN mode isn't in v0.1, so no other address is accepted
-  if (args.host !== undefined && (mode.data === "docker" || args.host !== "127.0.0.1")) {
+  // DESIGN.md §2.2 and §13.10: LAN mode isn't in v0.1, so no other address is accepted
+  if (args.host !== undefined && mode.data === "docker") {
+    return fail(
+      "In Docker, patchit listens on all the container's interfaces, and docker run's -p 127.0.0.1:<port>:<port> publishes it on 127.0.0.1 only, so it takes no --host. LAN mode isn't available yet.",
+    );
+  }
+  if (args.host !== undefined && args.host !== "127.0.0.1") {
     return fail("patchit listens on 127.0.0.1 only; LAN mode isn't available yet.");
   }
   if (args.open === true && mode.data === "docker") {

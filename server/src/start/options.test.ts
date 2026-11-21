@@ -37,7 +37,16 @@ describe("start options", () => {
       assert.equal(parseStartOptions(["--host", host], {}).ok, false, host);
     }
     assert.equal(parseStartOptions(["--host", "127.0.0.1"], {}).ok, true);
-    assert.equal(parseStartOptions(["--host", "127.0.0.1"], { PATCHIT_MODE: "docker" }).ok, false);
+    const npx = parseStartOptions(["--host", "0.0.0.0"], {});
+    assert.ok(!npx.ok);
+    assert.match(npx.message, /127\.0\.0\.1 only/);
+    for (const host of ["127.0.0.1", "0.0.0.0"]) {
+      const docker = parseStartOptions(["--host", host], { PATCHIT_MODE: "docker" });
+      assert.ok(!docker.ok, host);
+      // Inside the container it binds every interface; docker run publishes it on loopback
+      assert.match(docker.message, /all the container's interfaces/);
+      assert.match(docker.message, /-p 127\.0\.0\.1:<port>:<port>/);
+    }
   });
 
   test("take --open in npx only, as a plain flag", () => {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { secretParts, workflowParts } from "../../test/fixtures/prompts/file-scenarios.ts";
+import { npmMovedParts } from "../../test/fixtures/prompts/npm-scenarios.ts";
 import {
   cargoKevParts,
   inputOf,
@@ -33,6 +34,7 @@ const cases: [string, () => Promise<Parts>][] = [
   ["secret-tracked-file", secretParts],
   ["workflow-three-findings", () => workflowParts(true)],
   ["pypi-no-single-target", pypiParts],
+  ["npm-moved-target-odd-folder", npmMovedParts],
 ];
 
 for (const [name, parts] of cases) {

@@ -5,10 +5,18 @@ import { queryVersion } from "./osv-query.ts";
 import { lookupSha, type UsesRef } from "./pins.ts";
 import type { OsvTargetAdvisory } from "./ranges.ts";
 import { isMajorUpgrade, type SemVer } from "./semver.ts";
-import { nextCandidate, planUpgrade, stillAffecting, type UpgradePlan } from "./upgrade.ts";
+import {
+  movedOn,
+  nextCandidate,
+  planUpgrade,
+  stillAffecting,
+  type UpgradePlan,
+  withReported,
+} from "./upgrade.ts";
 
-// DESIGN.md §9.5 (defaults): lookups per target, packages checked per scan, pins per scan
+// DESIGN.md §9.5 (defaults): lookups and moves per target, packages checked and pins per scan
 export const MAX_MAL_LOOKUPS_PER_TARGET = 5;
+export const MAX_TARGET_MOVES = 3;
 export const MAX_CHECKED_PACKAGES = 100;
 export const MAX_PIN_LOOKUPS = 30;
 const CONCURRENCY = 4;
@@ -70,25 +78,32 @@ function upgrade(pkg: Pkg, fields: Partial<Upgrade>): Upgrade {
   };
 }
 
-// DESIGN.md §9.5: never a version with a MAL- record; try the next fix, up to 5 lookups
-async function checked(pkg: Pkg, plan: Computed, online: boolean, deps: TargetDeps) {
-  const fixedVersions = plan.fixedVersions.map((v) => v.raw);
-  const at = (to: SemVer, extra: readonly string[]): Partial<Upgrade> => ({
-    to: to.raw,
-    major: isMajorUpgrade(plan.from, to),
-    stillAffectedBy: [...new Set([...stillAffecting(plan.ranges, to), ...extra])].sort(),
-    fixedVersions,
-  });
-  if (plan.first === null) {
-    const stillAffectedBy = stillAffecting(plan.ranges, plan.from);
+const at = (plan: Computed, to: SemVer, extra: readonly string[]): Partial<Upgrade> => ({
+  to: to.raw,
+  major: isMajorUpgrade(plan.from, to),
+  stillAffectedBy: [...new Set([...stillAffecting(plan.ranges, to), ...extra])].sort(),
+  fixedVersions: plan.fixedVersions.map((v) => v.raw),
+});
+
+// DESIGN.md §9.5: never a version with a MAL- record; try the next fix, up to 5 lookups. A clean
+// target that OSV still reports advisories on moves past their ranges, at most 3 times
+async function checked(pkg: Pkg, start: Computed, online: boolean, deps: TargetDeps) {
+  if (start.first === null) {
+    const stillAffectedBy = stillAffecting(start.ranges, start.from);
+    const fixedVersions = start.fixedVersions.map((v) => v.raw);
     return upgrade(pkg, { stillAffectedBy, fixedVersions, note: NOTE_NO_FIX });
   }
   if (deps.osvMode === "offline") {
-    return upgrade(pkg, { ...at(plan.first, []), malCheck: "skipped_offline" });
+    return upgrade(pkg, { ...at(start, start.first, []), malCheck: "skipped_offline" });
   }
-  if (!online)
-    return upgrade(pkg, { ...at(plan.first, []), malCheck: "failed", note: NOTE_OVER_CAP });
-  let candidate: SemVer | null = plan.first;
+  if (!online) {
+    return upgrade(pkg, { ...at(start, start.first, []), malCheck: "failed", note: NOTE_OVER_CAP });
+  }
+  let plan = start;
+  let candidate: SemVer | null = start.first;
+  // The last version OSV checked and found free of MAL- records: never traded for an unchecked one
+  let clean: Upgrade | null = null;
+  let moves = 0;
   for (let n = 0; candidate !== null && n < MAX_MAL_LOOKUPS_PER_TARGET; n++) {
     const verdict = await queryVersion(
       deps.osvFetch,
@@ -96,12 +111,22 @@ async function checked(pkg: Pkg, plan: Computed, online: boolean, deps: TargetDe
       deps.signal,
     );
     if (verdict.kind === "cancelled") throw new Cancelled();
-    if (verdict.kind === "failed")
-      return upgrade(pkg, { ...at(candidate, []), malCheck: "failed" });
-    if (verdict.kind === "clean") return upgrade(pkg, at(candidate, verdict.ids));
-    candidate = nextCandidate(plan, candidate);
+    if (verdict.kind === "failed") {
+      return clean ?? upgrade(pkg, { ...at(plan, candidate, []), malCheck: "failed" });
+    }
+    if (verdict.kind === "malicious") {
+      candidate = nextCandidate(plan, candidate);
+      continue;
+    }
+    plan = withReported(plan, pkg, verdict.records);
+    clean = upgrade(pkg, at(plan, candidate, verdict.ids));
+    const next = movedOn(plan, candidate);
+    if (next === null || moves >= MAX_TARGET_MOVES) return clean;
+    candidate = next;
+    moves++;
   }
-  return upgrade(pkg, { fixedVersions, note: NOTE_NONE_CLEAN });
+  const fixedVersions = plan.fixedVersions.map((v) => v.raw);
+  return clean ?? upgrade(pkg, { fixedVersions, note: NOTE_NONE_CLEAN });
 }
 
 // DESIGN.md §9.5: versions patchit can't order are each checked, up to 5 lookups, before they're

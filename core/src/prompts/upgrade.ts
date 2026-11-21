@@ -17,9 +17,9 @@ export type UpgradePlan =
   | {
       comparable: true;
       from: SemVer;
-      ranges: AdvisoryRanges[];
+      ranges: readonly AdvisoryRanges[];
       first: SemVer | null;
-      fixedVersions: SemVer[];
+      fixedVersions: readonly SemVer[];
     }
   | { comparable: false; fixedVersions: string[] };
 
@@ -107,11 +107,36 @@ export function planUpgrade(
   };
 }
 
+export type ComparablePlan = Extract<UpgradePlan, { comparable: true }>;
+
 // The next fixed version above `after`, settled, for a retry past a malicious-package record
-export function nextCandidate(
-  plan: Extract<UpgradePlan, { comparable: true }>,
-  after: SemVer,
-): SemVer | null {
+export function nextCandidate(plan: ComparablePlan, after: SemVer): SemVer | null {
   const next = plan.fixedVersions.find((v) => compareSemver(v, after) > 0);
   return next === undefined ? null : settle(plan.ranges, next);
+}
+
+// DESIGN.md §9.5: advisories OSV reports on a target join the plan, so later moves clear them too
+export function withReported(
+  plan: ComparablePlan,
+  pkg: UpgradePackage,
+  reported: readonly OsvTargetAdvisory[],
+): ComparablePlan {
+  const known = new Set(plan.ranges.map((r) => r.id));
+  const added = reported
+    .filter((a) => !known.has(a.id))
+    .map((a) => comparableRanges(a, pkg))
+    .filter((r): r is AdvisoryRanges => r !== null);
+  if (added.length === 0) return plan;
+  const ranges = [...plan.ranges, ...added];
+  const fixedVersions = distinctSorted([
+    ...plan.fixedVersions,
+    ...added.flatMap(fixedVersionsOf),
+  ]).slice(0, MAX_FIXED_VERSIONS);
+  return { ...plan, ranges, fixedVersions };
+}
+
+// The smallest version past every range still covering `target`, or null when none moves it on
+export function movedOn(plan: ComparablePlan, target: SemVer): SemVer | null {
+  const next = settle(plan.ranges, target);
+  return compareSemver(next, target) > 0 ? next : null;
 }

@@ -11,10 +11,24 @@ export type GitRequest = {
   readonly git: GitBinary;
   readonly args: readonly string[];
   readonly safeDirectory?: string;
+  // A local clone's upload-pack trusts this folder through a global config file (DESIGN.md §6.6)
+  readonly childSafeDirectory?: string;
   readonly githubToken?: string;
   readonly limits: RunLimits;
   readonly signal?: AbortSignal;
 };
+
+// Anything that could end the value, start a section, escape, or widen it to a pattern
+const CONFIG_UNSAFE = /[\p{Cc}\p{Zl}\p{Zp}"\\[\]*]/u;
+
+// DESIGN.md §6.6: git drops -c options for a local clone's upload-pack child but keeps
+// GIT_CONFIG_GLOBAL, so the folder is trusted there through a file holding only [safe]
+export function safeDirectoryConfig(folder: string, platform: NodeJS.Platform): string | null {
+  const path = platform === "win32" ? folder.replaceAll("\\", "/") : folder;
+  if (path.length === 0 || CONFIG_UNSAFE.test(path)) return null;
+  const gitDir = `${path.replace(/\/$/, "")}/.git`;
+  return `[safe]\n\tdirectory = "${path}"\n\tdirectory = "${gitDir}"\n`;
+}
 
 // DESIGN.md §5.10: command-line config beats the repository's own .git/config
 export const GIT_SAFE_OPTIONS: readonly string[] = [
@@ -68,10 +82,15 @@ export async function runGit(request: GitRequest, deps: RunnerDeps = {}): Promis
   if (!isAbsolute(request.git.path)) throw new Error("git path must be absolute");
   if (request.signal?.aborted) return { kind: "cancelled" };
   const args = gitArgs(request.args, request.safeDirectory ?? null, process.platform);
+  const child = request.childSafeDirectory;
+  const globalConfig = child === undefined ? null : safeDirectoryConfig(child, process.platform);
+  if (child !== undefined && globalConfig === null) {
+    throw new Error("childSafeDirectory can't be written to a git config file");
+  }
   return launch(
     {
       file: request.git.path,
-      profile: { kind: "git", githubToken: request.githubToken ?? null },
+      profile: { kind: "git", githubToken: request.githubToken ?? null, globalConfig },
       args: () => args,
       stdin: null,
       limits: request.limits,

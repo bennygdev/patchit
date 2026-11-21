@@ -96,6 +96,10 @@ describe("withMirror", async () => {
     ]);
     assert.equal(args[clone + 5], repo);
     assert.ok(args.includes(`safe.directory=${repo.replaceAll("\\", "/")}`));
+    // upload-pack never sees -c options, so the folder is trusted through a global file
+    const global = calls[0]?.env.GIT_CONFIG_GLOBAL ?? "";
+    assert.ok(global.startsWith(join(tmpRoot, "patchit-run-")) && global.endsWith("gitconfig"));
+    assert.equal(calls[0]?.env.GIT_CONFIG_NOSYSTEM, "1");
     assert.deepEqual(mirrorsLeft(tmpRoot), []);
   });
 
@@ -139,6 +143,10 @@ describe("withMirror", async () => {
       { kind: "github", owner: "o", repo: "--upload-pack=touch x", token: null },
       { kind: "github", owner: "o", repo: "r", token: "" },
       { kind: "local", folder: "relative/path" },
+      // Folders that would break out of the [safe] file's value into config of their own
+      { kind: "local", folder: `${base}/a"\n[core]\n\tfsmonitor = evil` },
+      { kind: "local", folder: `${base}/x]\n[core` },
+      { kind: "local", folder: `${base}/*` },
     ] as const) {
       const result = await withMirror(source, deps, async () => "used");
       assert.equal(result.ok ? null : result.failure, "invalid_source");
@@ -187,6 +195,11 @@ describe("withMirror", async () => {
         assert.deepEqual(
           calls.map((c) => [c.env.GIT_CONFIG_COUNT, c.env.GIT_CONFIG_VALUE_0]),
           [["1", `AUTHORIZATION: basic ${basic}`]],
+        );
+        // Only a local clone trusts a folder through a global config file
+        assert.deepEqual(
+          calls.map((c) => c.env.GIT_CONFIG_GLOBAL),
+          ["/dev/null"],
         );
         // Never kept in the clone
         for (const text of [result.value.config, result.value.everything]) {

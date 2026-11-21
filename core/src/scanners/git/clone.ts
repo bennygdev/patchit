@@ -1,7 +1,7 @@
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { type GitBinary, runGit } from "../run/git.ts";
+import { type GitBinary, runGit, safeDirectoryConfig } from "../run/git.ts";
 import type { RunnerDeps } from "../run/launch.ts";
 import { RUN_LIMITS } from "../run/limits.ts";
 
@@ -53,6 +53,8 @@ type CloneSpec = { args: string[]; safeDirectory?: string; githubToken?: string 
 function cloneSpec(source: MirrorSource, mirror: string, deps: MirrorDeps): CloneSpec | null {
   if (source.kind === "local") {
     if (!isAbsolute(source.folder)) return null;
+    // A folder git's config syntax can't hold as is never reaches a config file
+    if (safeDirectoryConfig(source.folder, process.platform) === null) return null;
     const args = ["clone", "--mirror", "--no-local", "--quiet", "--", source.folder, mirror];
     return { args, safeDirectory: source.folder };
   }
@@ -68,7 +70,9 @@ async function clone(spec: CloneSpec, deps: MirrorDeps): Promise<MirrorFailure |
     {
       git: deps.git,
       args: spec.args,
-      ...(spec.safeDirectory === undefined ? {} : { safeDirectory: spec.safeDirectory }),
+      ...(spec.safeDirectory === undefined
+        ? {}
+        : { safeDirectory: spec.safeDirectory, childSafeDirectory: spec.safeDirectory }),
       ...(spec.githubToken === undefined ? {} : { githubToken: spec.githubToken }),
       limits: RUN_LIMITS["git-clone"],
       ...(deps.signal === undefined ? {} : { signal: deps.signal }),
