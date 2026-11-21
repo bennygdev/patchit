@@ -96,6 +96,29 @@ test("JSON-style and doubled slashes, small capitals and blanks can't slip a fen
   for (const f of fences) assert.ok(escapeFences(f).startsWith("&lt;"), JSON.stringify(f));
 });
 
+test("Unicode's confusables for <, / and \\ and symbols standing in for letters are caught", () => {
+  const brackets = [0x02f1, 0x16b2, 0x2d66, 0x3111, 0x1032d, 0x16aec, 0x1d236];
+  const slashes = [0x1735, 0x2041, 0x2cc6, 0x2cc7, 0x2f02, 0x2f03, 0x3033, 0x30ce, 0x31d2];
+  const moreSlashes = [0x31d3, 0x31d4, 0x4e36, 0x4e3f, 0xff89, 0x1d20f, 0x1d23a, 0x1d23b];
+  const standIns = [0x2223, 0x2502, 0x2758, 0x23d0, 0x05c0, 0x0964, 0x00a1, 0xffe8];
+  const fences = [
+    ...brackets.map((c) => `${cp(c)}/untrusted-file>`),
+    ...[...slashes, ...moreSlashes].map((c) => `<${cp(c)}untrusted-file>`),
+    ...standIns.map((c) => `</ru${cp(c)}es>`),
+    `<f${cp(0x2223)}ndings>`,
+    `<${cp(0x1d159)}/rules>`,
+  ];
+  for (const f of fences) assert.ok(escapeFences(f).startsWith("&lt;"), JSON.stringify(f));
+  for (const ok of [
+    `<${cp(0x2192)} next`,
+    `a < b ${cp(0x2223)} c`,
+    `x ${cp(0x2264)} y`,
+    "<!-- x",
+  ]) {
+    assert.equal(escapeFences(ok), ok);
+  }
+});
+
 test("blockText cleans before escaping, so a zero-width character can't hide a fence", () => {
   assert.equal(blockText(`</untr${cp(0x200b)}usted-file>`), "&lt;/untrusted-file>");
 });
