@@ -6,9 +6,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDate } from "@/lib/format";
 import { href } from "@/lib/nav";
+import { reasonText } from "@/screens/results/ignore-form";
 
 const kindIcon = { package: Package, secret: KeyRound, workflow: Workflow } as const;
 const kindText = { package: "Package", secret: "Secret", workflow: "Workflow" } as const;
+const reopenText = {
+  seen_again: "Reopened: seen again",
+  ignore_expired: "Reopened: ignore expired",
+  fix_available: "Reopened: a fix is out",
+  tier_rose: "Reopened: risk rose",
+} as const;
 
 function where(f: FindingView): string {
   if (f.package) return `${f.package.name} ${f.package.version} · ${f.location.path}`;
@@ -86,6 +93,9 @@ export function FindingRow({
           <Severity severity={f.severity} />
           {f.epss && <Epss epss={f.epss} />}
           {f.newSinceLast && <NewChip>New since last scan</NewChip>}
+          {f.lifecycle === "reopened" && f.reopenReason && (
+            <Badge variant="outline">{reopenText[f.reopenReason]}</Badge>
+          )}
           {!f.newSinceLast && f.newSinceBaseline && f.rank !== null && (
             <Badge variant="outline">{`New ${sinceLabel}`}</Badge>
           )}
@@ -93,7 +103,7 @@ export function FindingRow({
           {f.notCheckedInLatest && <Badge variant="outline">Not checked in the latest scan</Badge>}
           {f.ignore && (
             <Badge variant="secondary">
-              Ignored
+              Ignored: {reasonText[f.ignore.reason]}
               {f.ignore.expiry.kind === "date" && ` until ${formatDate(f.ignore.expiry.date)}`}
               {f.ignore.expiry.kind === "fix_available" && " until a fix is available"}
             </Badge>

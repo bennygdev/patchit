@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { plural } from "@/lib/format";
+import { expiryDateProblem, tomorrowUtc } from "@/screens/results/ignore-rules";
 
 export const reasonText: Record<IgnoreReason, string> = {
   not_affected: "Not affected",
@@ -78,6 +79,7 @@ export function IgnoreForm({
   const save = useCreateIgnores();
 
   const submit = () => {
+    const dateProblem = expiry === "date" ? expiryDateProblem(date, new Date()) : null;
     const parsed = createIgnoresRequest.safeParse({
       fingerprints,
       reason,
@@ -91,9 +93,9 @@ export function IgnoreForm({
             : { kind: "none" },
       fromAiSuggestion,
     });
-    if (!parsed.success) {
-      const next: Record<string, string> = {};
-      for (const issue of parsed.error.issues) {
+    if (!parsed.success || dateProblem) {
+      const next: Record<string, string> = dateProblem ? { expiry: dateProblem } : {};
+      for (const issue of parsed.success ? [] : parsed.error.issues) {
         const field = String(issue.path[0] ?? "form");
         next[field] =
           field === "comment"
@@ -101,7 +103,7 @@ export function IgnoreForm({
             : field === "justification"
               ? "Pick why it doesn't affect you."
               : field === "expiry"
-                ? "Pick a date."
+                ? (dateProblem ?? "Pick a date.")
                 : "Check this field.";
       }
       setProblems(next);
@@ -191,6 +193,7 @@ export function IgnoreForm({
             {expiry === "date" && (
               <Input
                 type="date"
+                min={tomorrowUtc(new Date())}
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
                 aria-label="Ignore until"

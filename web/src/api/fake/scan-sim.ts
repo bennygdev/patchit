@@ -15,6 +15,8 @@ export type SimOptions = {
   aiLimit: number;
   rateLimited: boolean;
   skipScanners: boolean;
+  // Sent as lane.status once the code is in, as the real server does (its snapshot has none)
+  lanes: LaneStatus[];
 };
 
 export type SimHooks = {
@@ -148,6 +150,10 @@ export function runScanSim(detail: ScanDetail, options: SimOptions, hooks: SimHo
   };
 
   const runScanners = () => {
+    for (const lane of options.lanes) {
+      detail.lanes.push(lane);
+      hooks.emit({ event: "lane.status", data: lane });
+    }
     const started = now();
     for (const lane of ["osv", "betterleaks", "zizmor"] as const) {
       setLane(lane, { state: "running", startedAt: started });

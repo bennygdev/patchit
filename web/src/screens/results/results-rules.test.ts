@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { LaneStatus } from "@patchit/core/api/scans";
+import { scopeText } from "../../lib/findings.ts";
+import {
+  canWaitForFix,
+  expiryDateProblem,
+  lapseText,
+  resolvable,
+  tomorrowUtc,
+} from "./ignore-rules.ts";
+import { laneText, shownLanes } from "./lanes.ts";
+
+const status = (patch: Partial<LaneStatus>): LaneStatus => ({
+  lane: "osv",
+  scanner: "osv-scanner",
+  version: "2.7.1",
+  state: "done",
+  findings: 0,
+  partial: false,
+  reason: null,
+  error: null,
+  notParsed: [],
+  startedAt: null,
+  finishedAt: null,
+  ...patch,
+});
+
+const source = (history: boolean) => ({
+  kind: "local" as const,
+  label: "repo",
+  ref: null,
+  commit: null,
+  history,
+});
+
+test("a queued scan shows a Queued row for every lane it will run", () => {
+  const rows = shownLanes({ status: "queued", lanes: [], source: source(false) });
+  assert.deepEqual(
+    rows.map((r) => [r.lane, r.status]),
+    [
+      ["osv", null],
+      ["betterleaks", null],
+      ["zizmor", null],
+    ],
+  );
+  assert.equal(shownLanes({ status: "running", lanes: [], source: source(true) }).length, 4);
+  assert.equal(laneText(null), "Queued");
+});
+
+test("history appears only when asked for; a scan that never ran its scanners has no rows", () => {
+  const lanes = [
+    status({ lane: "osv" }),
+    status({ lane: "betterleaks-history", state: "not_checked", reason: "history not asked for" }),
+  ];
+  const done = shownLanes({ status: "done", lanes, source: source(false) });
+  assert.deepEqual(
+    done.map((r) => r.lane),
+    ["osv"],
+  );
+  assert.deepEqual(shownLanes({ status: "failed", lanes: [], source: source(false) }), []);
+});
+
+test("a failed lane never reads as 0 findings", () => {
+  const failed = status({
+    state: "failed",
+    findings: 0,
+    error: { message: "timed out", action: "retry" },
+  });
+  const text = laneText(failed);
+  assert.equal(text, "Failed: timed out");
+  assert.doesNotMatch(text, /0 findings/);
+  assert.equal(laneText(status({ findings: 0 })), "Done: 0 findings");
+  assert.equal(
+    laneText(status({ state: "not_checked", reason: "no lockfiles" })),
+    "Not checked: no lockfiles",
+  );
+});
+
+test("a partial lane says what it couldn't read", () => {
+  assert.equal(
+    laneText(status({ findings: 3, partial: true, notParsed: ["a/pnpm-lock.yaml"] })),
+    "Partial: 3 findings. 1 file couldn't be read",
+  );
+  assert.equal(
+    laneText(status({ findings: 1, partial: true })),
+    "Partial: 1 finding. Some results may be missing",
+  );
+});
+
+test("an expiry date must be after today in UTC", () => {
+  const now = new Date("2026-11-21T23:30:00.000Z");
+  assert.equal(tomorrowUtc(now), "2026-11-22");
+  assert.equal(expiryDateProblem("2026-11-22", now), null);
+  assert.equal(expiryDateProblem("2026-11-21", now), "Pick a date after today.");
+  assert.equal(expiryDateProblem("2025-01-01", now), "Pick a date after today.");
+  assert.equal(expiryDateProblem("", now), "Pick a date.");
+});
+
+test("until a fix is available: only packages with no fixed version", () => {
+  const pkg = (fixAvailable: boolean) => ({
+    package: {
+      ecosystem: "npm",
+      name: "a",
+      version: "1.0.0",
+      fixedVersions: [],
+      fixAvailable,
+      malicious: false,
+    },
+  });
+  assert.equal(canWaitForFix([pkg(false), pkg(false)]), true);
+  assert.equal(canWaitForFix([pkg(false), pkg(true)]), false);
+  assert.equal(canWaitForFix([pkg(false), { package: null }]), false);
+  assert.equal(canWaitForFix([]), false);
+});
+
+test("lapsed ignores say why, and only not-observed findings resolve", () => {
+  assert.match(
+    lapseText({ lapsedBecause: "ignore_expired", expiry: { kind: "date", date: "2026-11-20" } }) ??
+      "",
+    /^Ignore expired on 20 Nov 2026$/,
+  );
+  assert.equal(lapseText({ lapsedBecause: null, expiry: { kind: "none" } }), null);
+  const list = [{ lifecycle: "not_observed" as const }, { lifecycle: "resolved" as const }];
+  assert.equal(resolvable(list).length, 1);
+});
+
+test("a bulk scope names its count, with no 'all' for a single finding", () => {
+  assert.equal(scopeText(1, false), "1 finding");
+  assert.equal(scopeText(1, true), "1 matching finding");
+  assert.equal(scopeText(12, false), "all 12 findings");
+  assert.equal(scopeText(12, true), "12 matching findings");
+});

@@ -1,7 +1,7 @@
 import type { LaneAction, LaneStatus } from "@patchit/core/api/scans";
 import { CheckCircle2, CircleDashed, CircleMinus, Loader2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { plural } from "@/lib/format";
+import { type LaneRowData, laneText } from "@/screens/results/lanes";
 
 const laneName: Record<LaneStatus["lane"], { name: string; what: string }> = {
   osv: { name: "OSV-Scanner", what: "Vulnerable and malicious packages" },
@@ -25,57 +25,45 @@ export function StateIcon({ state }: { state: LaneStatus["state"] }) {
   return <CircleDashed className="size-5 text-muted-foreground" />;
 }
 
-// DESIGN.md §5.8: a failed lane shows no count, so it can never read as "0 findings"
-function stateText(lane: LaneStatus): string {
-  switch (lane.state) {
-    case "queued":
-      return "Queued";
-    case "running":
-      return "Running…";
-    case "done":
-      return `Done: ${plural(lane.findings ?? 0, "finding")}${lane.partial ? " (partial)" : ""}`;
-    case "failed":
-      return `Failed: ${lane.error?.message ?? "the scanner stopped"}`;
-    case "not_checked":
-      return `Not checked: ${lane.reason ?? "it didn't run"}`;
-  }
-}
-
 export function LaneRow({
-  lane,
+  row,
+  busy,
   onAction,
 }: {
-  lane: LaneStatus;
+  row: LaneRowData;
+  busy: boolean;
   onAction: (a: LaneAction) => void;
 }) {
-  const { name, what } = laneName[lane.lane];
-  const action = lane.error?.action;
+  const { name, what } = laneName[row.lane];
+  const lane = row.status;
+  const action = lane?.state === "failed" ? lane.error?.action : null;
   return (
     <li className="flex gap-3 py-3">
-      <StateIcon state={lane.state} />
+      <StateIcon state={lane?.state ?? "queued"} />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-2">
           <span className="font-medium">{name}</span>
           <span className="text-xs text-muted-foreground">
-            {lane.version} · {what}
+            {lane ? `${lane.version} · ` : ""}
+            {what}
           </span>
         </p>
         <p
           className={
-            lane.state === "failed" ? "text-sm text-destructive" : "text-sm text-muted-foreground"
+            lane?.state === "failed" ? "text-sm text-destructive" : "text-sm text-muted-foreground"
           }
         >
-          {stateText(lane)}
+          {laneText(lane)}
         </p>
-        {lane.state === "failed" && (
+        {lane?.state === "failed" && (
           <p className="mt-1 text-xs text-muted-foreground">
             Its findings from the last scan stay, marked "not checked in the latest scan".
           </p>
         )}
-        {lane.notParsed.length > 0 && (
+        {lane && lane.notParsed.length > 0 && (
           <ul className="mt-1 text-xs text-muted-foreground">
             {lane.notParsed.map((path) => (
-              <li key={path} className="font-mono">
+              <li key={path} className="font-mono break-all">
                 {path}: couldn't be parsed
               </li>
             ))}
@@ -83,7 +71,7 @@ export function LaneRow({
         )}
       </div>
       {action && (
-        <Button variant="outline" size="sm" onClick={() => onAction(action)}>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => onAction(action)}>
           {actionText[action]}
         </Button>
       )}

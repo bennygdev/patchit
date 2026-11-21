@@ -4,7 +4,7 @@ import { CodeBlock, Field, OutLink, UntrustedText } from "@/components/bits";
 import { Epss, KevBadge, Severity, tierText } from "@/components/signals";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, plural } from "@/lib/format";
 import { ExplanationCard } from "@/screens/ai/explanation-card";
 
 const trackedText = {
@@ -18,10 +18,32 @@ function Evidence({ f }: { f: FindingDetail }) {
   const [rotated, setRotated] = useState(false);
   const { evidence } = f;
   if ("lockfiles" in evidence) {
+    const pkg = f.package;
     return (
-      <Field label="Found in">
-        <span className="font-mono text-xs">{evidence.lockfiles.join(", ")}</span>
-      </Field>
+      <dl className="grid grid-cols-2 gap-3">
+        <Field label="Found in">
+          <span className="font-mono text-xs">{evidence.lockfiles.join(", ")}</span>
+        </Field>
+        {pkg && (
+          <>
+            <Field label="Package">
+              <span className="font-mono text-xs">
+                {pkg.ecosystem} · {pkg.name} {pkg.version}
+              </span>
+            </Field>
+            <Field label="Fixed in">
+              {pkg.fixedVersions.length > 0 ? (
+                <span className="font-mono text-xs">{pkg.fixedVersions.join(", ")}</span>
+              ) : (
+                "No fixed version yet"
+              )}
+            </Field>
+            <Field label="Malicious">
+              {pkg.malicious ? "Yes: remove it, don't upgrade" : "No malicious-package record"}
+            </Field>
+          </>
+        )}
+      </dl>
     );
   }
   if ("redactedMatch" in evidence) {
@@ -35,6 +57,13 @@ function Evidence({ f }: { f: FindingDetail }) {
         {f.secret && (
           <p className="text-sm text-muted-foreground">{trackedText[f.secret.tracked]}</p>
         )}
+        {f.secret && f.secret.commits.length > 0 && (
+          <Field label={`In ${plural(f.secret.commits.length, "past commit")}`}>
+            <span className="font-mono text-xs break-all">
+              {f.secret.commits.map((c) => c.slice(0, 12)).join(", ")}
+            </span>
+          </Field>
+        )}
         <Label className="flex items-start gap-2 rounded-lg border p-3 font-normal">
           <Checkbox checked={rotated} onCheckedChange={(c) => setRotated(c === true)} />
           <span>
@@ -47,8 +76,14 @@ function Evidence({ f }: { f: FindingDetail }) {
   }
   return (
     <div className="flex flex-col gap-2">
+      {f.workflow && (
+        <p className="text-sm text-muted-foreground">
+          Rule <span className="font-mono">{f.workflow.ruleId}</span>, zizmor's confidence{" "}
+          {f.workflow.confidence}
+        </p>
+      )}
       {evidence.locations.map((l) => (
-        <div key={`${l.path}:${l.line}`} className="text-sm">
+        <div key={`${l.path}:${l.line}:${l.endLine}`} className="text-sm">
           <span className="font-mono text-xs">
             {l.path}
             {l.line ? `:${l.line}` : ""}
@@ -130,7 +165,7 @@ export function RiskTab({
           <UntrustedText text={a.summary} className="text-sm font-medium" />
           <UntrustedText text={a.details} className="text-sm text-muted-foreground" />
           <ul className="flex flex-col gap-1 text-sm">
-            {a.references.map((r) => (
+            {[...new Map(a.references.map((r) => [r.url, r])).values()].map((r) => (
               <li key={r.url} className="break-all">
                 {r.url.startsWith("https://") ? (
                   <OutLink href={r.url}>{r.url}</OutLink>

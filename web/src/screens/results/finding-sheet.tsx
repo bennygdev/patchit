@@ -23,6 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDate } from "@/lib/format";
 import { FixTab } from "@/screens/results/fix-tab";
 import { IgnoreForm, justificationText, reasonText } from "@/screens/results/ignore-form";
+import { lapseText } from "@/screens/results/ignore-rules";
 import { RiskTab } from "@/screens/results/risk-tab";
 
 function osvLink(id: string) {
@@ -35,6 +36,7 @@ function IgnoreRecord({ f, repoId }: { f: FindingDetail; repoId: string }) {
   const remove = useDeleteIgnore();
   const ignore = f.ignore;
   if (!ignore) return null;
+  const lapsed = lapseText(ignore);
   const until =
     ignore.expiry.kind === "date"
       ? `until ${formatDate(ignore.expiry.date)}`
@@ -46,6 +48,9 @@ function IgnoreRecord({ f, repoId }: { f: FindingDetail; repoId: string }) {
       <p className="font-medium">
         {ignore.active ? "Ignored" : "Ignore lapsed"}: {reasonText[ignore.reason]}, {until}
       </p>
+      {!ignore.active && lapsed && (
+        <p className="text-muted-foreground">{lapsed}. It's open again.</p>
+      )}
       {ignore.justification && (
         <p className="text-muted-foreground">{justificationText[ignore.justification]}</p>
       )}
@@ -190,14 +195,17 @@ export function FindingSheet({
                 </div>
               )}
               {f.lifecycle === "resolved" && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="self-start"
-                  onClick={() => unresolve.mutate({ repoId, fingerprint: f.fingerprint })}
-                >
-                  Undo resolved
-                </Button>
+                <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+                  <p>Marked resolved. It reopens if a scan sees it again.</p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="mt-2"
+                    onClick={() => unresolve.mutate({ repoId, fingerprint: f.fingerprint })}
+                  >
+                    Undo resolved
+                  </Button>
+                </div>
               )}
 
               {ignoring !== "none" ? (

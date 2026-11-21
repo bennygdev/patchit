@@ -83,20 +83,20 @@ export function CopyButton({
   label?: string;
   variant?: "outline" | "default";
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"no" | "yes" | "failed">("no");
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setCopied("yes");
     } catch {
-      setCopied(false);
+      setCopied("failed");
     }
+    setTimeout(() => setCopied("no"), 2000);
   };
   return (
     <Button variant={variant} onClick={copy}>
-      {copied ? <Check /> : <Copy />}
-      {copied ? "Copied" : label}
+      {copied === "yes" ? <Check /> : <Copy />}
+      {copied === "yes" ? "Copied" : copied === "failed" ? "Couldn't copy: select the text" : label}
     </Button>
   );
 }

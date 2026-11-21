@@ -25,6 +25,8 @@ const severities: { value: SeverityLabel; label: string }[] = [
   { value: "high", label: "High" },
   { value: "medium", label: "Medium" },
   { value: "low", label: "Low" },
+  { value: "none", label: "None" },
+  { value: "unknown", label: "Unknown" },
 ];
 
 const toggle = <T,>(list: T[], value: T, on: boolean) =>

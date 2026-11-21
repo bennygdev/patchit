@@ -71,6 +71,7 @@ export function scansApi(ctx: FakeContext): { api: ScanMethods; resumeWaiting():
     const repo = store.repos.find((r) => r.id === detail.repoId);
     const findings = store.findings.get(detail.repoId) ?? [];
     if (detail.status === "done") {
+      detail.data = { ...scanData, osv: detail.data.osv };
       const laneOf = { package: "osv", secret: "betterleaks", workflow: "zizmor" } as const;
       for (const f of findings) {
         const lane = detail.lanes.find((l) => l.lane === laneOf[f.kind]);
@@ -111,6 +112,12 @@ export function scansApi(ctx: FakeContext): { api: ScanMethods; resumeWaiting():
         aiLimit: limits.get(detail.id) ?? store.settings.ai.maxUnitsPerScan,
         rateLimited: scenario.ai === "rate_limited",
         skipScanners,
+        lanes: [
+          queuedLane("osv", "osv-scanner", versions.osv),
+          queuedLane("betterleaks", "betterleaks", versions.betterleaks),
+          queuedLane("betterleaks-history", "betterleaks", versions.betterleaks),
+          queuedLane("zizmor", "zizmor", versions.zizmor),
+        ],
       },
       {
         emit: (event) => broadcast(detail.id, event),
@@ -156,13 +163,9 @@ export function scansApi(ctx: FakeContext): { api: ScanMethods; resumeWaiting():
         },
         counts: null,
         error: null,
-        lanes: [
-          queuedLane("osv", "osv-scanner", versions.osv),
-          queuedLane("betterleaks", "betterleaks", versions.betterleaks),
-          queuedLane("betterleaks-history", "betterleaks", versions.betterleaks),
-          queuedLane("zizmor", "zizmor", versions.zizmor),
-        ],
-        data: { ...scanData, osv: { mode: store.settings.osv.mode, databaseAt: null } },
+        lanes: [],
+        // Threat data is joined when the scan ends, so a queued scan has none yet
+        data: { osv: { mode: store.settings.osv.mode, databaseAt: null }, kev: null, epss: null },
         repoConfigs: repo.lastScan ? (store.details.get(repo.lastScan.id)?.repoConfigs ?? []) : [],
         repoConfigsCount: repo.lastScan
           ? (store.details.get(repo.lastScan.id)?.repoConfigsCount ?? 0)

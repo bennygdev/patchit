@@ -1,7 +1,7 @@
 import type { FindingDetail, Target } from "@patchit/core/api/findings";
 import { AlertTriangle, RotateCw } from "lucide-react";
 import { useStartScan } from "@/api/mutations-sources";
-import { Failure } from "@/components/bits";
+import { Failure, UntrustedText } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { plural } from "@/lib/format";
 import { go } from "@/lib/use-route";
@@ -23,7 +23,18 @@ function TargetLine({ t }: { t: Target }) {
               Major upgrade: may break.
             </p>
           )}
-          {t.note && <p className="mt-1 text-muted-foreground">{t.note}</p>}
+          {t.stillAffectedBy.length > 0 && (
+            <p className="mt-1 text-muted-foreground">
+              Still affected after it by{" "}
+              <span className="font-mono">{t.stillAffectedBy.join(", ")}</span>
+            </p>
+          )}
+          {t.fixedVersions.length > 0 && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Fixed versions: <span className="font-mono">{t.fixedVersions.join(", ")}</span>
+            </p>
+          )}
+          {t.note && <UntrustedText text={t.note} className="mt-1 text-muted-foreground" />}
           <p className="mt-1 text-xs text-muted-foreground">
             {t.malCheck === "passed" && "Checked: the target has no malicious-package records."}
             {t.malCheck === "skipped_offline" &&
@@ -54,7 +65,7 @@ function TargetLine({ t }: { t: Target }) {
         <p className="text-sm">Rotate the secret at its provider, then remove it from the file.</p>
       );
     case "manual":
-      return <p className="text-sm">{t.note}</p>;
+      return <UntrustedText text={t.note} className="text-sm" />;
   }
 }
 

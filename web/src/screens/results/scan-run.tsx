@@ -1,6 +1,8 @@
 import type { LaneAction } from "@patchit/core/api/scans";
+import { RotateCw } from "lucide-react";
+import type { StreamState } from "@/api/client";
 import { useCancelScan, useStartScan } from "@/api/mutations-sources";
-import { usePatchSettings } from "@/api/mutations-system";
+import { useInstallScanners, usePatchSettings } from "@/api/mutations-system";
 import { usePrototype } from "@/api/provider";
 import { type Progress, useScanStream } from "@/api/use-scan-stream";
 import { ErrorText, Failure, PageHeader, Section } from "@/components/bits";
@@ -11,7 +13,8 @@ import { bytes, formatDateTime } from "@/lib/format";
 import { go } from "@/lib/use-route";
 import { AiPassRow } from "@/screens/ai/ai-pass-row";
 import { LaneRow } from "@/screens/results/lane-row";
-import { DataDates, RepoConfigs, Skipped } from "@/screens/results/scan-facts";
+import { shownLanes } from "@/screens/results/lanes";
+import { DataDates, Notes, RepoConfigs, Skipped } from "@/screens/results/scan-facts";
 
 const phaseText = {
   download: "Downloading",
@@ -33,6 +36,39 @@ function SourceLine({ progress }: { progress: Progress }) {
   );
 }
 
+// The stream's own state: reconnecting, or ended while something may still change
+function StreamNote({
+  state,
+  stillMoving,
+  onReopen,
+}: {
+  state: StreamState;
+  stillMoving: boolean;
+  onReopen: () => void;
+}) {
+  if (state.kind === "reconnecting") {
+    return (
+      <p className="text-sm text-muted-foreground" aria-live="polite">
+        Reconnecting to the scan…
+      </p>
+    );
+  }
+  if (state.kind === "live" || (state.kind === "ended" && !stillMoving)) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {state.kind === "failed" ? (
+        <Failure failure={state.failure} />
+      ) : (
+        <p className="text-sm text-muted-foreground">Live updates have stopped.</p>
+      )}
+      <Button variant="outline" size="sm" onClick={onReopen}>
+        <RotateCw />
+        Follow again
+      </Button>
+    </div>
+  );
+}
+
 // Screen 3: a row per lane plus the AI pass, live
 export function ScanRun({ scanId }: { scanId: string }) {
   const prototype = usePrototype();
@@ -40,7 +76,10 @@ export function ScanRun({ scanId }: { scanId: string }) {
   const cancel = useCancelScan();
   const start = useStartScan();
   const patchSettings = usePatchSettings();
-  const failure = [cancel, start, patchSettings].find((m) => m.error)?.error?.failure ?? null;
+  const install = useInstallScanners();
+  const actions = [cancel, start, patchSettings, install];
+  const failure = actions.find((m) => m.error)?.error?.failure ?? null;
+  const busy = actions.some((m) => m.isPending);
 
   if (!scan) {
     if (state.kind === "failed") {
@@ -54,19 +93,39 @@ export function ScanRun({ scanId }: { scanId: string }) {
     return <PageSkeleton what="the scan" />;
   }
   const running = scan.status === "queued" || scan.status === "running";
+  const upload = scan.source.kind === "upload";
   const rescan = () =>
     start.mutate(
-      { repoId: scan.repoId, body: { history: false, trigger: "user" } },
+      { repoId: scan.repoId, body: { history: scan.source.history, trigger: "user" } },
       { onSuccess: ({ scanId: next }) => go({ name: "scan", scanId: next }) },
     );
   const afterward = { onSuccess: reopen };
 
-  // A lane's action fixes its cause, then scans again; the prototype makes that next scan clean
+  // DESIGN.md §5.8: each action fixes its lane's cause, then scans again
   const laneAction = (action: LaneAction) => {
-    if (action === "switch_online") patchSettings.mutate({ osv: { mode: "online" } });
     prototype?.fixLane();
-    rescan();
+    if (action === "switch_online") {
+      patchSettings.mutate({ osv: { mode: "online" } }, { onSuccess: rescan });
+    } else if (action === "reinstall") {
+      install.mutate({ reinstall: true }, { onSuccess: rescan });
+    } else rescan();
   };
+
+  const lanes = shownLanes(scan);
+  const aiMoving = ["queued", "running", "paused_rate_limit"].includes(scan.ai.state);
+  const againButton = upload ? (
+    <Button variant="outline" onClick={() => go({ name: "welcome" })}>
+      Upload again
+    </Button>
+  ) : (
+    <Button
+      variant={scan.status === "done" ? "outline" : "default"}
+      onClick={rescan}
+      disabled={start.isPending}
+    >
+      Scan again
+    </Button>
+  );
 
   return (
     <>
@@ -82,6 +141,7 @@ export function ScanRun({ scanId }: { scanId: string }) {
                   ? "Rescan to verify"
                   : "Scan"}{" "}
               started {formatDateTime(scan.startedAt)}
+              {scan.source.history && " · with history"}
               {scan.source.commit && ` · ${scan.source.commit.slice(0, 7)}`}
             </span>
           </span>
@@ -89,19 +149,21 @@ export function ScanRun({ scanId }: { scanId: string }) {
         actions={
           <>
             {running && (
-              <Button variant="outline" onClick={() => cancel.mutate(scan.id, afterward)}>
+              <Button
+                variant="outline"
+                onClick={() => cancel.mutate(scan.id, afterward)}
+                disabled={cancel.isPending}
+              >
                 Cancel scan
               </Button>
             )}
+            {!running && againButton}
             {scan.status === "done" && (
               <Button
                 onClick={() => go({ name: "findings", repoId: scan.repoId, fingerprint: null })}
               >
                 See findings
               </Button>
-            )}
-            {(scan.status === "failed" || scan.status === "cancelled") && (
-              <Button onClick={rescan}>Scan again</Button>
             )}
           </>
         }
@@ -113,22 +175,28 @@ export function ScanRun({ scanId }: { scanId: string }) {
           title="Scanners"
           description="A failed scanner is never 0 findings: its count is left out."
         >
-          <ul className="divide-y">
-            {scan.lanes.map((lane) => (
-              <LaneRow key={lane.lane} lane={lane} onAction={laneAction} />
-            ))}
-            {scan.status !== "failed" && scan.status !== "cancelled" && (
-              <AiPassRow scan={scan} onChanged={reopen} />
-            )}
-          </ul>
-          {failure && <Failure failure={failure} />}
-          {state.kind === "reconnecting" && running && (
-            <p className="text-sm text-muted-foreground">Reconnecting…</p>
+          {lanes.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No scanner results: the scan stopped before the scanners finished.
+            </p>
+          ) : (
+            <ul className="divide-y">
+              {lanes.map((row) => (
+                <LaneRow key={row.lane} row={row} busy={busy} onAction={laneAction} />
+              ))}
+              {scan.status !== "failed" && scan.status !== "cancelled" && (
+                <AiPassRow scan={scan} onChanged={reopen} />
+              )}
+            </ul>
           )}
-          {state.kind === "failed" && <Failure failure={state.failure} />}
+          <div className="mt-2 flex flex-col gap-2">
+            {failure && <Failure failure={failure} />}
+            <StreamNote state={state} stillMoving={running || aiMoving} onReopen={reopen} />
+          </div>
         </Section>
-        <DataDates data={scan.data} />
-        <RepoConfigs configs={scan.repoConfigs} />
+        <DataDates data={scan.data} status={scan.status} />
+        <Notes notes={scan.notes} />
+        <RepoConfigs configs={scan.repoConfigs} count={scan.repoConfigsCount} />
         <Skipped scan={scan} />
       </div>
     </>

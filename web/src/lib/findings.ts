@@ -104,5 +104,6 @@ export function group(findings: FindingView[], units: UnitView[], by: Grouping):
 // Bulk actions name their scope, as in "12 matching findings" (DESIGN.md §16.11)
 export function scopeText(count: number, filtered: boolean): string {
   const noun = count === 1 ? "finding" : "findings";
+  if (count === 1) return filtered ? "1 matching finding" : "1 finding";
   return filtered ? `${count} matching ${noun}` : `all ${count} ${noun}`;
 }

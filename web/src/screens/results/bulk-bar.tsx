@@ -14,6 +14,7 @@ import type { Tab } from "@/lib/findings";
 import { plural } from "@/lib/format";
 import { BatchPromptsButton } from "@/screens/ai/fix-prompt";
 import { IgnoreForm } from "@/screens/results/ignore-form";
+import { canWaitForFix, resolvable } from "@/screens/results/ignore-rules";
 
 // What a bulk action works on is always named, never "all" without a number (DESIGN.md §16.11)
 export function BulkBar({
@@ -22,23 +23,34 @@ export function BulkBar({
   selected,
   scope,
   onClear,
+  onResolved,
 }: {
   repoId: string;
   tab: Tab;
   selected: FindingView[];
   scope: string;
   onClear: () => void;
+  onResolved: (fingerprints: string[]) => void;
 }) {
   const [ignoreOpen, setIgnoreOpen] = useState(false);
   const fingerprints = selected.map((f) => f.fingerprint);
   const unitIds = [...new Set(selected.filter((f) => f.rank !== null).map((f) => f.unitId))];
+  const toResolve = resolvable(selected);
 
   const resolve = useResolve();
   const failure = resolve.error?.failure ?? null;
-  const markResolved = () => resolve.mutate({ repoId, fingerprints }, { onSuccess: onClear });
+  const markResolved = () =>
+    resolve.mutate(
+      { repoId, fingerprints: toResolve.map((f) => f.fingerprint) },
+      {
+        onSuccess: (data) => {
+          onResolved(data.resolved);
+          onClear();
+        },
+      },
+    );
 
   if (selected.length === 0) return null;
-  const allowFixAvailable = selected.every((f) => f.package !== null && !f.package.fixAvailable);
 
   return (
     <div className="sticky bottom-20 z-20 mt-3 flex flex-wrap items-center gap-2 rounded-xl border bg-popover p-3 shadow-lg md:bottom-4">
@@ -55,9 +67,11 @@ export function BulkBar({
         <Button
           variant="outline"
           onClick={markResolved}
-          disabled={!selected.every((f) => f.lifecycle === "not_observed")}
+          disabled={toResolve.length === 0 || resolve.isPending}
         >
-          Mark {plural(selected.length, "finding")} resolved
+          {toResolve.length === 0
+            ? "Already resolved"
+            : `Mark ${plural(toResolve.length, "finding")} resolved`}
         </Button>
       )}
       <Button variant="ghost" onClick={onClear}>
@@ -76,7 +90,7 @@ export function BulkBar({
           <IgnoreForm
             repoId={repoId}
             fingerprints={fingerprints}
-            allowFixAvailable={allowFixAvailable}
+            allowFixAvailable={canWaitForFix(selected)}
             onDone={() => {
               setIgnoreOpen(false);
               onClear();
