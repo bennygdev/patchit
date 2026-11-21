@@ -1,0 +1,14 @@
+{
+  "name": "@patchit/bump-pins",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bump-pins": "node src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@patchit/core": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

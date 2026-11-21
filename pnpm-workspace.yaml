@@ -2,6 +2,7 @@ packages:
   - core
   - server
   - web
+  - scripts/bump-pins
 
 # Supply-chain guardrails: releases 7 days old, no trust downgrades, no off-registry subdeps
 minimumReleaseAge: 10080

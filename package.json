@@ -11,7 +11,8 @@
     "lint": "biome check .",
     "test": "pnpm -r test",
     "build": "pnpm -r --if-present build",
-    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
+    "bump-pins": "pnpm --filter @patchit/bump-pins bump-pins"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",
