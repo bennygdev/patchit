@@ -1,0 +1,149 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import {
+  classifyModule,
+  collectPackages,
+  type NoticeFs,
+  renderNotices,
+  STUB_PREFIX,
+} from "./notices.ts";
+
+const WS = "C:\\work\\patchit";
+const NM = "C:/work/patchit/node_modules/.pnpm";
+
+function fakeFs(files: Readonly<Record<string, string>>): NoticeFs {
+  return {
+    readText: async (file) => {
+      const text = files[file];
+      if (text === undefined) throw new Error("ENOENT");
+      return text;
+    },
+    list: async (dir) =>
+      Object.keys(files)
+        .filter((f) => f.startsWith(`${dir}/`) && !f.slice(dir.length + 1).includes("/"))
+        .map((f) => f.slice(dir.length + 1)),
+  };
+}
+
+const pkg = (name: string, version: string, license?: string) =>
+  JSON.stringify({ name, version, ...(license === undefined ? {} : { license }) });
+
+describe("classifying bundled modules", () => {
+  test("finds the package behind pnpm and Windows paths, scoped or not", () => {
+    assert.deepEqual(
+      classifyModule(
+        `${NM}\\hono@4.13.18\\node_modules\\hono\\dist\\index.js`.replaceAll("/", "\\"),
+        WS,
+      ),
+      { kind: "package", name: "hono", root: `${NM}/hono@4.13.18/node_modules/hono` },
+    );
+    const scoped = classifyModule(
+      `${NM}/@hono+node-server@2.1.8/node_modules/@hono/node-server/dist/a.mjs?x`,
+      WS,
+    );
+    assert.deepEqual(scoped, {
+      kind: "package",
+      name: "@hono/node-server",
+      root: `${NM}/@hono+node-server@2.1.8/node_modules/@hono/node-server`,
+    });
+  });
+
+  test("tells our own code, bundler helpers and stubs from anything unexpected", () => {
+    assert.deepEqual(classifyModule("C:/work/patchit/server/src/main.ts", WS), { kind: "own" });
+    assert.deepEqual(classifyModule(`${STUB_PREFIX}standardwebhooks`, WS), { kind: "own" });
+    assert.deepEqual(classifyModule("\0rolldown/runtime.js", WS), {
+      kind: "virtual",
+      owner: "rolldown",
+    });
+    for (const id of [
+      "\0commonjs-proxy",
+      "C:/elsewhere/x.js",
+      "C:/work/patchit-other/x.js",
+      `${NM}/x.js`,
+      "C:/work/patchit/node_modules/@scope/x.js",
+    ]) {
+      assert.deepEqual(classifyModule(id, WS), { kind: "unknown" }, id);
+    }
+  });
+});
+
+describe("collecting the notices", () => {
+  const hono = `${NM}/hono@4.13.18/node_modules/hono`;
+  const react = `${NM}/react@19.3.1/node_modules/react`;
+  const rolldown = `${NM}/rolldown@1.2.19/node_modules/rolldown`;
+  const files = {
+    [`${hono}/package.json`]: pkg("hono", "4.13.18", "MIT"),
+    [`${hono}/LICENSE`]: "MIT License\r\n\r\nCopyright (c) hono\r\n",
+    [`${react}/package.json`]: pkg("react", "19.3.1", "MIT"),
+    [`${react}/LICENSE.md`]: "MIT License, react",
+    [`${rolldown}/package.json`]: pkg("rolldown", "1.2.19", "MIT"),
+    [`${rolldown}/LICENSE`]: "MIT License, rolldown",
+  };
+
+  test("lists each package once, with where it's used and its licence text", async () => {
+    const collected = await collectPackages(
+      [
+        {
+          label: "server",
+          moduleIds: [`${hono}/dist/a.js`, `${hono}/dist/b.js`, "\0rolldown/runtime.js"],
+        },
+        { label: "web", moduleIds: [`${react}/index.js`, "C:/work/patchit/web/src/main.tsx"] },
+      ],
+      WS,
+      () => rolldown,
+      fakeFs(files),
+    );
+    assert.ok(collected.ok);
+    assert.deepEqual(
+      collected.packages.map((p) => [p.name, p.version, p.usedIn.join()]),
+      [
+        ["hono", "4.13.18", "server"],
+        ["react", "19.3.1", "web"],
+        ["rolldown", "1.2.19", "server"],
+      ],
+    );
+    assert.equal(collected.packages[0]?.text, "MIT License\n\nCopyright (c) hono");
+    const text = renderNotices("patchit-cli 0.1.0", collected.packages);
+    assert.match(text, /- hono 4\.13\.18 \(MIT\), in server/);
+    assert.match(text, /MIT License, react/);
+  });
+
+  test("refuses a package with no licence file, a licence outside the list, or none", async () => {
+    const bad = `${NM}/bad@1.0.0/node_modules/bad`;
+    const gpl = `${NM}/gpl@1.0.0/node_modules/gpl`;
+    const none = `${NM}/none@1.0.0/node_modules/none`;
+    const collected = await collectPackages(
+      [{ label: "server", moduleIds: [`${bad}/i.js`, `${gpl}/i.js`, `${none}/i.js`, "\0odd"] }],
+      WS,
+      () => rolldown,
+      fakeFs({
+        [`${bad}/package.json`]: pkg("bad", "1.0.0", "MIT"),
+        [`${gpl}/package.json`]: pkg("gpl", "1.0.0", "GPL-3.0-only"),
+        [`${gpl}/LICENSE`]: "GPL",
+        [`${none}/package.json`]: pkg("none", "1.0.0"),
+        [`${none}/LICENSE`]: "text",
+      }),
+    );
+    assert.ok(!collected.ok);
+    assert.deepEqual(collected.problems, [
+      '"\\u0000odd": not a known module',
+      "bad@1.0.0: no licence file",
+      'gpl@1.0.0: licence "GPL-3.0-only" isn\'t allowed',
+      'none@1.0.0: licence "" isn\'t allowed',
+    ]);
+  });
+
+  test("refuses an OR expression rather than guessing which licence applies", async () => {
+    const dual = `${NM}/dual@1.0.0/node_modules/dual`;
+    const collected = await collectPackages(
+      [{ label: "web", moduleIds: [], extraRoots: [dual] }],
+      WS,
+      () => rolldown,
+      fakeFs({
+        [`${dual}/package.json`]: pkg("dual", "1.0.0", "(MIT OR GPL-2.0)"),
+        [`${dual}/LICENSE`]: "x",
+      }),
+    );
+    assert.equal(collected.ok, false);
+  });
+});

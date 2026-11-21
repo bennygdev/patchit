@@ -1,0 +1,50 @@
+{
+  "name": "patchit-cli",
+  "version": "0.1.0",
+  "description": "A local web app that scans code repositories with pinned, verified scanners and writes fix prompts for your own coding agent.",
+  "keywords": [
+    "security",
+    "vulnerability",
+    "scanner",
+    "supply-chain",
+    "osv",
+    "secrets",
+    "github-actions"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bennygdev/patchit.git",
+    "directory": "cli"
+  },
+  "homepage": "https://github.com/bennygdev/patchit#readme",
+  "bugs": {
+    "url": "https://github.com/bennygdev/patchit/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "patchit": "dist/patchit.mjs"
+  },
+  "files": [
+    "dist/patchit.mjs",
+    "dist/pins.json",
+    "dist/web/",
+    "dist/THIRD-PARTY-NOTICES.txt"
+  ],
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"scripts/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "2.1.2"
+  },
+  "devDependencies": {
+    "rolldown": "1.2.19",
+    "vite": "8.3.8",
+    "zod": "4.6.7"
+  }
+}

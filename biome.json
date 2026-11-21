@@ -6,7 +6,15 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["*.json", "core/**", "server/**", "web/**", "scripts/**", "!web/src/components/ui"]
+    "includes": [
+      "*.json",
+      "core/**",
+      "server/**",
+      "web/**",
+      "scripts/**",
+      "cli/**",
+      "!web/src/components/ui"
+    ]
   },
   "formatter": {
     "enabled": true,

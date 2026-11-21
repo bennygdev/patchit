@@ -6,7 +6,7 @@ describe("start options", () => {
   test("default to npx on 127.0.0.1:7824", () => {
     assert.deepEqual(parseStartOptions([], {}), {
       ok: true,
-      options: { mode: "npx", host: "127.0.0.1", port: DEFAULT_PORT },
+      options: { mode: "npx", host: "127.0.0.1", port: DEFAULT_PORT, open: false },
     });
   });
 
@@ -14,7 +14,7 @@ describe("start options", () => {
     const parsed = parseStartOptions([], { PATCHIT_MODE: "docker", PATCHIT_PORT: "8100" });
     assert.deepEqual(parsed, {
       ok: true,
-      options: { mode: "docker", host: "0.0.0.0", port: 8100 },
+      options: { mode: "docker", host: "0.0.0.0", port: 8100, open: false },
     });
   });
 
@@ -40,8 +40,22 @@ describe("start options", () => {
     assert.equal(parseStartOptions(["--host", "127.0.0.1"], { PATCHIT_MODE: "docker" }).ok, false);
   });
 
+  test("take --open in npx only, as a plain flag", () => {
+    const parsed = parseStartOptions(["--open", "--port", "7900"], {});
+    assert.ok(parsed.ok);
+    assert.equal(parsed.options.open, true);
+    assert.equal(parsed.options.port, 7900);
+    for (const argv of [["--open=yes"], ["--no-open"], ["--open", "now"]]) {
+      assert.equal(parseStartOptions(argv, {}).ok, false, argv.join(" "));
+    }
+    const docker = parseStartOptions(["--open"], { PATCHIT_MODE: "docker" });
+    assert.ok(!docker.ok);
+    assert.match(docker.message, /container log/);
+  });
+
   test("refuse unknown options, stray arguments and unknown modes", () => {
     assert.equal(parseStartOptions(["--open-lan"], {}).ok, false);
+    assert.equal(parseStartOptions(["-o"], {}).ok, false);
     assert.equal(parseStartOptions(["serve"], {}).ok, false);
     assert.equal(parseStartOptions([], { PATCHIT_MODE: "server" }).ok, false);
   });
