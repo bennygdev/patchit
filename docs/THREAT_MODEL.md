@@ -98,7 +98,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 
 **T1.5 Scanning runs the project's code.** OSV-Scanner's Rust call analysis runs `build.rs`; Go call analysis needs the toolchain; `osv-scanner fix` may run the package manager; Betterleaks' validation sends found secrets to their providers.
 - `--no-call-analysis=all`; `osv-scanner fix`, `--licenses` and `--validation` are never used. patchit runs no installs, builds, scripts or hooks (DESIGN §1.2, §5.5, §5.6).
-- Fix prompts only suggest package-manager commands with `--ignore-scripts`, and checks that run no project code (DESIGN §9.6, §9.7).
+- Fix prompts only suggest package-manager commands with `--ignore-scripts`, and checks that run no project code (DESIGN §9.6, §9.7). A command that may build packages (`uv lock`) tells the agent to ask the user first.
 - **Residual:** the scanners still parse hostile files. A parser bug in a scanner could be exploited, with the user's rights in npx mode, or the container's in Docker (T3.5).
 
 **T1.6 A hostile tarball.** Path traversal, absolute paths, symbolic links to `/`, hard links, devices, archive bombs by count, size or depth, very long paths, case clashes, Windows reserved names.
@@ -164,6 +164,14 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 - SARIF has no snippets. Logs never contain bodies (DESIGN §13.9, §15).
 - **Residual:** detection is pattern-based. A secret Betterleaks doesn't recognise, near another finding, can appear in an excerpt. It is shown in the preview before anything is sent (DESIGN §10.6).
 
+**T1.16 A planted scanner config fools the agent's checks.** The prompt's check commands run in the user's own shell, where OSV-Scanner and Betterleaks read the repository's config and ignore files, so the agent may report "fixed" when it isn't.
+- The checks block says so when the scan found such files, and tells the user how to rescan in patchit, which never obeys them (DESIGN §9.7).
+- **Residual:** a user who trusts the agent's report and skips the rescan.
+
+**T1.17 Data leaves through a scanner's own lookups.** In online mode OSV-Scanner would send the hashes and paths of C and C++ files in folders it takes for vendored code.
+- That extractor is turned off, so only package names, versions and submodule commit IDs go to OSV (DESIGN §2.4, §5.5).
+- **Residual:** a future OSV-Scanner version could add another lookup. The flags are re-read against every new pin (DESIGN §4.7).
+
 ### 4.2 T2: a hostile web page in the user's browser
 
 **T2.1 DNS rebinding.** An attacker's hostname resolves to 127.0.0.1, so its page can talk to patchit as "the same origin".
@@ -194,7 +202,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 
 **T2.7 Script injection in the UI** through repository, advisory or AI text.
 - Text nodes only, no HTML or Markdown rendering, a CSP with no inline script, `https:` links only (DESIGN §13.6, §10.10).
-- **Residual:** a script that did run (through a bug in React or a library) would act with the user's session. It could read findings, start scans, and grant AI consent. It still couldn't read keys or tokens (DESIGN §13.8).
+- **Residual:** a script that did run (through a bug in React or a library) would act with the user's session. It could read findings and redacted excerpts, start scans, grant AI consent and so spend the user's AI credit. It still couldn't read keys or tokens (DESIGN §13.8). Nor could it point a key at its own host: the only user-set AI URL is `openai-compatible`'s, and that key works only with the URL it was set for (DESIGN §10.1).
 
 **T2.8 The launch token leaks.**
 - `Referrer-Policy: no-referrer`. The 303 redirect drops the token from the address bar. Query strings are never logged (DESIGN §13.5, §13.9).
@@ -224,7 +232,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 
 **T3.5 What a malicious scanner could do.**
 - It gets no tokens or keys (DESIGN §5.2), an empty working folder (DESIGN §5.3), offline flags where the scanner has them, a timeout and output caps (DESIGN §5.4).
-- In Docker it runs as a non-root user in a read-only image (DESIGN §18.4).
+- In Docker it runs as a non-root user, and the documented run command makes the root file system read-only and drops every capability (DESIGN §2.2, §18.4).
 - **Residual:** in npx mode, scanners run unsandboxed, with the user's rights and network access. A malicious scanner could read the user's files and keychain entries, and send them anywhere. Pinning reduces this risk; it doesn't remove it.
 
 **T3.6 A scanner under-reports.**
@@ -260,6 +268,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 
 **T4.6 A user-configured endpoint is hostile or unencrypted.**
 - `https:`, or loopback only. The consent is tied to the URL, and the URL is shown in every preview (DESIGN §10.1, §10.6).
+- The key is tied to the URL too: changing the URL makes the key unusable until it's entered again, so a key can't be sent somewhere new without the user re-entering it (DESIGN §10.1, §11.1).
 - **Residual:** whatever the user points it at receives the payload.
 
 ### 4.5 T5: another local user or process
@@ -271,7 +280,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 **T5.2 Reading the data folder.**
 - POSIX mode 0700 and 0600; on Windows, the user's own profile folder (DESIGN §12.1).
 - No key, token or secret value is ever stored there (DESIGN §11.3, §5.6).
-- **Residual:** administrators and the user's own processes can read the findings, which say where unrotated secrets are (not their values).
+- **Residual:** administrators and the user's own processes can read the findings, which say where unrotated secrets are (not their values), and the redacted ±20-line excerpts of the user's code kept with each scan (DESIGN §8).
 
 **T5.3 Reading keys and tokens.**
 - The OS keychain in npx mode; env variables, Docker secrets or memory in Docker (DESIGN §11.2).
@@ -287,11 +296,11 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 
 **T5.6 Cookies aren't isolated by port.** A browser sends patchit's cookie to every server on 127.0.0.1, whatever its port.
 - The session lives in memory and ends when patchit stops. Browser requests from other origins are refused (DESIGN §13.3, §13.5).
-- **Residual:** if the user opens a page served by a hostile local server, that server receives the session cookie. A non-browser client can then forge `Host` and `Origin`, and use the API until patchit stops. It still can't read keys or tokens.
+- **Residual:** if the user opens a page served by a hostile local server, that server receives the session cookie. A non-browser client can then forge `Host` and `Origin`, and use the API until patchit stops, with the same reach as T2.7: findings, scans, consent and AI credit. It still can't read keys or tokens, or point them at another host (DESIGN §10.1).
 
 **T5.7 Two patchit instances on one data folder.**
-- A lock file; the second instance refuses to start (DESIGN §12.4).
-- **Residual:** none known.
+- A lock file with a heartbeat; the second instance refuses to start, even across Docker containers sharing a volume (DESIGN §12.4).
+- **Residual:** after a crash, a new container or another machine sharing the folder waits up to 2 minutes for the lock. That's a delay, not a risk.
 
 ### 4.6 T6: a hostile advisory
 

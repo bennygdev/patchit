@@ -12,3 +12,5 @@ saveExact: true
 # No dependency runs an install script; fsevents (vite's macOS watcher) ships its binary prebuilt
 allowBuilds:
   fsevents: false
+# An unreviewed build script fails the install instead of only warning
+strictDepBuilds: true

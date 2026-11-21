@@ -7,9 +7,10 @@ on:
 
 permissions: {}
 
+# A pull request cancels its own older runs; each commit on main gets its own group and result.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -42,6 +43,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    # Bumped by hand: Dependabot can't see this version or hash.
     env:
       ZIZMOR_VERSION: 1.32.0
       ZIZMOR_SHA256: bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b
@@ -53,8 +55,8 @@ jobs:
       - name: Install zizmor
         run: |
           url="https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}"
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-            --output "$RUNNER_TEMP/zizmor.tar.gz" "$url/zizmor-x86_64-unknown-linux-gnu.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --tlsv1.2 --output "$RUNNER_TEMP/zizmor.tar.gz" "$url/zizmor-x86_64-unknown-linux-gnu.tar.gz"
           echo "$ZIZMOR_SHA256  $RUNNER_TEMP/zizmor.tar.gz" | sha256sum --check --strict
           tar --extract --gzip --file "$RUNNER_TEMP/zizmor.tar.gz" --directory "$RUNNER_TEMP" zizmor
           test "$("$RUNNER_TEMP/zizmor" --version)" = "zizmor $ZIZMOR_VERSION"
@@ -63,3 +65,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: '"$RUNNER_TEMP/zizmor" --persona pedantic --format github .github/'
+
+  osv:
+    name: Audit the lockfile (OSV-Scanner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    # Bumped by hand: Dependabot can't see this version or hash. Check SLSA provenance when bumping.
+    env:
+      OSV_SCANNER_VERSION: 2.7.1
+      OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install OSV-Scanner
+        run: |
+          url="https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --tlsv1.2 --output "$RUNNER_TEMP/osv-scanner" "$url/osv-scanner_linux_amd64"
+          echo "$OSV_SCANNER_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+      - name: Run OSV-Scanner
+        run: >-
+          "$RUNNER_TEMP/osv-scanner" scan source --lockfile=pnpm-lock.yaml
+          --no-call-analysis=all --no-resolve

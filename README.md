@@ -13,7 +13,9 @@ Find known vulnerabilities and leaked secrets in your code, then get a ready-mad
   - [Betterleaks](https://github.com/betterleaks/betterleaks) for leaked keys and passwords;
   - [zizmor](https://github.com/zizmorcore/zizmor) for unsafe GitHub Actions workflows.
 - **Rank what matters first:**
-  - known exploited ([CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog));
+  - malicious packages;
+  - then known exploited ([CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog));
+  - then leaked secrets;
   - then likely to be exploited ([EPSS](https://www.first.org/epss/));
   - then severity.
 - **Stay up to date:** threat data refreshes daily, and saved repositories are re-scanned against it.
@@ -29,9 +31,10 @@ Find known vulnerabilities and leaked secrets in your code, then get a ready-mad
 - **Your code stays with you.** Only three things leave your machine:
   - the GitHub download, which comes to you;
   - package names and versions, sent to [OSV.dev](https://osv.dev) (nothing at all in offline mode);
-  - small, redacted snippets, sent to the AI provider you choose, after you've seen them.
+  - small, redacted snippets, sent to the AI provider you choose. patchit shows you exactly what it will send before the first request to each provider, and waits for your OK.
 - **Keys stay out of the browser.** Your AI key and GitHub access live in your operating system's keychain, or in an env file under Docker.
 - **GitHub access is read-only:** a GitHub App that can only read the contents of the repositories you select, or a fine-grained token if you prefer.
+  - The App's owner could read the repositories it's installed on, as with any GitHub App. A fine-grained token, or your own app, avoids trusting them.
 - **It never runs your project's code:** no installs, no builds, no scripts.
 - **Scanners are pinned.** Each one is a fixed version, checked against a SHA-256 before it runs. A new version is adopted only once it's at least 7 days old and its signature or build provenance checks out against the exact workflow that built it.
 - **The scanned repository isn't trusted:**
