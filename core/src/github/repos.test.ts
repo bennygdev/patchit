@@ -241,7 +241,7 @@ const HOSTILE_REFS = [
   "a^",
   "a:b",
   "a\\b",
-  "‮main",
+  `${String.fromCodePoint(0x202e)}main`,
   "x".repeat(256),
 ];
 
