@@ -162,6 +162,12 @@ export function scansApi(ctx: FakeContext): ScansApi {
     if (repo.kind === "upload" && repo.lastScan && !fromUpload) {
       return ctx.fail(409, "reupload_required", "Pick the folder again to scan it again.");
     }
+    // DESIGN.md §16.9: as the server refuses it
+    if (body.history && !getScenario().git) {
+      const message =
+        "History scans need git, which patchit didn't find. Install git, or scan without history.";
+      return ctx.fail(422, "invalid_state", message);
+    }
     const running = store.scans.some(
       (s) => s.repoId === repoId && (s.status === "queued" || s.status === "running"),
     );

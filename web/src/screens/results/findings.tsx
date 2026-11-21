@@ -5,6 +5,7 @@ import { useStartScan } from "@/api/mutations-sources";
 import { useFindings, useRepo, useRepoScans } from "@/api/queries";
 import { Blankslate, Failure, PageHeader } from "@/components/bits";
 import { ExportMenu } from "@/components/export-menu";
+import { HistoryScanButton } from "@/components/history-scan";
 import { PageSkeleton, QueryFailure } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import {
   tabs,
 } from "@/lib/findings";
 import { formatDateTime, plural } from "@/lib/format";
+import { hasHistory } from "@/lib/history-scan";
 import { href } from "@/lib/nav";
 import { go } from "@/lib/use-route";
 import { BulkBar } from "@/screens/results/bulk-bar";
@@ -147,6 +149,9 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
               Scan details
             </Button>
             <ExportMenu repoId={repoId} />
+            {repo && hasHistory(repo.kind) && (
+              <HistoryScanButton repo={{ id: repo.id, kind: repo.kind, label: repo.label }} />
+            )}
             {repo?.kind !== "upload" && (
               <Button onClick={scanNow} disabled={startScan.isPending}>
                 <Play />

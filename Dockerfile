@@ -24,8 +24,12 @@ FROM --platform=$BUILDPLATFORM node:26-slim@sha256:e6bedef217677b276c591795e1698
 ARG TARGETARCH
 COPY --from=app /pkg/package/dist/pins.json /pkg/install-scanners.mjs /build/
 COPY --from=scanner-assets / /build/assets/
+# Each scanner's licence, taken at its pinned tag, ships beside the binaries
+COPY core/src/scanners/licences/ /build/licences/
 RUN node /build/install-scanners.mjs --arch "$TARGETARCH" --pins /build/pins.json \
       --out /opt/patchit/scanners --assets /build/assets \
+    && cp -R /build/licences /opt/patchit/scanners/licences \
+    && chmod 0444 /opt/patchit/scanners/licences/* \
     && chmod -R a+rX,a-w /opt/patchit/scanners
 
 FROM node:26-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc

@@ -1,6 +1,7 @@
 import type { ApiClient } from "../client.ts";
 import { providers } from "./ai.ts";
 import type { FakeContext } from "./client.ts";
+import { getScenario } from "./scenario.ts";
 import { daily, doctor } from "./system.ts";
 
 type SystemMethods = Pick<
@@ -90,7 +91,11 @@ export function systemApi(ctx: FakeContext): SystemMethods {
       return ctx.done();
     },
 
-    getDoctor: () => ctx.reply(health),
+    getDoctor: () =>
+      ctx.reply({
+        ...health,
+        git: getScenario().git ? health.git : { found: false, version: null },
+      }),
 
     async installScanners() {
       for (const scanner of health.scanners) scanner.state = "ok";

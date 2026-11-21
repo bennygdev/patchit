@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import {
   classifyModule,
   collectPackages,
+  copiedNotice,
   type NoticeFs,
   renderNotices,
   STUB_PREFIX,
@@ -145,5 +146,30 @@ describe("collecting the notices", () => {
       }),
     );
     assert.equal(collected.ok, false);
+  });
+});
+
+describe("copied code's notice", () => {
+  const copy = { name: "shadcn/ui", version: "4.23.0", licence: "MIT", usedIn: ["web"] };
+  const rule = "-".repeat(72);
+  const file = (first: string) =>
+    [first, "(git blob 0000), reproduced unchanged below the line.", rule, "MIT License", ""].join(
+      "\n",
+    );
+
+  test("takes the licence text below the header that names this exact version", () => {
+    const notice = copiedNotice(copy, file("shadcn/ui 4.23.0: LICENSE.md from https://x"));
+    assert.ok(typeof notice !== "string");
+    assert.deepEqual([notice.text, notice.licence, notice.usedIn], ["MIT License", "MIT", ["web"]]);
+  });
+
+  test("refuses another version's file, a missing rule or text, and a licence off the list", () => {
+    const refused = [
+      copiedNotice(copy, file("shadcn/ui 4.22.0: LICENSE.md from https://x")),
+      copiedNotice(copy, "shadcn/ui 4.23.0: LICENSE.md\nMIT License\n"),
+      copiedNotice(copy, `shadcn/ui 4.23.0: LICENSE.md\n${rule}\n   \n`),
+      copiedNotice({ ...copy, licence: "GPL-3.0-only" }, file("shadcn/ui 4.23.0: x")),
+    ];
+    for (const r of refused) assert.equal(typeof r, "string", JSON.stringify(r));
   });
 });

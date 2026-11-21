@@ -78,6 +78,14 @@ export function PrototypePanel() {
               onCheckedChange={(githubApp) => change({ githubApp })}
             />
           </div>
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="proto-git">git is installed (history scans)</Label>
+            <Switch
+              id="proto-git"
+              checked={scenario.git}
+              onCheckedChange={(git) => change({ git })}
+            />
+          </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="proto-device">GitHub sign-in</Label>
             <Choice

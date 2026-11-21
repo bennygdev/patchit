@@ -40,7 +40,7 @@ npx patchit-cli
 patchit prints a link with a one-time token. Open it in your browser. patchit listens on `127.0.0.1:7824` only, so nothing else on your network can reach it.
 
 - `--port <number>`: use another port, from 1024 to 65535. `PATCHIT_PORT` works too; `--port` wins.
-- `--open`: open the link in your default browser.
+- `--open`: open the link in your default browser. patchit hands the link, token included, to your system's opener (`explorer.exe`, `open` or `xdg-open`). On a shared Linux machine, other users can read it in the process list for as long as a browser it started keeps running, so leave `--open` off there.
 
 On the first start, patchit downloads OSV-Scanner, Betterleaks and zizmor for your platform and checks each one against the SHA-256 pinned in the package. It prints a line for each, then "Scanners ready". This happens once.
 
@@ -107,6 +107,8 @@ docker compose up
 
 Each scanner's row on the scan page ends **Done** with a count, **Not checked** with the reason (for example no workflows to check), or **Failed** with what to do. A failed scanner never makes earlier findings disappear: they stay, marked "Not checked in the latest scan".
 
+**Secrets in git history:** "Scan with history", on the repository list and the findings page, also runs Betterleaks over every past commit of a GitHub repository or a local git repository, so it finds secrets that were deleted but are still in every clone. It needs git, says what it does before it starts, and covers that one scan: daily re-scans never include history. On GitHub it includes pull-request branches, outside contributors' too. For a local folder, git itself reads the repository to copy its history, so scan the history only of folders you trust, with git kept up to date.
+
 patchit refreshes KEV and EPSS once a day and re-scans your saved GitHub repositories and local folders daily while it's running. Ranks move with the new data even without a new scan. Every scan is kept, with no limit; "Forget" in Settings deletes everything about one repository.
 
 ### The ranked list
@@ -169,14 +171,20 @@ There is no telemetry, no crash reporting and no update check. Statistics in the
 
 ## Verifying a release
 
-patchit's npm package and Docker image are built only in GitHub Actions, from a tag only the maintainer can create, and each carries a signed build attestation that says which workflow and commit built it. With the [GitHub CLI](https://cli.github.com):
+patchit's npm package and Docker image are built only in GitHub Actions, from a tag only the maintainer can create, and each carries a signed build attestation that says which workflow and commit built it. Each release's notes give these commands with its version, tag and image digest filled in. With the [GitHub CLI](https://cli.github.com), for version `<version>`:
 
 ```sh
 npm pack patchit-cli@<version>
-gh attestation verify patchit-cli-<version>.tgz --repo bennygdev/patchit
+gh attestation verify patchit-cli-<version>.tgz --repo bennygdev/patchit \
+  --cert-identity https://github.com/bennygdev/patchit/.github/workflows/release.yml@refs/tags/v<version> \
+  --source-ref refs/tags/v<version> --deny-self-hosted-runners
 
-gh attestation verify oci://ghcr.io/bennygdev/patchit@sha256:<digest> --repo bennygdev/patchit
+gh attestation verify oci://ghcr.io/bennygdev/patchit@sha256:<digest> --repo bennygdev/patchit \
+  --cert-identity https://github.com/bennygdev/patchit/.github/workflows/release.yml@refs/tags/v<version> \
+  --source-ref refs/tags/v<version> --deny-self-hosted-runners
 ```
+
+`--cert-identity` and `--source-ref` accept only the release workflow, run from that version's tag, so an attestation made by any other workflow or branch of the repository fails the check. `npm pack` fetches the file npm serves; the release's own copy of it, its `SHA256SUMS` and npm's integrity value are on the release page too.
 
 The package is published with npm's trusted publishing, so its page on npm shows its [provenance](https://docs.npmjs.com/generating-provenance-statements): the source commit and the workflow that built it.
 
@@ -188,7 +196,6 @@ The scanners get the same care. Each one is pinned in [`core/src/scanners/pins.j
 - **Redaction can miss a secret,** since it works by patterns. The preview before the first send is your chance to catch it.
 - **"Not checked" next to Fixed findings:** if you delete a repository's last lockfile (or its last workflow), the next scan has nothing for that scanner to read. Its row says "Not checked: no lockfiles or manifests found", yet its earlier findings move to Fixed. Both are right: the scanner ran and finished, found nothing to check, so those findings really are gone. A scanner that failed or timed out is different: its earlier findings stay open.
 - **Uploaded folders aren't re-scanned daily.** patchit deletes its copy after the scan, so to scan one again, use "Upload again" (or "Pick the folder again") and pick the same folder. Its ranks still move with new KEV and EPSS data.
-- **Secrets in git history:** patchit can scan past commits, but this release has no button for it yet.
 - **In npx mode the scanners run with your user's rights,** as any program you install does. Docker keeps them in a container with no capabilities.
 - **Platforms:** Windows, macOS and Linux on x64 and Arm64, with glibc. zizmor has no Windows on Arm build, so workflows aren't checked there. Alpine and other musl systems aren't supported.
 - **Docker on Linux:** the container runs as user 10001, so it can't read files in `/src` that only their owner may read (mode 600, for example a private `.env`).
@@ -202,7 +209,7 @@ patchit is licensed under [Apache-2.0](LICENSE).
 
 It stands on other people's work:
 
-- [OSV-Scanner](https://github.com/google/osv-scanner) (Apache-2.0), [Betterleaks](https://github.com/betterleaks/betterleaks) (MIT) and [zizmor](https://github.com/zizmorcore/zizmor) (MIT): the scanners. patchit downloads their official releases; it doesn't change them.
+- [OSV-Scanner](https://github.com/google/osv-scanner) (Apache-2.0), [Betterleaks](https://github.com/betterleaks/betterleaks) (MIT) and [zizmor](https://github.com/zizmorcore/zizmor) (MIT): the scanners. patchit downloads their official releases; it doesn't change them. The Docker image ships them, so it also ships each one's licence, taken at the pinned release's tag, in `/opt/patchit/scanners/licences/` (from [`core/src/scanners/licences/`](core/src/scanners/licences/)).
 - [OSV.dev](https://osv.dev): the vulnerability and malicious-package data. It gathers advisories from many sources, each under its own licence.
 - EPSS scores by [FIRST](https://www.first.org/epss/), generated by Empirical Security.
 - Known exploited vulnerabilities from [CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog).

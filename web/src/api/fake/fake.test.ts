@@ -189,3 +189,22 @@ test("device flow states follow the prototype switch", async () => {
   }
   setScenario({ device: "auto" });
 });
+
+test("a history scan runs the history lane, and is refused as the server does without git", async () => {
+  setScenario({ ai: "agreed" });
+  const api = fast();
+  const { scanId } = data(
+    await api.startScan(repoIds.checkout, { history: true, trigger: "user" }),
+  );
+  const events = await collect((listener) => api.watchScan(scanId, listener));
+  const lanes = events.flatMap((e) => (e.event === "lane.status" ? [e.data.lane] : []));
+  assert.ok(lanes.includes("betterleaks-history"));
+  assert.equal(data(await api.getScan(scanId)).scan.source.history, true);
+
+  setScenario({ git: false });
+  const app = data(await api.getApp());
+  assert.deepEqual([app.features.history, data(await api.getDoctor()).git.found], [false, false]);
+  const refused = await api.startScan(repoIds.checkout, { history: true, trigger: "user" });
+  assert.equal(refused.ok ? null : refused.failure.error.code, "invalid_state");
+  setScenario({ git: true, ai: "ask_first" });
+});

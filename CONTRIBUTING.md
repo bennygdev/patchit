@@ -65,7 +65,7 @@ cd cli
 pnpm pack
 ```
 
-`build` bundles the server, `core`, the web app and every pure-JavaScript dependency into `cli/dist/`, with the scanner pins and `THIRD-PARTY-NOTICES.txt`. The build fails if a bundled package's licence can't be found or isn't on the allowed list. `pnpm pack` writes `cli/patchit-cli-<version>.tgz`, the same file the release publishes. To try it, install the tarball in an empty folder and run `npx patchit`, with `PATCHIT_DATA_DIR` set to a folder of its own.
+`build` bundles the server, `core`, the web app and every pure-JavaScript dependency into `cli/dist/`, with the scanner pins and `THIRD-PARTY-NOTICES.txt`. The build fails if a bundled package's licence can't be found or isn't on the allowed list. `pnpm pack` writes `cli/patchit-cli-<version>.tgz`, the same file the release publishes. To try it, run `npx --yes file:<absolute path to the .tgz>` from an empty folder (or install the tarball there and run `npx patchit`), with `PATCHIT_DATA_DIR` set to a folder of its own. Keep the `file:`: given a bare path to the `.tgz`, npx runs that path as a command instead of installing it, and on Windows that opens the archive.
 
 ### The Docker image
 

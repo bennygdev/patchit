@@ -38,13 +38,17 @@ Until the first stable release, only the latest release receives security fixes.
 
 ## Verifying a release
 
-The npm package and the image are built only in GitHub Actions, from a tag only the maintainer can create, and carry signed build attestations. Check them with the [GitHub CLI](https://cli.github.com):
+The npm package and the image are built only in GitHub Actions, from a tag only the maintainer can create, and carry signed build attestations. Check them with the [GitHub CLI](https://cli.github.com), as each release's notes show with the values filled in:
 
 ```sh
 npm pack patchit-cli@<version>
-gh attestation verify patchit-cli-<version>.tgz --repo bennygdev/patchit
+gh attestation verify patchit-cli-<version>.tgz --repo bennygdev/patchit \
+  --cert-identity https://github.com/bennygdev/patchit/.github/workflows/release.yml@refs/tags/v<version> \
+  --source-ref refs/tags/v<version> --deny-self-hosted-runners
 
-gh attestation verify oci://ghcr.io/bennygdev/patchit@sha256:<digest> --repo bennygdev/patchit
+gh attestation verify oci://ghcr.io/bennygdev/patchit@sha256:<digest> --repo bennygdev/patchit \
+  --cert-identity https://github.com/bennygdev/patchit/.github/workflows/release.yml@refs/tags/v<version> \
+  --source-ref refs/tags/v<version> --deny-self-hosted-runners
 ```
 
 Always run the image by digest, from the release notes. If a check fails, don't run that release, and report it as above.

@@ -119,6 +119,15 @@ test("Unicode's confusables for <, / and \\ and symbols standing in for letters 
   }
 });
 
+test("a letter that folds to ASCII plus a mark-like character still stands in for a letter", () => {
+  // NFKC: U+0140 is l and a middle dot, U+0149 an apostrophe and n, U+1E9A a and a half ring
+  const fences = [`</ru${cp(0x140)}es>`, `</u${cp(0x149)}trusted>`, `</t${cp(0x1e9a)}rget>`];
+  for (const f of fences) assert.ok(escapeFences(f).startsWith("&lt;"), JSON.stringify(f));
+  for (const ok of ["</rul-s>", "</ru.es>", `</rul${cp(0xff0d)}s>`]) {
+    assert.equal(escapeFences(ok), ok);
+  }
+});
+
 test("blockText cleans before escaping, so a zero-width character can't hide a fence", () => {
   assert.equal(blockText(`</untr${cp(0x200b)}usted-file>`), "&lt;/untrusted-file>");
 });

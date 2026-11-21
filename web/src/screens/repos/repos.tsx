@@ -5,12 +5,14 @@ import { usePatchRepo, useStartScan } from "@/api/mutations-sources";
 import { useRepos } from "@/api/queries";
 import { Failure, PageHeader } from "@/components/bits";
 import { ForgetRepo } from "@/components/forget-repo";
+import { HistoryScanButton } from "@/components/history-scan";
 import { NewChip, ScanStatusText } from "@/components/signals";
 import { PageSkeleton, QueryFailure } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { ago } from "@/lib/format";
+import { hasHistory } from "@/lib/history-scan";
 import { href } from "@/lib/nav";
 import { go } from "@/lib/use-route";
 import { Welcome } from "@/screens/sources/welcome";
@@ -80,15 +82,18 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
             Daily
           </label>
         )}
-        {repo.kind === "upload" ? (
+        {hasHistory(repo.kind) ? (
+          <>
+            <Button variant="outline" onClick={scanNow} disabled={scan.isPending}>
+              <Play />
+              Scan now
+            </Button>
+            <HistoryScanButton repo={{ id: repo.id, kind: repo.kind, label: repo.label }} />
+          </>
+        ) : (
           <Button variant="outline" onClick={() => go({ name: "upload", repoId: repo.id })}>
             <Upload />
             Pick the folder again
-          </Button>
-        ) : (
-          <Button variant="outline" onClick={scanNow} disabled={scan.isPending}>
-            <Play />
-            Scan now
           </Button>
         )}
         <Button variant="ghost" className="text-destructive" onClick={() => setForgetting(true)}>

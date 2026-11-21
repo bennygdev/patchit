@@ -191,7 +191,8 @@ function skipJoiners(chars: readonly string[], from: number): number {
   return i;
 }
 
-// A letter, symbol or punctuation that folds to no ASCII (a small capital) matches any letter
+// A letter, symbol or punctuation that still isn't all ASCII after folding (`ʀ`, `ŀ`) matches any
+// letter; ASCII punctuation never does, so `</rul-s>` stays as written
 function fenceFollows(chars: readonly string[], from: number): boolean {
   let i = skipJoiners(chars, from);
   const word: string[] = [];
@@ -199,7 +200,7 @@ function fenceFollows(chars: readonly string[], from: number): boolean {
     const ch = chars[i] ?? "";
     const folded = [...fold(ch)];
     if (folded.every((c) => WORD_CHAR.test(c))) word.push(...folded);
-    else if (STAND_IN.test(ch) && folded.every(isNonAscii)) word.push(ANY_LETTER);
+    else if (STAND_IN.test(ch) && folded.some(isNonAscii)) word.push(ANY_LETTER);
     else break;
   }
   return NAME_SHAPES.some((name) =>

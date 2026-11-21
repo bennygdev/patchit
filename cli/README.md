@@ -11,16 +11,18 @@ npx patchit-cli
 - It needs Node.js 24 or newer.
 - It prints a link with a one-time token: open it in your browser. patchit listens on `127.0.0.1:7824` only.
 - On the first start it downloads the three scanners for your platform and checks each one against the SHA-256 pinned in this package. This happens once.
-- `--port <number>` uses another port (or set `PATCHIT_PORT`); `--open` opens the link in your default browser.
+- `--port <number>` uses another port (or set `PATCHIT_PORT`); `--open` opens the link in your default browser (on a shared Linux machine, other users can read the link in the process list while that browser runs, so leave it off there).
 - Data lives in your OS's app-data folder (`%LOCALAPPDATA%\patchit` on Windows, `~/Library/Application Support/patchit` on macOS, `$XDG_DATA_HOME/patchit` or `~/.local/share/patchit` on Linux), or in `PATCHIT_DATA_DIR`. Keys go in your OS keychain.
 
 ## Verify the package
 
-It's built only in GitHub Actions, with a signed build attestation. With the GitHub CLI:
+It's built only in GitHub Actions, with a signed build attestation. With the GitHub CLI, as each release's notes show:
 
 ```sh
 npm pack patchit-cli@<version>
-gh attestation verify patchit-cli-<version>.tgz --repo bennygdev/patchit
+gh attestation verify patchit-cli-<version>.tgz --repo bennygdev/patchit \
+  --cert-identity https://github.com/bennygdev/patchit/.github/workflows/release.yml@refs/tags/v<version> \
+  --source-ref refs/tags/v<version> --deny-self-hosted-runners
 ```
 
 ## More

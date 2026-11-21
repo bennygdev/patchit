@@ -1,5 +1,6 @@
-# DESIGN.md §18.4: the build needs only the packed npm tarball and the scanner installer
+# DESIGN.md §18.4: the build needs only the packed npm tarball, the scanner installer and licences
 **
 !cli/package.json
 !cli/patchit-cli-*.tgz
 !cli/dist/docker/install-scanners.mjs
+!core/src/scanners/licences/*.txt

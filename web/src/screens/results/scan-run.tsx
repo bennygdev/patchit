@@ -1,15 +1,18 @@
 import type { LaneAction } from "@patchit/core/api/scans";
 import { RotateCw } from "lucide-react";
+import { useState } from "react";
 import type { StreamState } from "@/api/client";
 import { useCancelScan, useStartScan } from "@/api/mutations-sources";
 import { useInstallScanners, usePatchSettings } from "@/api/mutations-system";
 import { usePrototype } from "@/api/provider";
 import { type Progress, useScanStream } from "@/api/use-scan-stream";
 import { ErrorText, Failure, PageHeader, Section } from "@/components/bits";
+import { HistoryScanDialog } from "@/components/history-scan";
 import { ScanStatusText } from "@/components/signals";
 import { PageSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { bytes, formatDateTime } from "@/lib/format";
+import { hasHistory } from "@/lib/history-scan";
 import { go } from "@/lib/use-route";
 import { AiPassRow } from "@/screens/ai/ai-pass-row";
 import { LaneRow } from "@/screens/results/lane-row";
@@ -73,6 +76,7 @@ function StreamNote({
 export function ScanRun({ scanId }: { scanId: string }) {
   const prototype = usePrototype();
   const { scan, progress, state, reopen } = useScanStream(scanId);
+  const [askHistory, setAskHistory] = useState(false);
   const cancel = useCancelScan();
   const start = useStartScan();
   const patchSettings = usePatchSettings();
@@ -93,12 +97,19 @@ export function ScanRun({ scanId }: { scanId: string }) {
     return <PageSkeleton what="the scan" />;
   }
   const running = scan.status === "queued" || scan.status === "running";
-  const upload = scan.source.kind === "upload";
-  const rescan = () =>
+  const { kind } = scan.source;
+  const upload = kind === "upload";
+  // DESIGN.md §6.6: scanning a history scan again asks again, with its warning
+  const rescan = () => {
+    if (scan.source.history) {
+      setAskHistory(true);
+      return;
+    }
     start.mutate(
-      { repoId: scan.repoId, body: { history: scan.source.history, trigger: "user" } },
+      { repoId: scan.repoId, body: { history: false, trigger: "user" } },
       { onSuccess: ({ scanId: next }) => go({ name: "scan", scanId: next }) },
     );
+  };
   const afterward = { onSuccess: reopen };
 
   // DESIGN.md §5.8: each action fixes its lane's cause, then scans again
@@ -199,6 +210,13 @@ export function ScanRun({ scanId }: { scanId: string }) {
         <RepoConfigs configs={scan.repoConfigs} count={scan.repoConfigsCount} />
         <Skipped scan={scan} />
       </div>
+      {hasHistory(kind) && (
+        <HistoryScanDialog
+          repo={{ id: scan.repoId, kind, label: scan.source.label }}
+          open={askHistory}
+          onOpenChange={setAskHistory}
+        />
+      )}
     </>
   );
 }

@@ -19,6 +19,8 @@ export type Scenario = {
   firstRun: boolean;
   mode: "npx" | "docker";
   githubApp: boolean;
+  // Without git, history scans are refused (DESIGN.md §5.10)
+  git: boolean;
   device: DeviceOutcome;
   scan: ScanOutcome;
   ai: AiOutcome;
@@ -28,6 +30,7 @@ export const defaultScenario: Scenario = {
   firstRun: false,
   mode: "npx",
   githubApp: true,
+  git: true,
   device: "auto",
   scan: "clean",
   ai: "ask_first",

@@ -4,7 +4,13 @@ import { fileURLToPath } from "node:url";
 import { type Plugin as BundlerPlugin, rolldown } from "rolldown";
 import { type Plugin, build as viteBuild } from "vite";
 import { z } from "zod";
-import { collectPackages, type NoticeFs, renderNotices, STUB_PREFIX } from "./notices.ts";
+import {
+  collectPackages,
+  copiedNotice,
+  type NoticeFs,
+  renderNotices,
+  STUB_PREFIX,
+} from "./notices.ts";
 
 const CLI = fileURLToPath(new URL("..", import.meta.url));
 const ROOT = path.join(CLI, "..");
@@ -12,6 +18,9 @@ const WEB = path.join(ROOT, "web");
 const DIST = path.join(CLI, "dist");
 // The one dependency left out of the bundle: it loads a native module per platform
 const EXTERNAL = ["@napi-rs/keyring"];
+// Copied in by shadcn/ui's CLI, not installed: web/src/components/ui and web/src/shadcn.css
+const SHADCN = { name: "shadcn/ui", version: "4.23.0", licence: "MIT", usedIn: ["web"] };
+const SHADCN_LICENCE = path.join(WEB, "src", "components", "ui", "LICENSE.txt");
 
 const cliPackage = z.object({
   name: z.literal("patchit-cli"),
@@ -146,10 +155,13 @@ async function main(): Promise<void> {
     realFs,
   );
   if (!collected.ok) fail(["Third-party notices can't be written:", ...collected.problems]);
-  const notices = renderNotices(`${manifest.name} ${manifest.version}`, collected.packages);
+  const shadcn = copiedNotice(SHADCN, await readFile(SHADCN_LICENCE, "utf8"));
+  if (typeof shadcn === "string") fail(["Third-party notices can't be written:", shadcn]);
+  const packages = [...collected.packages, shadcn].sort((a, b) => a.name.localeCompare(b.name));
+  const notices = renderNotices(`${manifest.name} ${manifest.version}`, packages);
   await writeFile(path.join(DIST, "THIRD-PARTY-NOTICES.txt"), notices);
   process.stdout.write(
-    `Built ${manifest.name} ${manifest.version}: ${collected.packages.length} bundled packages.\n`,
+    `Built ${manifest.name} ${manifest.version}: ${packages.length} bundled packages.\n`,
   );
 }
 

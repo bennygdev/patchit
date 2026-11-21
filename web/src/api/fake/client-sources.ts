@@ -68,13 +68,13 @@ export function sourcesApi(ctx: FakeContext, startScan: ApiClient["startScan"]):
 
   return {
     getApp: () => {
-      const { mode, githubApp } = getScenario();
+      const { mode, githubApp, git } = getScenario();
       const localRoots = mode === "docker" ? ["/src"] : null;
       return ctx.reply({
         ...appInfo,
         mode,
         localRoots,
-        features: { ...appInfo.features, githubApp },
+        features: { ...appInfo.features, githubApp, history: git },
       });
     },
 

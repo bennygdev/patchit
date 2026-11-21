@@ -137,6 +137,35 @@ export async function collectPackages(
   return { ok: true, packages };
 }
 
+export type CopiedCode = {
+  readonly name: string;
+  readonly version: string;
+  readonly licence: string;
+  readonly usedIn: readonly string[];
+};
+
+const HEADER_RULE = `\n${"-".repeat(72)}\n`;
+
+// Copied-in code's licence file: a header naming this exact version, a rule, then the text as is
+export function copiedNotice(copy: CopiedCode, file: string): BundledPackage | string {
+  const label = `${copy.name} ${copy.version}`;
+  if (!ALLOWED_LICENCES.has(copy.licence))
+    return `${label}: licence "${copy.licence}" isn't allowed`;
+  const normalised = file.replaceAll("\r\n", "\n");
+  const at = normalised.indexOf(HEADER_RULE);
+  const text = at < 0 ? "" : normalised.slice(at + HEADER_RULE.length).trim();
+  if (!normalised.startsWith(`${label}: `) || text === "") {
+    return `${label}: its licence file doesn't name this version above the licence text`;
+  }
+  return {
+    name: copy.name,
+    version: copy.version,
+    licence: copy.licence,
+    text,
+    usedIn: [...copy.usedIn],
+  };
+}
+
 export function renderNotices(product: string, packages: readonly BundledPackage[]): string {
   const rule = "=".repeat(72);
   const head = [
