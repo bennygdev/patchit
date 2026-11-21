@@ -14,8 +14,21 @@ export const CANCELLED_REASON = "the scan was cancelled";
 // What every lane ends in, whatever its scanner (DESIGN.md §5.8). A failed lane may still
 // carry findings (Betterleaks exit 1 with a report): they're stored, and its count is hidden
 export type LaneOutcome =
-  | { state: "done"; findings: ReportedFinding[]; partial: boolean; notParsed: string[] }
-  | { state: "not_checked"; reason: string; notParsed: string[] }
+  | {
+      state: "done";
+      findings: ReportedFinding[];
+      partial: boolean;
+      notParsed: string[];
+      notParsedUnnamed: number;
+    }
+  | {
+      state: "not_checked";
+      reason: string;
+      notParsed: string[];
+      notParsedUnnamed: number;
+      // The scanner ran and found nothing it scans (no lockfiles, no workflows)
+      nothingToScan: boolean;
+    }
   | {
       state: "failed";
       message: string;
@@ -57,6 +70,7 @@ export function createLaneBoard(
 ): LaneBoard {
   const at = () => new Date(now()).toISOString();
   const board = new Map<Lane, LaneStatus>();
+  const nothingToScan = new Set<Lane>();
   const send = (status: LaneStatus) => {
     board.set(status.lane, status);
     emit({ event: "lane.status", data: status });
@@ -73,6 +87,7 @@ export function createLaneBoard(
       reason: null,
       error: null,
       notParsed: [],
+      notParsedUnnamed: 0,
       startedAt: null,
       finishedAt: null,
     });
@@ -94,17 +109,20 @@ export function createLaneBoard(
           findings: outcome.findings.length,
           partial: outcome.partial,
           notParsed: listable(outcome.notParsed),
+          notParsedUnnamed: outcome.notParsedUnnamed,
         });
         return;
       case "not_checked":
       case "cancelled": {
         const reason = outcome.state === "cancelled" ? CANCELLED_REASON : outcome.reason;
-        const notParsed = outcome.state === "cancelled" ? [] : listable(outcome.notParsed);
+        const cancelled = outcome.state === "cancelled";
+        if (!cancelled && outcome.nothingToScan) nothingToScan.add(lane);
         send({
           ...base,
           state: "not_checked",
           reason: scrubMessage(reason, scrub, REASON_MAX),
-          notParsed,
+          notParsed: cancelled ? [] : listable(outcome.notParsed),
+          notParsedUnnamed: cancelled ? 0 : outcome.notParsedUnnamed,
         });
         return;
       }
@@ -128,6 +146,10 @@ export function createLaneBoard(
       for (const lane of LANES) if (!ended(lane)) finish(lane, { state: "cancelled" });
     },
     statuses: () => LANES.map(current),
-    states: () => Object.fromEntries(LANES.map((lane) => [lane, current(lane).state])),
+    // DESIGN.md §3.7: a lane with nothing to scan finished, so what it found before is gone
+    states: () =>
+      Object.fromEntries(
+        LANES.map((lane) => [lane, nothingToScan.has(lane) ? "done" : current(lane).state]),
+      ),
   };
 }

@@ -3,7 +3,7 @@ import { Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { UploadFile, UploadProgress } from "@/api/client";
 import { useUploadFolder } from "@/api/mutations-sources";
-import { ErrorText, Failure } from "@/components/bits";
+import { ErrorText, Failure, ProgressBar } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { bytes, plural } from "@/lib/format";
 import { go } from "@/lib/use-route";
@@ -68,18 +68,13 @@ function Progress({ plan, progress }: { plan: Plan; progress: UploadProgress }) 
         Sending {plan.label}: {progress.sentFiles} of {plural(plan.files.length, "file")},{" "}
         {bytes(progress.sentBytes)} of {bytes(plan.totalBytes)}
       </p>
-      <progress
-        value={done}
-        max={total}
-        aria-label="Upload progress"
-        className="h-2 w-full appearance-none overflow-hidden rounded-full bg-muted [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
-      />
+      <ProgressBar value={done} max={total} label="Upload progress" />
     </div>
   );
 }
 
 // Screen 1: pick a folder; the skip list and the path rules run before any file is read
-export function FolderUpload() {
+export function FolderUpload({ repoId }: { repoId?: string }) {
   const input = useRef<HTMLInputElement | null>(null);
   const controller = useRef<AbortController | null>(null);
   const upload = useUploadFolder();
@@ -104,7 +99,12 @@ export function FolderUpload() {
     setStage({ kind: "sending", plan, progress: { sentFiles: 0, sentBytes: 0, skipped: [] } });
     upload.mutate(
       {
-        input: { label: plan.label, files: plan.files.map(toUploadFile), signal: abort.signal },
+        input: {
+          label: plan.label,
+          files: plan.files.map(toUploadFile),
+          signal: abort.signal,
+          ...(repoId === undefined ? {} : { repoId }),
+        },
         onProgress: (progress) => setStage({ kind: "sending", plan, progress }),
       },
       {

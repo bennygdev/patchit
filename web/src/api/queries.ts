@@ -139,10 +139,12 @@ export function useProviders() {
   return useApiQuery(queryKeys.providers, () => api.listProviders());
 }
 
+// Each try sends the key to the provider, so a rejected key isn't tried again by itself
 export function useModels(provider: string | null) {
   const api = useApi();
   return useApiQuery(queryKeys.models(provider), () => api.listModels(), {
     enabled: provider !== null,
+    retry: false,
   });
 }
 

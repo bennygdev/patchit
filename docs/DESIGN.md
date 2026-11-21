@@ -251,7 +251,7 @@ States: `new`, `persisting`, `reopened`, `not_observed`, `resolved`. "Not observ
   - observed (or carried) in the previous scan: `persisting`. Carried counts only while the carried finding isn't `not_observed`, so a gone finding that comes back is `reopened`;
   - seen before but not observed in the previous scan, or resolved since: `reopened`, reason `seen_again`.
 - **For each finding of the previous scan that this scan doesn't report:**
-  - every lane that reported it ran and finished this time (lane state `done`): `not_observed`, kept in the scan file with `observed: false`;
+  - every lane that reported it ran and finished this time (lane state `done`, or `not_checked` because there was nothing to scan: OSV-Scanner exit 128 or zizmor exit 3, with no file it couldn't parse): `not_observed`, kept in the scan file with `observed: false`. So deleting a repository's last lockfile or workflow moves their findings to Fixed, while the lane still reads "Not checked: no lockfiles or manifests found";
   - any of those lanes failed, timed out or didn't run (for example no history scan this time): carried forward with its lifecycle unchanged, `observed: false` and `notChecked: true`, even when it was already `not_observed`. **A failed scanner never makes a finding disappear.**
 - **Not-observed findings stay** in every later scan file until they're seen again or the repository is forgotten.
 - **Read time** adds two things:
@@ -651,7 +651,7 @@ zizmor
   - A result outside the scan root is dropped, and the scan's notes count them.
 - **Files that don't parse:** zizmor skips a file it can't read with a warning on stderr. A schema error names the file; a YAML syntax error doesn't.
   - patchit names syntax errors by comparing zizmor's `completed` lines with its own list of the files zizmor would collect, when the counts match. Otherwise it keeps an unnamed count (never 0).
-  - Named files go in the lane's `notParsed` list ("Not checked: didn't parse"); an unnamed count goes in the scan's notes. Either makes the lane partial.
+  - Named files go in the lane's `notParsed` list ("Not checked: didn't parse"); an unnamed count goes in its `notParsedUnnamed` (§16.4). Either makes the lane partial.
   - `-v` isn't used: its debug lines carry workflow text. The warning format is pinned by fixture tests against the pinned version.
 
 | Exit code | Meaning |
@@ -669,7 +669,7 @@ Each lane ends in one state: `done` (with a count), `not_checked` (with a reason
 
 | State | When | The UI shows |
 |---|---|---|
-| `not_checked` | Nothing to scan (no lockfiles, no workflows); no build for this platform; history not asked for | "Not checked: <reason>" |
+| `not_checked` | Nothing to scan (no lockfiles, no workflows: this one counts as finished for §3.7); no build for this platform; history not asked for | "Not checked: <reason>" |
 | `failed` | A non-success exit code, timeout, output cap, bad JSON, failed redaction check, hash mismatch, missing offline database, or no network for an online lookup | "Failed: <message>" and an action ("Retry", "Reinstall scanners", "Download offline data", "Switch to online") |
 
 - **A failed lane is never "0 findings".** Its count is hidden. Its earlier findings carry forward as "not checked in the latest scan" (§3.7).
@@ -740,7 +740,8 @@ patchit uses the system's `git`, never one it downloads. `doctor` shows whether 
   - skips the default skip list (§6.4) before reading anything, and shows what it skipped;
   - drops the first path segment (the picked folder's name, used as the label);
   - sends files in batches as JSON, with contents in base64 (§16.8). Every write stays `application/json` (§13.4);
-  - skips files over the per-file cap and shows them.
+  - skips files over the per-file cap and shows them;
+  - checks every path with §6.4's shared rules first: a name they refuse (a backslash, a control character, a `..` segment) blocks the whole folder before anything is sent, and the names are listed, since the server would refuse them and cancel the upload (§16.8).
 - **The server:**
   - checks every path with §6.4 and the caps with §6.5;
   - writes each file under a fresh temp folder (`patchit-upload-`) after a containment check, with flag `wx`, so nothing is overwritten;
@@ -751,7 +752,8 @@ patchit uses the system's `git`, never one it downloads. `doctor` shows whether 
 
 ### 6.3 Local folders
 
-- **npx:** any folder path the user types. **Docker:** only `/src` or a folder under it.
+- **npx:** any folder path the user types, on this computer. **Docker:** only `/src` or a folder under it.
+- **Network paths are refused** (`invalid_path`, "patchit scans folders on this computer only…"): on Windows, a path starting with two slashes of either kind (`\\host\share`, `\\?\UNC\…`, `\\.\…`, `//host/share`) is refused before any file call, since opening one makes Windows contact that host and send the user's NTLM credentials (THREAT_MODEL T2.7). A mapped network drive is refused once `fs.realpath` turns it into its UNC path (unverified: that one call reaches the drive's own server, which the user mapped). Network mounts on macOS and Linux look like local folders and aren't detected.
 - The repository's label is the folder's name, never its path: exports drop `local.path` but keep the label (§15.1), and prompts print it (§9.2).
 - The server resolves the path with `fs.realpath`, checks it's a readable folder, and stores the real path.
 - Scanned in place. **patchit never writes into the folder,** and the scanners only read it.
@@ -1219,6 +1221,7 @@ A provider "trains on input" when §10.1's table says so: Gemini's free tier, an
 ### 10.7 The automatic pass
 
 Runs after each finished scan, when `ai.autoExplain` is on, a provider is set and its key is present.
+- **While the scanners run,** the scan's pass is `queued` when `ai.autoExplain` is on and a provider is set, else `off` or `no_provider`, so the scan run screen says what will happen.
 - **What:** one explanation per unit of fix with open findings, in unit rank order.
 - **Skipped:** units whose current explanation, or a decline, has the same `inputHash`: the SHA-256 of the system prompt version, provider, model and the payload before the last redaction pass (§10.4), so the check needs no Betterleaks run. Unchanged units are never paid for twice, and a declined payload isn't sent again, since that repeats the refusal and counts toward OpenAI's cyber checks. Regenerate still sends.
 - **A failed attempt never replaces** a current explanation of the same inputs.
@@ -1277,7 +1280,7 @@ Runs after each finished scan, when `ai.autoExplain` is on, a provider is set an
 ### 10.11 Models
 
 - **The user picks the provider at set-up.** Until then there's none.
-- The model list comes from the provider's own models endpoint (`GET /api/ai/models`). Each provider has a suggested model, filled in only when the user picks that provider:
+- The model list comes from the provider's own models endpoint (`GET /api/ai/models`). Listing needs the provider, its address and its key, never a model, so Gemini and `openai-compatible` list theirs before one is picked. Each provider has a suggested model, filled in only when the user picks that provider:
   - Anthropic: `claude-haiku-5-5`;
   - OpenAI: `gpt-6-luna` (unverified ID);
   - Ollama: `qwen3.5:9b`;
@@ -1691,6 +1694,7 @@ type LaneStatus = {
   error: { message: string; action: "retry" | "reinstall" | "download_offline"
            | "switch_online" | null } | null            // failed
   notParsed: string[]                                   // didn't parse (§5.5, §5.7)
+  notParsedUnnamed: number                              // didn't parse, and zizmor didn't name them
   startedAt: string | null; finishedAt: string | null
 }
 
@@ -1810,11 +1814,11 @@ type UnitView = {
 | `DELETE /api/github/device/:flowId` | | 204 |
 | `POST /api/github/pat` | `{ token }` | `{ login, warning }`: `warning` is the classic-token warning (§11.4) for a `ghp_` or `gho_` token, or `null` |
 | `DELETE /api/github` | | 204: disconnects (§11.4) |
-| `GET /api/github/repos` | | `{ installations: [{ id, account: { login, type }, repositorySelection: "all" \| "selected", manageUrl }], repos: [{ owner, name, fullName, private, defaultBranch, installationId, repoId }], truncated }` |
+| `GET /api/github/repos` | | `{ installations: [{ id, account: { login, type }, repositorySelection: "all" \| "selected", manageUrl }], repos: [{ owner, name, fullName, private, defaultBranch, installationId, repoId }], truncated, skipped }` |
 
 - **The web polls** `GET /api/github/device/:flowId` every 2 seconds. The server does the GitHub polling (§11.4).
 - **`userCode`** matches `^[A-Z0-9]{4}-[A-Z0-9]{4}$`, from GitHub's documented example. Unverified for real codes.
-- **`repos`:** at most 1,000 entries **(default)**, with `truncated` past that. `repoId` is set when the repository is already saved.
+- **`repos`:** at most 1,000 entries **(default)**, with `truncated` past that. `repoId` is set when the repository is already saved. `skipped` counts the installations and repositories GitHub listed in a shape patchit refuses (a name outside §6.1's patterns, for example), which are left out; the page says how many.
 - **Errors:**
   - `github_app_not_configured` (503) when there's no client ID;
   - `key_store_unavailable` (503) for `device` and `pat` when there's nowhere to keep the token (npx with no working keychain, §11.2), checked before the flow starts;
@@ -1895,7 +1899,7 @@ type UnitView = {
 
 | Route | Request | Response |
 |---|---|---|
-| `GET /api/repos/:repoId/findings?scan=latest\|<scanId>` | | `{ scan: ScanSummary, previousScanId, baseline, counts: { open, ignored, suppressed, fixed, provisionallyIgnored }, findings: FindingView[], units: UnitView[] }` |
+| `GET /api/repos/:repoId/findings?scan=latest\|<scanId>` | | `{ scan: ScanSummary, previousScanId, baseline, counts: { open, ignored, suppressed, fixed, provisionallyIgnored }, threatAvailable: { kev, epss }, findings: FindingView[], units: UnitView[] }` |
 | `GET /api/repos/:repoId/findings/:fingerprint` | | `{ finding: FindingDetail }` |
 | `POST /api/repos/:repoId/ignores` | `{ fingerprints: string[] (1 to 1,000), reason, justification, comment, expiry, fromAiSuggestion }` | 201 `{ ignores: Ignore[] }` |
 | `DELETE /api/repos/:repoId/ignores/:ignoreId` | | 204 |
@@ -1905,6 +1909,7 @@ type UnitView = {
 | `PUT /api/repos/:repoId/baseline` | `{ scanId }` | `{ baseline: { scanId, setAt, isFirstScan } }` |
 
 - **`findings` returns every finding of the scan,** in all tabs, with rank order for open ones. The web filters, groups and counts. Bulk actions name their scope from those counts ("12 matching findings").
+- **`threatAvailable`** says whether KEV and EPSS data were there when the findings were ranked (§3.5); the page warns when either wasn't.
 - **`FindingDetail`** is `FindingView` plus:
   - `advisories`: full records, cleaned;
   - `evidence`:

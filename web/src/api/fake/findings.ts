@@ -99,8 +99,8 @@ export const checkoutFindings: FindingView[] = [
   {
     ...empty,
     ...open,
-    fingerprint: fp.awsKey,
-    unitId: units.awsKey.id,
+    fingerprint: fp.aws,
+    unitId: units.aws.id,
     kind: "secret",
     lanes: ["betterleaks"],
     title: "AWS access key ID",
@@ -127,7 +127,7 @@ export const checkoutFindings: FindingView[] = [
   {
     ...empty,
     ...open,
-    fingerprint: fp.fixtureKey,
+    fingerprint: fp.fixtureHook,
     unitId: units.fixture.id,
     kind: "secret",
     lanes: ["betterleaks"],

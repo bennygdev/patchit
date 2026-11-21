@@ -72,6 +72,7 @@ export function findingsApi(ctx: FakeContext): FindingMethods {
           provisionallyIgnored: findings.filter((f) => tabOf(f) === "open" && f.aiSuggestion)
             .length,
         },
+        threatAvailable: { kev: true, epss: true },
         findings,
         units: store.units.get(repoId) ?? [],
       });

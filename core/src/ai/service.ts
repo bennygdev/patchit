@@ -11,7 +11,9 @@ import {
   loadKey,
   providerList,
   type ResolvedAi,
+  type ResolvedEndpoint,
   resolveAi,
+  resolveEndpoint,
 } from "./config.ts";
 import { type ConsentKey, consentKeyOf, grantConsent, hasConsent } from "./consent.ts";
 import { explainPrepared, failureMessage, recordOf, type UnitOutcome } from "./explain.ts";
@@ -77,15 +79,22 @@ export function createAiService(deps: AiDeps): AiService {
     return resolved.ok ? { ok: true, value: { ai, resolved: resolved.value } } : resolved;
   };
 
-  const readyFrom = async (ai: AiSettings, resolved: ResolvedAi): Promise<AiResult<Ready>> => {
-    const key = await loadKey(resolved, deps.keys);
+  const adapterFor = async (endpoint: ResolvedEndpoint): Promise<AiResult<Adapter>> => {
+    const key = await loadKey(endpoint, deps.keys);
     if (!key.ok) return key;
-    const adapter = createAdapter(resolved, key.value, {
-      fetch: deps.fetchFor(resolved.spec.purpose),
+    const adapter = createAdapter(endpoint, key.value, {
+      fetch: deps.fetchFor(endpoint.spec.purpose),
       installId: deps.installId,
       jsonMode,
       now: deps.now,
     });
+    return { ok: true, value: adapter };
+  };
+
+  const readyFrom = async (ai: AiSettings, resolved: ResolvedAi): Promise<AiResult<Ready>> => {
+    const built = await adapterFor(resolved);
+    if (!built.ok) return built;
+    const adapter = built.value;
     const consentKey = consentKeyOf(resolved);
     return {
       ok: true,
@@ -113,10 +122,12 @@ export function createAiService(deps: AiDeps): AiService {
     providers: async () => providerList(await deps.settings(), deps.mode),
 
     async models(signal) {
-      const r = await ready();
-      if (!r.ok) return r;
-      const listed = await r.value.adapter.listModels(signal);
-      if (!listed.ok) return aiFailure("upstream_error", failureMessage(listed.failure));
+      const endpoint = resolveEndpoint(await deps.settings(), deps.mode, deps.keys);
+      if (!endpoint.ok) return endpoint;
+      const adapter = await adapterFor(endpoint.value);
+      if (!adapter.ok) return adapter;
+      const listed = await adapter.value.listModels(signal);
+      if (!listed.ok) return aiFailure("upstream_error", failureMessage(listed.failure, "manual"));
       return { ok: true, value: { models: listed.models } };
     },
 
@@ -178,7 +189,7 @@ export function createAiService(deps: AiDeps): AiService {
       if (!prepared.ok) return prepared;
       const outcome = await send(prepared.value, r.value, options.signal);
       if (outcome.kind === "failed") {
-        return aiFailure("upstream_error", failureMessage(outcome.failure));
+        return aiFailure("upstream_error", failureMessage(outcome.failure, "manual"));
       }
       const record = recordOf(outcome, prepared.value, resolved, deps.now());
       return { ok: true, value: { record, called: true } };

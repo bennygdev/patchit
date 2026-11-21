@@ -11,6 +11,7 @@ import { createThreatData } from "@patchit/core/threat/threat-data";
 import { createDailyJob } from "../daily/job.ts";
 import { createScanEvents } from "../scans/events.ts";
 import { createScanManager } from "../scans/manager.ts";
+import { plannedPass } from "../scans/request.ts";
 import { openStore, type Store } from "../store/store.ts";
 import { createAiWiring } from "./ai.ts";
 import { createGithubServices } from "./github.ts";
@@ -157,6 +158,7 @@ async function compose(o: ServiceOptions, store: Store): Promise<Services> {
     prepare: () => scanners.ensureInstalled(),
     scanDeps,
     counts,
+    plannedPass: () => plannedPass(settings.current().ai),
     afterScan: (ref) => wiring.runner.start(ref),
     now,
     newId,

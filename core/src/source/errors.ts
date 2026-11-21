@@ -9,7 +9,8 @@ export type LocalPathProblem =
   | "not_found"
   | "not_folder"
   | "not_readable"
-  | "outside_roots";
+  | "outside_roots"
+  | "network_path";
 
 // Messages never quote a repository path: it is attacker-controlled text
 export type SourceError =

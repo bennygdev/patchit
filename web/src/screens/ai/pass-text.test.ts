@@ -49,7 +49,7 @@ test("every pass state has its line and its actions", () => {
       "AI explanations 3 of 10 (1 declined). Stopped: Bad key.",
       ["resume", "settings"],
     ],
-    [{ ...base, state: "done", total: 0, done: 0, remaining: 0 }, "Nothing to explain", []],
+    [{ ...base, state: "done", total: 0, done: 0, remaining: 0 }, "Nothing new to explain", []],
     [
       { ...base, state: "done", total: 0, done: 0, declined: 0, remaining: 5 },
       "Not run: 5 units over this scan's limit",
@@ -79,8 +79,8 @@ test("Explain the rest names what it adds, 50 at a time", () => {
 });
 
 test("the bar fills with done units and stays empty without a pass", () => {
-  assert.equal(passProgress(base), 0.3);
+  assert.deepEqual(passProgress(base), { done: 3, total: 10 });
   assert.equal(passProgress({ ...base, state: "off" }), null);
   assert.equal(passProgress({ ...base, total: 0 }), null);
-  assert.equal(passProgress({ ...base, done: 12 }), 1);
+  assert.deepEqual(passProgress({ ...base, done: 12 }), { done: 10, total: 10 });
 });

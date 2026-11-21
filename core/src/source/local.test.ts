@@ -11,7 +11,7 @@ import {
   writeTree,
 } from "../../test/fixtures/source/sandbox.ts";
 import { UPLOAD_LIMITS } from "./caps.ts";
-import { openLocalFolder, resolveLocalFolder } from "./local.ts";
+import { isNetworkPath, openLocalFolder, resolveLocalFolder } from "./local.ts";
 
 let box: Sandbox;
 let project: string;
@@ -61,6 +61,24 @@ describe("local folders: resolving the path", () => {
     assert.equal(problem(await resolveLocalFolder(file, null)), "not_folder");
     const resolved = await resolveLocalFolder(path.join(project, "src", ".."), null);
     assert.deepEqual(resolved, { ok: true, path: await realpath(project) });
+  });
+
+  test("Windows network and device paths are refused before anything touches them", async () => {
+    const slash = "\\";
+    const network = [
+      `${slash}${slash}fileserver${slash}share${slash}repo`,
+      `${slash}${slash}?${slash}UNC${slash}fileserver${slash}share`,
+      `${slash}${slash}.${slash}pipe${slash}patchit`,
+      "//fileserver/share/repo",
+      `/${slash}fileserver/share`,
+    ];
+    for (const p of network) assert.equal(isNetworkPath(p, "win32"), true, p);
+    for (const p of ["C:\\code\\app", "C:/code/app", "\\code\\app", "/code/app"]) {
+      assert.equal(isNetworkPath(p, "win32"), false, p);
+    }
+    assert.equal(isNetworkPath("//srv/x", "linux"), false);
+    const pipe = `${slash}${slash}.${slash}pipe${slash}patchit-test`;
+    assert.equal(problem(await resolveLocalFolder(pipe, null, "win32")), "network_path");
   });
 
   test("a link to the folder resolves to its real path", async () => {

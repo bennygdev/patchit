@@ -117,6 +117,17 @@ export function CodeBlock({ text, label }: { text: string; label: string }) {
   );
 }
 
+export function ProgressBar({ value, max, label }: { value: number; max: number; label: string }) {
+  return (
+    <progress
+      value={value}
+      max={max}
+      aria-label={label}
+      className="h-1.5 w-full appearance-none overflow-hidden rounded-full bg-muted [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
+    />
+  );
+}
+
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">

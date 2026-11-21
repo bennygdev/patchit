@@ -109,6 +109,7 @@ export const githubRepos: GithubReposResponse = {
     ghRepo("sam-lee", "recipe-box", false, 61820533, null),
   ],
   truncated: false,
+  skipped: 0,
 };
 
 export const doctor: Doctor = {
@@ -140,6 +141,7 @@ export const doctor: Doctor = {
   dataDir: "C:\\Users\\sam\\AppData\\Local\\patchit",
   keyStore: { backend: "keychain", available: true, message: null },
   corruptFiles: [],
+  newerFiles: [],
 };
 
 export const daily: DailyStatus = {

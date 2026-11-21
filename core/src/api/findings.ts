@@ -211,6 +211,9 @@ export type UnitView = z.infer<typeof unitView>;
 export const findingsQuery = z.strictObject({ scan: z.union([z.literal("latest"), uuid]) });
 export type FindingsQuery = z.infer<typeof findingsQuery>;
 
+// DESIGN.md §3.5: without KEV or EPSS data, tiers 2 and 4 can't be worked out
+export const threatAvailable = z.strictObject({ kev: z.boolean(), epss: z.boolean() });
+
 export const findingsResponse = z.strictObject({
   scan: scanSummary,
   previousScanId: uuid.nullable(),
@@ -222,6 +225,7 @@ export const findingsResponse = z.strictObject({
     fixed: count,
     provisionallyIgnored: count,
   }),
+  threatAvailable,
   findings: z.array(findingView),
   units: z.array(unitView),
 });

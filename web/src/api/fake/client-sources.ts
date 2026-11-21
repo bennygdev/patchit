@@ -37,7 +37,11 @@ const AUTO_CONNECT_MS = 10_000;
 const LOCAL_MESSAGES = {
   outside: "Only folders under the mounted /src can be scanned. Mount the folder there.",
   relative: "Type the folder's full path, starting from the drive or /.",
+  network:
+    "patchit scans folders on this computer only. Copy the folder to a local drive, then type that path.",
 };
+// The fake is a Windows machine, where two leading slashes name a network or device path
+const NETWORK = /^[\\/]{2}/;
 const UNDER_SRC = /^\/src(?:\/|$)/;
 const ABSOLUTE = /^(?:[A-Za-z]:[\\/]|\/)/;
 const CLASSIC_WARNING =
@@ -119,6 +123,9 @@ export function sourcesApi(ctx: FakeContext, startScan: ApiClient["startScan"]):
         return ctx.reply({ repo });
       }
       // DESIGN.md §16.7: the same answers the real server gives for a path it can't use
+      if (NETWORK.test(body.path)) {
+        return ctx.fail(400, "invalid_path", LOCAL_MESSAGES.network);
+      }
       if (!ABSOLUTE.test(body.path)) {
         return ctx.fail(400, "invalid_path", LOCAL_MESSAGES.relative);
       }
@@ -167,7 +174,17 @@ export function sourcesApi(ctx: FakeContext, startScan: ApiClient["startScan"]):
     },
 
     // Batches as DESIGN.md §6.2 sends them; the fake only counts
-    async uploadFolder({ label, files, signal }, onProgress) {
+    async uploadFolder({ label, files, signal, repoId }, onProgress) {
+      const again = repoId === undefined ? null : store.repos.find((r) => r.id === repoId);
+      if (again === undefined)
+        return ctx.fail(404, "not_found", "There's no saved repository with that ID.");
+      if (again && again.kind !== "upload") {
+        return ctx.fail(
+          422,
+          "invalid_state",
+          "Only uploaded folders are scanned by uploading again.",
+        );
+      }
       for (let sent = 0; sent < files.length; sent += 40) {
         await new Promise((resolve) => setTimeout(resolve, ctx.options.tickMs));
         if (signal?.aborted) return failed(clientFailure("cancelled"));
@@ -175,8 +192,8 @@ export function sourcesApi(ctx: FakeContext, startScan: ApiClient["startScan"]):
         const sentBytes = files.slice(0, sentFiles).reduce((sum, f) => sum + f.bytes, 0);
         onProgress({ sentFiles, sentBytes, skipped: [] });
       }
-      const repo = newRepo({ kind: "upload", label, github: null, local: null });
-      store.repos.push(repo);
+      const repo = again ?? newRepo({ kind: "upload", label, github: null, local: null });
+      if (!again) store.repos.push(repo);
       const started = await startScan(repo.id, { history: false, trigger: "user" });
       if (!started.ok) return started;
       return ctx.reply({ repoId: repo.id, scanId: started.data.scanId });

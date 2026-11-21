@@ -1,4 +1,6 @@
 import { freshPass } from "@patchit/core/ai/pass/state";
+import type { AiSettings } from "@patchit/core/ai/providers";
+import type { AiPassState } from "@patchit/core/api/common";
 import type { ScanTrigger } from "@patchit/core/api/scans";
 import type { ScanRequest, ScanSource, UploadHandle } from "@patchit/core/scan/types";
 import type { RepoFile } from "../store/repos.ts";
@@ -48,12 +50,19 @@ export async function requestFor(
   };
 }
 
+// DESIGN.md §10.7: what the pass will do once the scanners finish, shown while they run
+export function plannedPass(ai: Pick<AiSettings, "autoExplain" | "provider">): AiPassState {
+  if (!ai.autoExplain) return "off";
+  return ai.provider === null ? "no_provider" : "queued";
+}
+
 // DESIGN.md §8 step 1: a queued scan is on disk at once, so a crash can't lose it unseen
 export function queuedFile(
   job: JobFacts,
   source: { label: string; kind: ScanFile["source"]["kind"] },
   mode: "online" | "offline",
   at: Date,
+  pass: AiPassState,
 ): ScanFile {
   return {
     schema: 1,
@@ -76,6 +85,6 @@ export function queuedFile(
     advisories: {},
     excerpts: {},
     targets: {},
-    ai: freshPass("off", at),
+    ai: freshPass(pass, at),
   };
 }

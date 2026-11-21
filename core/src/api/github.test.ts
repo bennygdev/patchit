@@ -69,6 +69,7 @@ test("repositories parse", () => {
       },
     ],
     truncated: false,
+    skipped: 0,
   };
   assert.equal(githubReposResponse.safeParse(body).success, true);
 });

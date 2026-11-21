@@ -14,17 +14,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { plural } from "@/lib/format";
+import { saveFile } from "@/lib/save-file";
 import { PROMPT_CAVEAT, partFileName, partTitle, unitFileName } from "@/screens/ai/prompt-files";
 
 // "Download" is done in the browser from the same text (DESIGN.md §16.12)
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
+const download = (name: string, text: string) =>
+  saveFile(name, new Blob([text], { type: "text/markdown" }));
 
 export function PromptCaveat() {
   return (

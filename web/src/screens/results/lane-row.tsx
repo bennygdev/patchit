@@ -1,7 +1,7 @@
 import type { LaneAction, LaneStatus } from "@patchit/core/api/scans";
 import { CheckCircle2, CircleDashed, CircleMinus, Loader2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { type LaneRowData, laneText } from "@/screens/results/lanes";
+import { type LaneRowData, laneText, unnamedText } from "@/screens/results/lanes";
 
 const laneName: Record<LaneStatus["lane"], { name: string; what: string }> = {
   osv: { name: "OSV-Scanner", what: "Vulnerable and malicious packages" },
@@ -68,6 +68,11 @@ export function LaneRow({
               </li>
             ))}
           </ul>
+        )}
+        {lane && lane.notParsedUnnamed > 0 && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            {unnamedText(lane.notParsedUnnamed, laneName[row.lane].name)}
+          </p>
         )}
       </div>
       {action && (

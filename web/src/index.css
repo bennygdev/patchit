@@ -107,7 +107,9 @@
   [data-slot="dialog-trigger"],
   [data-slot="select-trigger"],
   [data-slot="tabs-trigger"],
-  [data-slot="input"] {
+  [data-slot="input"],
+  [data-slot="dropdown-menu-item"],
+  [data-slot="select-item"] {
     min-height: 44px;
   }
   [data-slot="button"],

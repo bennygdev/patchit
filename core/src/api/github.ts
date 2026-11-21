@@ -62,7 +62,7 @@ export type PatRequest = z.infer<typeof patRequest>;
 // A classic token (ghp_) works but can reach every repository; the warning says to replace it
 export const patResponse = z.strictObject({
   login: githubLogin,
-  warning: z.string().min(1).max(500).nullable().optional(),
+  warning: z.string().min(1).max(500).nullable(),
 });
 export type PatResponse = z.infer<typeof patResponse>;
 
@@ -93,5 +93,7 @@ export const githubReposResponse = z.strictObject({
   installations: z.array(githubInstallation),
   repos: z.array(githubRepo).max(MAX_GITHUB_REPOS),
   truncated: z.boolean(),
+  // Entries GitHub sent that failed the checks above, so they were left out
+  skipped: z.int().min(0),
 });
 export type GithubReposResponse = z.infer<typeof githubReposResponse>;

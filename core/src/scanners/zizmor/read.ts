@@ -19,7 +19,12 @@ export type ZizmorLane =
       readonly notParsed: NotParsed;
       readonly dropped: number;
     }
-  | { readonly state: "not_checked"; readonly reason: string; readonly notParsed: NotParsed }
+  | {
+      readonly state: "not_checked";
+      readonly reason: string;
+      readonly notParsed: NotParsed;
+      readonly nothingToScan: boolean;
+    }
   | {
       readonly state: "failed";
       readonly failure: LaneFailure;
@@ -45,8 +50,13 @@ export async function readZizmorRun(ran: Ran, ctx: ReadContext): Promise<ZizmorL
   const facts = readStderr(ran.result.stderr, ctx.scanRoot, ctx.platform);
   const notParsed = await resolveNotParsed(facts, ctx.scanRoot, ctx.listInputs);
   if (exit.kind === "not_checked") {
-    const reason = hasNotParsed(notParsed) ? NONE_PARSED : exit.reason;
-    return { state: "not_checked", reason, notParsed };
+    const unread = hasNotParsed(notParsed);
+    return {
+      state: "not_checked",
+      reason: unread ? NONE_PARSED : exit.reason,
+      notParsed,
+      nothingToScan: !unread,
+    };
   }
 
   const parsed = parseZizmorJson(ran.result.stdout);

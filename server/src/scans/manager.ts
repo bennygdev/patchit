@@ -1,5 +1,5 @@
 import { freshPass, isActive, type PassState } from "@patchit/core/ai/pass/state";
-import type { FindingCounts } from "@patchit/core/api/common";
+import type { AiPassState, FindingCounts } from "@patchit/core/api/common";
 import type { ApiErrorBody } from "@patchit/core/api/errors";
 import type { ScanTrigger } from "@patchit/core/api/scans";
 import { runScan } from "@patchit/core/scan/run-scan";
@@ -50,6 +50,8 @@ export type ManagerDeps = {
   readonly prepare: () => Promise<void>;
   readonly scanDeps: (signal: AbortSignal, emit: (e: PipelineEvent) => void) => Promise<ScanDeps>;
   readonly counts: (repoId: string, scanId: string) => Promise<FindingCounts | null>;
+  // The pass state a queued scan shows until the scanners finish
+  readonly plannedPass: () => AiPassState;
   // DESIGN.md §8 step 11: starts the AI pass; null when there's none to start
   readonly afterScan: ((ref: { repoId: string; scanId: string }) => Promise<PassState>) | null;
   readonly now: () => number;
@@ -95,7 +97,8 @@ export function createScanManager(deps: ManagerDeps): ScanManager {
   const iso = () => new Date(deps.now()).toISOString();
 
   const add = async (job: Job, label: string, kind: ScanFile["source"]["kind"]) => {
-    const file = queuedFile(job, { label, kind }, deps.osvMode(), new Date(deps.now()));
+    const pass = deps.afterScan === null ? "off" : deps.plannedPass();
+    const file = queuedFile(job, { label, kind }, deps.osvMode(), new Date(deps.now()), pass);
     const written = await deps.store.scans.put(file);
     if (!written.ok) return refuse("not_found", MESSAGES.notFound);
     jobs.set(job.scanId, job);

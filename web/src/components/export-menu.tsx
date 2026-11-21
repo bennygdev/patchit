@@ -8,15 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-
-function save(name: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
+import { saveFile } from "@/lib/save-file";
 
 // JSON and SARIF files (DESIGN.md §15), fetched first so a failure shows here, not as a file
 export function ExportMenu({ repoId }: { repoId: string }) {
@@ -24,7 +16,7 @@ export function ExportMenu({ repoId }: { repoId: string }) {
   const pick = (format: "json" | "sarif") =>
     exportFile.mutate(
       { repoId, query: { format, scan: "latest" } },
-      { onSuccess: ({ name, blob }) => save(name, blob) },
+      { onSuccess: ({ name, blob }) => saveFile(name, blob) },
     );
   return (
     <div className="flex flex-col items-end gap-1">
@@ -33,7 +25,7 @@ export function ExportMenu({ repoId }: { repoId: string }) {
           <Download />
           Export
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="w-max">
           <DropdownMenuItem onClick={() => pick("json")}>
             JSON (patchit's own format)
           </DropdownMenuItem>

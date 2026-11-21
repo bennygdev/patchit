@@ -132,6 +132,16 @@ describe("explain and preview", () => {
     assert.equal(fake.seen.length, 2);
   });
 
+  test("a rate-limited Explain says to try again, since no pass will", async () => {
+    const limited = json(429, { type: "error", error: { type: "rate_limit_error", message: "x" } });
+    const fake = fakeProvider([limited]);
+    const settings = aiSettings({ consents: [consentFor("anthropic", ANTHROPIC)] });
+    const h = await harness({ fake, redact: scanner.redact, settings });
+    const result = await h.service.explain(scenario().packageInput, null, { regenerate: false });
+    assert.ok(!result.ok);
+    assert.equal(result.message, "The provider is limiting requests. Try again in a minute.");
+  });
+
   test("the key is never in a result, a record or a log line", async () => {
     const logged: unknown[] = [];
     const spies = ["log", "info", "warn", "error", "debug"] as const;

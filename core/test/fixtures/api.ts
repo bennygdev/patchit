@@ -41,6 +41,7 @@ export const laneExample: LaneStatus = {
   reason: null,
   error: null,
   notParsed: [],
+  notParsedUnnamed: 0,
   startedAt: "2026-11-21T00:00:20Z",
   finishedAt: "2026-11-21T00:00:51Z",
 };
@@ -53,8 +54,10 @@ export const aiPassExample: AiPassStatus = {
   total: 7,
   declined: 1,
   failed: 1,
+  remaining: 0,
   pausedUntil: null,
   firstUnitId: null,
+  error: null,
 };
 
 export const scanDetailExample: ScanDetail = {

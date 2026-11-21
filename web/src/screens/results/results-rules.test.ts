@@ -9,7 +9,7 @@ import {
   resolvable,
   tomorrowUtc,
 } from "./ignore-rules.ts";
-import { laneText, shownLanes } from "./lanes.ts";
+import { laneText, shownLanes, unnamedText } from "./lanes.ts";
 
 const status = (patch: Partial<LaneStatus>): LaneStatus => ({
   lane: "osv",
@@ -21,6 +21,7 @@ const status = (patch: Partial<LaneStatus>): LaneStatus => ({
   reason: null,
   error: null,
   notParsed: [],
+  notParsedUnnamed: 0,
   startedAt: null,
   finishedAt: null,
   ...patch,
@@ -85,6 +86,12 @@ test("a partial lane says what it couldn't read", () => {
   assert.equal(
     laneText(status({ findings: 1, partial: true })),
     "Partial: 1 finding. Some results may be missing",
+  );
+  const unnamed = status({ lane: "zizmor", findings: 2, partial: true, notParsedUnnamed: 2 });
+  assert.equal(laneText(unnamed), "Partial: 2 findings. 2 files couldn't be read");
+  assert.equal(
+    unnamedText(2, "zizmor"),
+    "2 more files couldn't be parsed; zizmor didn't say which.",
   );
 });
 

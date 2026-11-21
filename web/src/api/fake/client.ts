@@ -59,7 +59,7 @@ export function createFakeClient(options: FakeOptions = { delayMs: 250, tickMs: 
 
   const scans = scansApi(context);
   return {
-    ...sourcesApi(context, scans.api.startScan),
+    ...sourcesApi(context, scans.scanUpload),
     ...scans.api,
     ...findingsApi(context),
     ...aiApi(context, scans.resumeWaiting),

@@ -55,12 +55,15 @@ export async function settle(): Promise<void> {
   for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 2));
 }
 
+// Checks after every turn of the event loop; the deadline only catches a hang, never a slow machine
+const WAIT_DEADLINE_MS = 60_000;
+
 export async function waitUntil(check: () => boolean, what: string): Promise<void> {
-  for (let i = 0; i < 500; i++) {
-    if (check()) return;
-    await new Promise((resolve) => setTimeout(resolve, 4));
+  const deadline = Date.now() + WAIT_DEADLINE_MS;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setImmediate(resolve));
   }
-  throw new Error(`timed out waiting for ${what}`);
 }
 
 export type Behaviour =

@@ -24,11 +24,17 @@ export async function zizmorOutcome(lane: ZizmorLane, scanRoot: string): Promise
         },
         notes: [],
       };
-    case "not_checked":
-      return {
-        outcome: { state: "not_checked", reason: lane.reason, notParsed: lane.notParsed.paths },
-        notes: unnamedNote(lane.notParsed.unnamed),
+    case "not_checked": {
+      const { reason, notParsed, nothingToScan } = lane;
+      const outcome: LaneOutcome = {
+        state: "not_checked",
+        reason,
+        notParsed: notParsed.paths,
+        notParsedUnnamed: notParsed.unnamed,
+        nothingToScan,
       };
+      return { outcome, notes: [] };
+    }
     case "done":
       break;
   }
@@ -45,22 +51,16 @@ export async function zizmorOutcome(lane: ZizmorLane, scanRoot: string): Promise
     const suppressedInCode = zizmorSuppression(hit, (n) => text?.get(n) ?? null);
     return { ...hit.finding, suppressedInCode };
   });
-  const notes = [...unnamedNote(lane.notParsed.unnamed)];
+  const notes: string[] = [];
   if (lane.dropped > 0) {
     notes.push(
       `Left out ${plural(lane.dropped, "zizmor result", "zizmor results")}: the path was outside the scan folder or couldn't be stored.`,
     );
   }
-  const partial = lane.notParsed.paths.length > 0 || lane.notParsed.unnamed > 0;
+  const { paths, unnamed } = lane.notParsed;
+  const partial = paths.length > 0 || unnamed > 0;
   return {
-    outcome: { state: "done", findings, partial, notParsed: lane.notParsed.paths },
+    outcome: { state: "done", findings, partial, notParsed: paths, notParsedUnnamed: unnamed },
     notes,
   };
-}
-
-function unnamedNote(unnamed: number): string[] {
-  if (unnamed === 0) return [];
-  return [
-    `zizmor couldn't parse ${plural(unnamed, "workflow file", "workflow files")} it didn't name, so they weren't checked.`,
-  ];
 }

@@ -42,6 +42,7 @@ function doctor(over: Partial<Doctor> = {}): Doctor {
     dataDir: "/data",
     keyStore: { backend: "keychain", available: true, message: null },
     corruptFiles: [],
+    newerFiles: [],
     ...over,
   };
 }

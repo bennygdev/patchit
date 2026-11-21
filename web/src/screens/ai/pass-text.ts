@@ -1,11 +1,10 @@
 import type { AiPassStatus } from "@patchit/core/api/scans";
+import { plural } from "../../lib/format.ts";
 
 // DESIGN.md §10.7 (default): "Explain the rest" raises a scan's cap by this many units
 export const EXPLAIN_MORE_UNITS = 50;
 
 export type PassAction = "review" | "stop" | "resume" | "explain_more" | "settings";
-
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 // The server counts declined and failed units in `done`, so they're shown as part of it
 export function passTally(ai: AiPassStatus): string {
@@ -16,8 +15,6 @@ export function passTally(ai: AiPassStatus): string {
   ].filter(Boolean);
   return extra.length > 0 ? `${tally} (${extra.join(", ")})` : tally;
 }
-
-export const remainingOf = (ai: AiPassStatus): number => ai.remaining ?? 0;
 
 // One line per state of the pass (DESIGN.md §10.7); `time` formats pausedUntil
 export function passText(ai: AiPassStatus, time: (iso: string) => string): string {
@@ -37,9 +34,9 @@ export function passText(ai: AiPassStatus, time: (iso: string) => string): strin
     case "paused_rate_limit":
       return `${tally}. Paused by the provider's rate limit until ${ai.pausedUntil ? time(ai.pausedUntil) : "later"}`;
     case "done": {
-      const left = remainingOf(ai);
+      const left = ai.remaining;
       const over = `${plural(left, "unit")} over this scan's limit`;
-      if (ai.total === 0) return left > 0 ? `Not run: ${over}` : "Nothing to explain";
+      if (ai.total === 0) return left > 0 ? `Not run: ${over}` : "Nothing new to explain";
       return left > 0 ? `${tally}. ${over}` : tally;
     }
     case "stopped":
@@ -61,7 +58,7 @@ export function passActions(ai: AiPassStatus): PassAction[] {
     case "paused_rate_limit":
       return ["stop"];
     case "done":
-      return remainingOf(ai) > 0 ? ["explain_more"] : [];
+      return ai.remaining > 0 ? ["explain_more"] : [];
     case "stopped":
       return ["resume"];
     case "failed":
@@ -76,7 +73,7 @@ export function explainMoreLabel(remaining: number): string {
 }
 
 // The bar's fill from 0 to 1, or null when there's nothing to show
-export function passProgress(ai: AiPassStatus): number | null {
+export function passProgress(ai: AiPassStatus): { done: number; total: number } | null {
   if (ai.total === 0 || ai.state === "off" || ai.state === "no_provider") return null;
-  return Math.min(1, ai.done / ai.total);
+  return { done: Math.min(ai.done, ai.total), total: ai.total };
 }

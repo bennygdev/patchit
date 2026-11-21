@@ -1,7 +1,7 @@
 import { AI_TIMEOUT_MS, LOCAL_AI_TIMEOUT_MS } from "../net/purposes.ts";
 import { anthropicAdapter } from "./anthropic.ts";
 import type { Adapter } from "./call.ts";
-import type { ResolvedAi } from "./config.ts";
+import type { ResolvedEndpoint } from "./config.ts";
 import { compatibleAdapter, type JsonModeMemory } from "./openai-compatible.ts";
 
 // DESIGN.md §12.3: 32 hex characters from crypto.randomBytes(16), nothing about the user
@@ -18,7 +18,7 @@ export type AdapterDeps = {
 const SDK_TIMEOUT_MARGIN_MS = 5000;
 
 export function createAdapter(
-  resolved: ResolvedAi,
+  resolved: ResolvedEndpoint,
   key: string | null,
   deps: AdapterDeps,
 ): Adapter {

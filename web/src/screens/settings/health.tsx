@@ -12,7 +12,7 @@ import { ThreatData } from "@/screens/settings/threat-data";
 
 // DESIGN.md §12.5: unreadable files are moved aside, newer ones left alone; both are said plainly
 function FileProblems({ doctor }: { doctor: Doctor }) {
-  const newer = doctor.newerFiles ?? [];
+  const newer = doctor.newerFiles;
   if (doctor.corruptFiles.length === 0 && newer.length === 0) return null;
   return (
     <div className="flex gap-2 rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm">

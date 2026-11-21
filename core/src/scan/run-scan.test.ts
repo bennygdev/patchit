@@ -194,6 +194,44 @@ describe("runScan: lanes that fail, are partial, or don't run", () => {
     );
   });
 
+  test("nothing left to scan counts as finished: the last lockfile and workflow went", async () => {
+    ws = await workspace({ "src/config.ts": lines(5) });
+    const p = pkg();
+    const w = workflow();
+    const unread = pkg({ name: "unread" });
+    const { scanners } = fakeScanners({
+      osv: { state: "not_checked", reason: "no lockfiles", notParsed: [], nothingToScan: true },
+      zizmor: {
+        state: "not_checked",
+        reason: "no workflows",
+        notParsed: { paths: [], unnamed: 0 },
+        nothingToScan: true,
+      },
+    });
+    const previous = [stored(p), stored(w)];
+    const { scan } = await runScan(localRequest(ws, { previous }), scanDeps(ws, scanners).deps);
+    assert.deepEqual(
+      [lane(scan, "osv").state, lane(scan, "zizmor").state],
+      ["not_checked", "not_checked"],
+    );
+    for (const gone of [p, w]) {
+      const f = byFp(scan.findings, gone.fingerprint);
+      assert.deepEqual([f?.notChecked, f?.lifecycle], [false, "not_observed"]);
+    }
+    // Lockfiles that are there but unreadable are a lane that didn't finish
+    const { scanners: unreadable } = fakeScanners({
+      osv: {
+        state: "not_checked",
+        reason: "none read",
+        notParsed: ["x.lock"],
+        nothingToScan: false,
+      },
+    });
+    const again = localRequest(ws, { previous: [stored(unread)] });
+    const second = await runScan(again, scanDeps(ws, unreadable).deps);
+    assert.equal(byFp(second.scan.findings, unread.fingerprint)?.notChecked, true);
+  });
+
   test("partial lanes: a lockfile OSV couldn't read, and Betterleaks' kept report", async () => {
     ws = await workspace(FILES);
     const kept = secret();

@@ -18,6 +18,12 @@ export function shownLanes(scan: Pick<ScanDetail, "status" | "lanes" | "source">
   });
 }
 
+// DESIGN.md §5.7: files a scanner skipped without saying which
+export function unnamedText(count: number, scanner: string): string {
+  const files = count === 1 ? "1 more file" : `${count} more files`;
+  return `${files} couldn't be parsed; ${scanner} didn't say which.`;
+}
+
 // DESIGN.md §5.8: a failed lane shows no count, so it can never read as "0 findings"
 export function laneText(status: LaneStatus | null): string {
   if (status === null) return "Queued";
@@ -29,7 +35,7 @@ export function laneText(status: LaneStatus | null): string {
     case "done": {
       const count = plural(status.findings ?? 0, "finding");
       if (!status.partial) return `Done: ${count}`;
-      const unread = status.notParsed.length;
+      const unread = status.notParsed.length + status.notParsedUnnamed;
       return unread > 0
         ? `Partial: ${count}. ${plural(unread, "file")} couldn't be read`
         : `Partial: ${count}. Some results may be missing`;

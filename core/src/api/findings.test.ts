@@ -51,6 +51,7 @@ test("findings, units and ignores parse", () => {
     previousScanId: null,
     baseline: null,
     counts: { open: 1, ignored: 0, suppressed: 0, fixed: 0, provisionallyIgnored: 0 },
+    threatAvailable: { kev: true, epss: false },
     findings: [findingExample],
     units: [unitExample],
   };

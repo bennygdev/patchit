@@ -205,6 +205,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 
 **T2.7 Script injection in the UI** through repository, advisory or AI text.
 - Text nodes only, no HTML or Markdown rendering, a CSP with no inline script, `https:` links only (DESIGN §13.6, §10.10).
+- A local folder is never a network path: on Windows, UNC and device paths are refused before any file call, so a script with the session can't add `\\host\share` as a folder and make Windows send the user's NTLM credentials to that host (DESIGN §6.3).
 - **Residual:** a script that did run (through a bug in React or a library) would act with the user's session. It could read findings and redacted excerpts, start scans, grant AI consent and so spend the user's AI credit. It still couldn't read keys or tokens (DESIGN §13.8). Nor could it point a key at its own host: the only user-set AI URL is `openai-compatible`'s, and that key works only with the URL it was set for (DESIGN §10.1).
 
 **T2.8 The launch token leaks.**
@@ -304,7 +305,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 **T5.6 Cookies aren't isolated by port.** A browser sends patchit's cookie to every server on 127.0.0.1, whatever its port.
 - The session lives in memory and ends when patchit stops. Browser requests from other origins are refused (DESIGN §13.3, §13.5).
 - Such a server can set cookies with patchit's name too. Up to 8 values of that name are checked, so it can't lock the user out (DESIGN §13.5).
-- **Residual:** if the user opens a page served by a hostile local server, that server receives the session cookie. A non-browser client can then forge `Host` and `Origin`, and use the API until patchit stops, with the same reach as T2.7: findings, scans, consent and AI credit. It still can't read keys or tokens, or point them at another host (DESIGN §10.1).
+- **Residual:** if the user opens a page served by a hostile local server, that server receives the session cookie. A non-browser client can then forge `Host` and `Origin`, and use the API until patchit stops, with the same reach as T2.7: findings, scans, consent and AI credit. It still can't read keys or tokens, or point them at another host (DESIGN §10.1), nor make Windows send the user's credentials to one through a network path (DESIGN §6.3).
 
 **T5.7 Two patchit instances on one data folder.**
 - A lock file with a heartbeat; the second instance refuses to start, even across Docker containers sharing a volume (DESIGN §12.4).

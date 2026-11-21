@@ -75,9 +75,13 @@ test("a fresh last run waits until 24 hours have passed, then every 24 hours", a
     await time.advance(HOUR);
     await waitForRuns(1);
     assert.equal(summaries[0]?.startedAt, "2026-11-22T07:00:00.000Z");
-    await waitUntil(() => time.timerCount === 1, "the timer to be armed again");
-    await time.advance(DAY - HOUR);
+    // One hour at a time, each re-arm awaited, so no timer is set after the clock moved on
+    for (let hour = 1; hour < 24; hour++) {
+      await waitUntil(() => time.timerCount === 1, "the timer to be armed again");
+      await time.advance(HOUR);
+    }
     assert.equal(summaries.length, 1);
+    await waitUntil(() => time.timerCount === 1, "the last hourly timer");
     await time.advance(HOUR);
     await waitForRuns(2);
     assert.equal(summaries[1]?.startedAt, "2026-11-23T07:00:00.000Z");
@@ -128,7 +132,10 @@ test("a busy queue makes the run wait instead of failing", async () => {
     queue.busy = true;
     const run = job.runNow();
     await waitUntil(() => threat.refreshes === 1 && time.timerCount === 1, "the run to wait");
-    for (let i = 0; i < 3; i++) await time.advance(POLL);
+    for (let i = 0; i < 3; i++) {
+      await time.advance(POLL);
+      await waitUntil(() => time.timerCount === 1, "the next poll");
+    }
     assert.equal(queue.calls.length, 0);
     queue.busy = false;
     await time.advance(POLL);

@@ -140,9 +140,9 @@ export const explanations: Record<string, Explanation> = {
     declined: null,
     error: null,
   },
-  [units.awsKey.id]: {
+  [units.aws.id]: {
     ...anthropic,
-    unitId: units.awsKey.id,
+    unitId: units.aws.id,
     state: "current",
     createdAt: "2026-11-21T00:01:49Z",
     output: {
@@ -153,7 +153,7 @@ export const explanations: Record<string, Explanation> = {
       confidence: "high",
       findings: [
         {
-          fingerprint: fp.awsKey,
+          fingerprint: fp.aws,
           risk: "The key can reach whatever its IAM user can: at least the staging bucket, maybe more.",
           exploitability: "likely",
           likelyFalsePositive: false,
@@ -177,7 +177,7 @@ export const explanations: Record<string, Explanation> = {
       confidence: "medium",
       findings: [
         {
-          fingerprint: fp.fixtureKey,
+          fingerprint: fp.fixtureHook,
           risk: "If this were a live key, anyone with the repository could call the payment API as you.",
           exploitability: "unlikely",
           likelyFalsePositive: true,

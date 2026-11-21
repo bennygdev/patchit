@@ -124,6 +124,7 @@ test("no build, no install or a changed binary never reaches the runner", async 
     state: "not_checked",
     reason: "No build for this platform.",
     notParsed: [],
+    nothingToScan: false,
   });
   const missing = await runOsvLane(request({ platform: "mac-arm64" }), { run });
   assert.equal(missing.state, "not_checked");

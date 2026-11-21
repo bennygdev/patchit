@@ -1,21 +1,15 @@
 import type { RepoSummary } from "@patchit/core/api/repos";
 import { useId, useState } from "react";
-import { useForgetRepo, usePatchRepo } from "@/api/mutations-sources";
+import { usePatchRepo } from "@/api/mutations-sources";
 import { useStats } from "@/api/queries";
 import { Failure } from "@/components/bits";
 import { ExportMenu } from "@/components/export-menu";
+import { ForgetRepo } from "@/components/forget-repo";
 import { LineSkeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { plural } from "@/lib/format";
+import { href } from "@/lib/nav";
 import { StatsChart } from "@/screens/settings/stats-chart";
 
 function RepoStats({ repoId }: { repoId: string }) {
@@ -37,44 +31,6 @@ function RepoStats({ repoId }: { repoId: string }) {
   );
 }
 
-function ForgetDialog({
-  repo,
-  open,
-  onOpenChange,
-}: {
-  repo: RepoSummary;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const forget = useForgetRepo();
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Forget {repo.label}?</DialogTitle>
-          <DialogDescription>
-            This deletes its scans, ignores, baseline and AI explanations from this computer. It
-            can't be undone. Your keys and GitHub connection stay.
-          </DialogDescription>
-        </DialogHeader>
-        {forget.error && <Failure failure={forget.error.failure} />}
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Keep it
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={forget.isPending}
-            onClick={() => forget.mutate(repo.id, { onSuccess: () => onOpenChange(false) })}
-          >
-            Forget this repository
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 // One saved repository: daily re-scan, export of its latest scan, statistics, Forget
 export function RepoLine({ repo }: { repo: RepoSummary }) {
   const id = useId();
@@ -86,10 +42,21 @@ export function RepoLine({ repo }: { repo: RepoSummary }) {
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">{repo.label}</p>
           <p className="text-xs break-words text-muted-foreground">
-            {repo.kind === "upload"
-              ? "Uploaded: pick the folder again to re-scan"
-              : (repo.local?.path ??
-                `GitHub, branch ${repo.github?.ref ?? repo.github?.defaultBranch}`)}
+            {repo.kind === "upload" ? (
+              <>
+                Uploaded:{" "}
+                <a
+                  className="text-primary underline-offset-4 hover:underline"
+                  href={href({ name: "upload", repoId: repo.id })}
+                >
+                  pick the folder again
+                </a>{" "}
+                to re-scan
+              </>
+            ) : (
+              (repo.local?.path ??
+              `GitHub, branch ${repo.github?.ref ?? repo.github?.defaultBranch}`)
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -113,7 +80,7 @@ export function RepoLine({ repo }: { repo: RepoSummary }) {
       </div>
       {patch.error && <Failure failure={patch.error.failure} />}
       {repo.lastScan && <RepoStats repoId={repo.id} />}
-      <ForgetDialog repo={repo} open={confirm} onOpenChange={setConfirm} />
+      <ForgetRepo repo={repo} open={confirm} onOpenChange={setConfirm} />
     </li>
   );
 }

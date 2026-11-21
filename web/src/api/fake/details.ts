@@ -55,7 +55,7 @@ export const findingExtras: Record<string, Extra> = {
     evidence: lockfiles,
     excerpt: null,
   },
-  [fp.awsKey]: {
+  [fp.aws]: {
     advisories: [],
     evidence: { redactedMatch: 'accessKeyId: "REDACTED"' },
     excerpt: {
@@ -80,7 +80,7 @@ export const findingExtras: Record<string, Extra> = {
       ].join("\n"),
     },
   },
-  [fp.fixtureKey]: {
+  [fp.fixtureHook]: {
     advisories: [],
     evidence: { redactedMatch: '"api_key": "REDACTED"' },
     excerpt: {

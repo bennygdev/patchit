@@ -1,6 +1,13 @@
 import type { ScanEvent } from "@patchit/core/api/events";
-import type { AiPassStatus, LaneStatus, ScanDetail, ScanSummary } from "@patchit/core/api/scans";
-import type { ApiClient, ScanEventListener } from "../client.ts";
+import type {
+  AiPassStatus,
+  LaneStatus,
+  ScanDetail,
+  ScanSummary,
+  StartScanRequest,
+  StartScanResponse,
+} from "@patchit/core/api/scans";
+import type { ApiClient, ApiResult, ScanEventListener } from "../client.ts";
 import type { FakeContext } from "./client.ts";
 import { scanData, versions } from "./repos.ts";
 import { runScanSim, type SimControl } from "./scan-sim.ts";
@@ -28,6 +35,7 @@ const queuedLane = (
   reason: null,
   error: null,
   notParsed: [],
+  notParsedUnnamed: 0,
   startedAt: null,
   finishedAt: null,
 });
@@ -44,7 +52,14 @@ const toSummary = (d: ScanDetail): ScanSummary => ({
   error: d.error ? { ...d.error } : null,
 });
 
-export function scansApi(ctx: FakeContext): { api: ScanMethods; resumeWaiting(): void } {
+type ScansApi = {
+  api: ScanMethods;
+  resumeWaiting(): void;
+  // A finished upload scans its repository, which a plain start refuses after the first scan
+  scanUpload: ScanMethods["startScan"];
+};
+
+export function scansApi(ctx: FakeContext): ScansApi {
   const { store } = ctx;
   const live = new Map<string, Live>();
   const limits = new Map<string, number>();
@@ -59,11 +74,15 @@ export function scansApi(ctx: FakeContext): { api: ScanMethods; resumeWaiting():
     }
   };
 
-  const aiStart = (): AiPassStatus["state"] => {
+  // As the server decides it: what a queued scan shows, then how the pass starts
+  const aiPlanned = (): AiPassStatus["state"] => {
     const { ai } = store.settings;
-    if (!ai.provider) return "no_provider";
     if (!ai.autoExplain) return "off";
-    return consentNeeded(store.settings) ? "awaiting_consent" : "queued";
+    return ai.provider ? "queued" : "no_provider";
+  };
+  const aiStart = (): AiPassStatus["state"] => {
+    const planned = aiPlanned();
+    return planned === "queued" && consentNeeded(store.settings) ? "awaiting_consent" : planned;
   };
 
   // A finished scan updates its repository, and lanes that didn't finish carry findings forward
@@ -133,64 +152,72 @@ export function scansApi(ctx: FakeContext): { api: ScanMethods; resumeWaiting():
     live.set(detail.id, { control, listeners: new Set(), open: true });
   };
 
-  const api: ScanMethods = {
-    async startScan(repoId, body) {
-      const repo = store.repos.find((r) => r.id === repoId);
-      if (!repo) return ctx.fail(404, "not_found", "That repository isn't saved any more.");
-      if (repo.kind === "upload" && repo.lastScan) {
-        return ctx.fail(409, "reupload_required", "Pick the folder again to scan it again.");
-      }
-      const running = store.scans.some(
-        (s) => s.repoId === repoId && (s.status === "queued" || s.status === "running"),
-      );
-      if (running) {
-        return ctx.fail(409, "scan_in_progress", "This repository is already being scanned.");
-      }
-      const id = crypto.randomUUID();
-      const detail: ScanDetail = {
-        id,
-        repoId,
-        status: "queued",
-        trigger: body.trigger,
-        startedAt: new Date().toISOString(),
-        finishedAt: null,
-        source: {
-          kind: repo.kind,
-          label: repo.label,
-          ref: repo.github ? (repo.github.ref ?? repo.github.defaultBranch) : null,
-          commit: repo.lastScan?.source.commit ?? null,
-          history: body.history,
-        },
-        counts: null,
+  const queueScan = async (
+    repoId: string,
+    body: StartScanRequest,
+    fromUpload: boolean,
+  ): Promise<ApiResult<StartScanResponse>> => {
+    const repo = store.repos.find((r) => r.id === repoId);
+    if (!repo) return ctx.fail(404, "not_found", "That repository isn't saved any more.");
+    if (repo.kind === "upload" && repo.lastScan && !fromUpload) {
+      return ctx.fail(409, "reupload_required", "Pick the folder again to scan it again.");
+    }
+    const running = store.scans.some(
+      (s) => s.repoId === repoId && (s.status === "queued" || s.status === "running"),
+    );
+    if (running) {
+      return ctx.fail(409, "scan_in_progress", "This repository is already being scanned.");
+    }
+    const id = crypto.randomUUID();
+    const detail: ScanDetail = {
+      id,
+      repoId,
+      status: "queued",
+      trigger: body.trigger,
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      source: {
+        kind: repo.kind,
+        label: repo.label,
+        ref: repo.github ? (repo.github.ref ?? repo.github.defaultBranch) : null,
+        commit: repo.lastScan?.source.commit ?? null,
+        history: body.history,
+      },
+      counts: null,
+      error: null,
+      lanes: [],
+      // Threat data is joined when the scan ends, so a queued scan has none yet
+      data: { osv: { mode: store.settings.osv.mode, databaseAt: null }, kev: null, epss: null },
+      repoConfigs: repo.lastScan ? (store.details.get(repo.lastScan.id)?.repoConfigs ?? []) : [],
+      repoConfigsCount: repo.lastScan
+        ? (store.details.get(repo.lastScan.id)?.repoConfigsCount ?? 0)
+        : 0,
+      skipped: [],
+      skippedCount: 0,
+      notes: [],
+      ai: {
+        state: aiPlanned(),
+        provider: store.settings.ai.provider,
+        model: store.settings.ai.model,
+        done: 0,
+        total: (store.units.get(repoId) ?? []).length,
+        declined: 0,
+        failed: 0,
+        remaining: (store.units.get(repoId) ?? []).length,
+        pausedUntil: null,
+        firstUnitId: null,
         error: null,
-        lanes: [],
-        // Threat data is joined when the scan ends, so a queued scan has none yet
-        data: { osv: { mode: store.settings.osv.mode, databaseAt: null }, kev: null, epss: null },
-        repoConfigs: repo.lastScan ? (store.details.get(repo.lastScan.id)?.repoConfigs ?? []) : [],
-        repoConfigsCount: repo.lastScan
-          ? (store.details.get(repo.lastScan.id)?.repoConfigsCount ?? 0)
-          : 0,
-        skipped: [],
-        skippedCount: 0,
-        notes: [],
-        ai: {
-          state: "queued",
-          provider: store.settings.ai.provider,
-          model: store.settings.ai.model,
-          done: 0,
-          total: (store.units.get(repoId) ?? []).length,
-          declined: 0,
-          failed: 0,
-          pausedUntil: null,
-          firstUnitId: null,
-        },
-      };
-      store.details.set(id, detail);
-      store.scans.unshift(toSummary(detail));
-      const verifyUnitId = body.trigger === "verify" ? (store.lastPromptUnitId ?? null) : null;
-      startSim(detail, false, verifyUnitId);
-      return ctx.reply({ scanId: id });
-    },
+      },
+    };
+    store.details.set(id, detail);
+    store.scans.unshift(toSummary(detail));
+    const verifyUnitId = body.trigger === "verify" ? (store.lastPromptUnitId ?? null) : null;
+    startSim(detail, false, verifyUnitId);
+    return ctx.reply({ scanId: id });
+  };
+
+  const api: ScanMethods = {
+    startScan: (repoId, body) => queueScan(repoId, body, false),
 
     async listScans(repoId) {
       return ctx.reply({ scans: store.scans.filter((s) => s.repoId === repoId) });
@@ -279,5 +306,5 @@ export function scansApi(ctx: FakeContext): { api: ScanMethods; resumeWaiting():
     }
   };
 
-  return { api, resumeWaiting };
+  return { api, resumeWaiting, scanUpload: (repoId, body) => queueScan(repoId, body, true) };
 }

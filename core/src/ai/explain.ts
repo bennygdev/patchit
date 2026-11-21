@@ -69,10 +69,13 @@ const INVALID_MESSAGE =
   "The model's answer wasn't in the expected form, twice. Try again, or try another model.";
 
 // Plain words for the user; never the provider's own message or body (DESIGN.md §16.2)
-export function failureMessage(failure: CallFailure): string {
+// The automatic pass waits and tries again by itself; a manual call leaves that to the user
+export function failureMessage(failure: CallFailure, call: "pass" | "manual" = "pass"): string {
   switch (failure.kind) {
     case "rate_limited":
-      return "The provider is limiting requests. patchit will try again later.";
+      return call === "pass"
+        ? "The provider is limiting requests. patchit will try again later."
+        : "The provider is limiting requests. Try again in a minute.";
     case "key_rejected":
       return `The provider rejected the key (${failure.status}). Check it in Settings.`;
     case "no_credit":

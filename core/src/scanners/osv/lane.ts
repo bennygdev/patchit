@@ -59,7 +59,7 @@ export type OsvLaneResult =
       partial: boolean;
       notes: string[];
     }
-  | { state: "not_checked"; reason: string; notParsed: string[] }
+  | { state: "not_checked"; reason: string; notParsed: string[]; nothingToScan: boolean }
   | {
       state: "failed";
       failure: OsvFailure;
@@ -90,7 +90,7 @@ export async function runOsvLane(
   const installed = await verifyInstalled({ pins, tool, platform: host, scannersDir });
   const pin = platformPinFor(pins, tool, host);
   if (installed.state === "not_available") {
-    return { state: "not_checked", reason: installed.message, notParsed: [] };
+    return { state: "not_checked", reason: installed.message, notParsed: [], nothingToScan: false };
   }
   if (installed.state !== "ok") return failed(installed.state, installed.message, "reinstall");
   if (pin === undefined) throw new Error("verified without a pin");
@@ -148,6 +148,8 @@ export function readRun(
         state: "not_checked",
         reason: notParsed.length > 0 ? "no lockfile or manifest could be read" : outcome.reason,
         notParsed,
+        // Exit 128 with nothing unread: the repository has no lockfiles (DESIGN.md §3.7)
+        nothingToScan: notParsed.length === 0,
       };
     case "failed":
       return ran.result.exitCode === 127 && OUTCOMES_127.has(outcome.failure)

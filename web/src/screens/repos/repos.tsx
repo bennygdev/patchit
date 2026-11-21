@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { usePatchRepo, useStartScan } from "@/api/mutations-sources";
 import { useRepos } from "@/api/queries";
 import { Failure, PageHeader } from "@/components/bits";
+import { ForgetRepo } from "@/components/forget-repo";
 import { NewChip, ScanStatusText } from "@/components/signals";
 import { PageSkeleton, QueryFailure } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +13,6 @@ import { Switch } from "@/components/ui/switch";
 import { ago } from "@/lib/format";
 import { href } from "@/lib/nav";
 import { go } from "@/lib/use-route";
-import { ForgetRepo } from "@/screens/repos/forget-repo";
 import { Welcome } from "@/screens/sources/welcome";
 
 const kindIcon = { github: FolderGit2, local: FolderOpen, upload: Upload } as const;
@@ -81,7 +81,7 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
           </label>
         )}
         {repo.kind === "upload" ? (
-          <Button variant="outline" onClick={() => go({ name: "welcome" })}>
+          <Button variant="outline" onClick={() => go({ name: "upload", repoId: repo.id })}>
             <Upload />
             Pick the folder again
           </Button>

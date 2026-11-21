@@ -174,7 +174,7 @@ test("ignoring moves a finding out of Open and renumbers the ranks", async () =>
   parses(createIgnoresResponse, created, "ignores");
   const after = data(await api.listFindings(repoIds.checkout, "latest"));
   assert.equal(after.counts.open, 9);
-  assert.equal(after.findings.find((f) => f.fingerprint === fp.awsKey)?.rank, 2);
+  assert.equal(after.findings.find((f) => f.fingerprint === fp.aws)?.rank, 2);
 });
 
 test("device flow states follow the prototype switch", async () => {

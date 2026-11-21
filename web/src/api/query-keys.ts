@@ -1,3 +1,5 @@
+import type { QueryKey } from "@tanstack/react-query";
+
 // Query keys, nested so invalidating a prefix refreshes everything under it
 export const queryKeys = {
   app: ["app"],
@@ -23,3 +25,7 @@ export const queryKeys = {
   doctor: ["doctor"],
   daily: ["daily"],
 } as const;
+
+export function isUnder(key: QueryKey, prefix: QueryKey): boolean {
+  return prefix.length <= key.length && prefix.every((part, i) => Object.is(part, key[i]));
+}

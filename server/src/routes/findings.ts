@@ -52,6 +52,7 @@ export function findingRoutes(s: Services): ApiRoute[] {
           previousScanId: read.previousScanId,
           baseline: read.baseline,
           counts: read.read.counts,
+          threatAvailable: read.read.threatAvailable,
           findings: read.read.findings.map(toFindingView),
           units: read.read.units.map((u) =>
             unitViewOf(u, scan, read.explanations.get(u.unitId) ?? null),

@@ -92,7 +92,7 @@ export function KeyField({
   optional?: boolean;
 }) {
   const id = useId();
-  const [value, setValue] = useState("");
+  const [filled, setFilled] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
   const setKey = useSetKey();
@@ -106,12 +106,20 @@ export function KeyField({
       className="flex flex-col gap-1.5"
       onSubmit={(e) => {
         e.preventDefault();
-        const trimmed = value.trim();
-        // The field is cleared at once and the mutation reset after, so the key isn't kept
-        setValue("");
-        if (!trimmed) return;
+        // The field is uncontrolled and cleared at once, so the key never sits in React state
+        const form = e.currentTarget;
+        const field = form.elements.namedItem("key");
+        let value = field instanceof HTMLInputElement ? field.value.trim() : "";
+        form.reset();
+        setFilled(false);
+        if (!value) return;
+        const readOnce = () => {
+          const read = value;
+          value = "";
+          return read;
+        };
         setKey.mutate(
-          { name, value: trimmed },
+          { name, readOnce },
           {
             onSuccess: () => {
               setFailure(null);
@@ -130,14 +138,14 @@ export function KeyField({
       <div className="flex gap-2">
         <Input
           id={id}
+          name="key"
           type="password"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => setFilled(e.currentTarget.value.trim() !== "")}
           autoComplete="off"
           spellCheck={false}
           placeholder="Paste the key"
         />
-        <Button type="submit" disabled={!value.trim() || setKey.isPending}>
+        <Button type="submit" disabled={!filled || setKey.isPending}>
           Set
         </Button>
         {replacing && (

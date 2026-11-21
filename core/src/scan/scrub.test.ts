@@ -88,6 +88,7 @@ describe("runScan: stored messages are scrubbed", () => {
         state: "not_checked",
         reason: `nothing at ${ws.tmpRoot}`,
         notParsed: { paths: [], unnamed: 0 },
+        nothingToScan: false,
       },
       tree: {
         state: "done",

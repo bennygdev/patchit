@@ -40,6 +40,7 @@ export function useForgetRepo() {
   return useApiMutation(
     (repoId: string) => api.forgetRepo(repoId),
     () => [k.repos, k.scans, k.githubRepos],
+    { drops: (repoId) => [k.repo(repoId)] },
   );
 }
 

@@ -193,4 +193,37 @@ describe("AI explanations", () => {
     const { scanId } = await scanned(false);
     assert.equal((await scan(scanId)).ai.state, "no_provider");
   });
+
+  test("while the scanners run, the pass says what it will do", async () => {
+    api = await openApi({ files: { "package-lock.json": "{}" } });
+    let open = () => {};
+    api.lanes.hold = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const repoId = await addLocal(api);
+    const states: string[] = [];
+    for (const patch of [{}, OLLAMA, { ai: { autoExplain: false } }]) {
+      await api.call("PATCH", "/api/settings", patch);
+      const res = await api.call("POST", `/api/repos/${repoId}/scans`, {
+        history: false,
+        trigger: "user",
+      });
+      const { scanId } = (await res.json()) as { scanId: string };
+      states.push((await scan(scanId)).ai.state);
+      await api.call("POST", `/api/scans/${scanId}/cancel`, {});
+      await api.s.scans.idle();
+    }
+    open();
+    assert.deepEqual(states, ["no_provider", "queued", "off"]);
+  });
+
+  test("models are listed before a model is picked", async () => {
+    api = await openApi();
+    await api.call("PATCH", "/api/settings", { ai: { provider: "openai-compatible" } });
+    await api.call("PATCH", "/api/settings", { ai: { baseUrl: BASE_URL, model: null } });
+    const listed = await api.call("GET", "/api/ai/models");
+    assert.equal(listed.status, 200);
+    await api.call("PATCH", "/api/settings", { ai: { provider: "gemini" } });
+    assert.equal(await errorCode(await api.call("GET", "/api/ai/models")), "key_missing");
+  });
 });

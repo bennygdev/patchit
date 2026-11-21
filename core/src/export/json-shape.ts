@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { explanation } from "../api/ai.ts";
 import { fingerprint, isoTime, sourceKind, unitId, uuid } from "../api/common.ts";
-import { findingView, TITLE_MAX } from "../api/findings.ts";
+import { findingView, TITLE_MAX, threatAvailable } from "../api/findings.ts";
 import { githubOwner, githubRepoName, gitRef, repoLabel } from "../api/repos.ts";
 import { laneStatus, scanData, scanSummary } from "../api/scans.ts";
 
@@ -25,9 +25,7 @@ export type ExportRepo = z.infer<typeof exportRepo>;
 
 export const exportScan = scanSummary.extend({ lanes: z.array(laneStatus).max(4) });
 
-export const exportData = scanData.extend({
-  threatAvailable: z.strictObject({ kev: z.boolean(), epss: z.boolean() }),
-});
+export const exportData = scanData.extend({ threatAvailable });
 
 // DESIGN.md §15.1: AI output is kept, marked as untrusted
 export const exportAi = explanation.extend({ untrusted: z.literal(true) });

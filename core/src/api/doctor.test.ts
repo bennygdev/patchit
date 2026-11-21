@@ -28,6 +28,7 @@ const report = {
   dataDir: "C:\\Users\\sam\\AppData\\Local\\patchit",
   keyStore: { backend: "keychain", available: true, message: null },
   corruptFiles: [],
+  newerFiles: [],
 };
 
 test("a doctor report parses, and refuses unknown fields", () => {

@@ -14,11 +14,13 @@ export function usePatchSettings() {
   );
 }
 
-// DESIGN.md §11.3: keys are write-only; gcTime 0 drops the mutation (and the value) once reset
+// DESIGN.md §11.3: keys are write-only. Like the GitHub token, the value comes from a one-shot
+// reader, so the mutation cache never holds it; gcTime 0 drops the mutation once reset
 export function useSetKey() {
   const api = useApi();
   return useApiMutation(
-    ({ name, value }: { name: SettableKeyName; value: string }) => api.setKey(name, value),
+    ({ name, readOnce }: { name: SettableKeyName; readOnce: () => string }) =>
+      api.setKey(name, readOnce()),
     () => [k.apiKeys, k.ai],
     { gcTime: 0 },
   );

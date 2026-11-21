@@ -26,7 +26,7 @@ export function PatForm({ onConnected }: { onConnected: (warning: string | null)
           token = "";
           return value;
         };
-        connect.mutate(readOnce, { onSuccess: (r) => onConnected(r.warning ?? null) });
+        connect.mutate(readOnce, { onSuccess: (r) => onConnected(r.warning) });
       }}
     >
       <Label htmlFor={id}>Fine-grained personal access token</Label>

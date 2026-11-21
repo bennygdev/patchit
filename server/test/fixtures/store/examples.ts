@@ -146,6 +146,7 @@ export function scanExample(
         reason: null,
         error: null,
         notParsed: [],
+        notParsedUnnamed: 0,
         startedAt: "2026-11-10T00:00:10Z",
         finishedAt: "2026-11-10T00:00:40Z",
       },

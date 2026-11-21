@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ScanEvent } from "@patchit/core/api/events";
+import type { ScanDetail } from "@patchit/core/api/scans";
 import type { ApiResult, StreamState } from "../client.ts";
 import { clientFailure } from "../failure.ts";
 import { type EventSourceLike, MAX_QUIET_ERRORS, type StreamDeps, watchEvents } from "./events.ts";
@@ -34,10 +35,12 @@ const snapshot = {
     total: 0,
     declined: 0,
     failed: 0,
+    remaining: 0,
     pausedUntil: null,
     firstUnitId: null,
+    error: null,
   },
-};
+} satisfies ScanDetail;
 
 class FakeSource implements EventSourceLike {
   readyState = 0;

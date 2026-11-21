@@ -114,7 +114,7 @@ export function ScanRun({ scanId }: { scanId: string }) {
   const lanes = shownLanes(scan);
   const aiMoving = ["queued", "running", "paused_rate_limit"].includes(scan.ai.state);
   const againButton = upload ? (
-    <Button variant="outline" onClick={() => go({ name: "welcome" })}>
+    <Button variant="outline" onClick={() => go({ name: "upload", repoId: scan.repoId })}>
       Upload again
     </Button>
   ) : (

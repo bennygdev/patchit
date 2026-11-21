@@ -15,6 +15,7 @@ test("every route survives a round trip through the hash", () => {
     { name: "scan", scanId: repoId },
     { name: "findings", repoId, fingerprint: null },
     { name: "findings", repoId, fingerprint },
+    { name: "upload", repoId },
   ];
   for (const route of routes) assert.deepEqual(parseHash(href(route)), route);
 });

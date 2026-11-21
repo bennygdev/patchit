@@ -66,6 +66,8 @@ export const laneStatus = z.strictObject({
     })
     .nullable(),
   notParsed: z.array(repoPath),
+  // Files the scanner skipped without naming them (DESIGN.md §5.7)
+  notParsedUnnamed: z.int().min(0),
   startedAt: isoTime.nullable(),
   finishedAt: isoTime.nullable(),
 });
@@ -81,9 +83,9 @@ export const aiPassStatus = z.strictObject({
   failed: z.int().min(0),
   pausedUntil: isoTime.nullable(),
   firstUnitId: unitId.nullable(),
-  // Why a pass stopped or failed, and the units still to go; the server always sends both
-  error: apiErrorBody.nullable().optional(),
-  remaining: z.int().min(0).optional(),
+  // Why a pass stopped or failed, and the units still to go
+  error: apiErrorBody.nullable(),
+  remaining: z.int().min(0),
 });
 export type AiPassStatus = z.infer<typeof aiPassStatus>;
 

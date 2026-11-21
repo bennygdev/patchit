@@ -28,8 +28,10 @@ const queued: ScanDetail = {
     total: 0,
     declined: 0,
     failed: 0,
+    remaining: 0,
     pausedUntil: null,
     firstUnitId: null,
+    error: null,
   },
 };
 
@@ -43,6 +45,7 @@ const lane = (name: LaneStatus["lane"], state: LaneStatus["state"]): LaneStatus 
   reason: null,
   error: null,
   notParsed: [],
+  notParsedUnnamed: 0,
   startedAt: null,
   finishedAt: null,
 });

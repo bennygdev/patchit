@@ -46,9 +46,10 @@ function osvOutcome(result: OsvLaneResult): LaneOutcome {
         findings: result.findings,
         partial: result.partial,
         notParsed: result.notParsed,
+        notParsedUnnamed: 0,
       };
     case "not_checked":
-      return { state: "not_checked", reason: result.reason, notParsed: result.notParsed };
+      return { ...result, notParsedUnnamed: 0 };
     case "failed":
       return {
         state: "failed",
@@ -65,7 +66,8 @@ function osvOutcome(result: OsvLaneResult): LaneOutcome {
 function betterleaksOutcome(lane: BetterleaksLane, dates: Map<string, string>): Ran {
   if (lane.state === "cancelled") return { outcome: lane, notes: [] };
   if (lane.state === "not_checked") {
-    return { outcome: { state: "not_checked", reason: lane.reason, notParsed: [] }, notes: [] };
+    const outcome = { ...lane, notParsed: [], notParsedUnnamed: 0, nothingToScan: false };
+    return { outcome, notes: [] };
   }
   for (const [commit, at] of Object.entries(lane.commitDates)) dates.set(commit, at);
   if (lane.state === "done") {
@@ -74,6 +76,7 @@ function betterleaksOutcome(lane: BetterleaksLane, dates: Map<string, string>): 
       findings: lane.findings,
       partial: false,
       notParsed: [],
+      notParsedUnnamed: 0,
     };
     return { outcome, notes: lane.notes };
   }
@@ -138,7 +141,13 @@ export async function runLanes(ctx: LaneContext): Promise<LaneResults> {
 
   const source = historySource(ctx);
   if (typeof source === "string") {
-    const outcome: LaneOutcome = { state: "not_checked", reason: source, notParsed: [] };
+    const outcome: LaneOutcome = {
+      state: "not_checked",
+      reason: source,
+      notParsed: [],
+      notParsedUnnamed: 0,
+      nothingToScan: false,
+    };
     board.finish("betterleaks-history", outcome);
     results.outcomes.set("betterleaks-history", outcome);
   }

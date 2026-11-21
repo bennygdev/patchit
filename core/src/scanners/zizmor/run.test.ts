@@ -83,6 +83,7 @@ test("exit 3 with a broken file is not checked, with the file named", async () =
     state: "not_checked",
     reason: "no workflow file could be parsed",
     notParsed: { paths: [".github/workflows/broken.yml"], unnamed: 0 },
+    nothingToScan: false,
   });
 });
 
@@ -95,6 +96,7 @@ test("no build, no install, a changed binary or a bad root never runs zizmor", a
     state: "not_checked",
     reason: "No zizmor build for Windows on Arm.",
     notParsed: { paths: [], unnamed: 0 },
+    nothingToScan: false,
   });
   const missing = await runZizmor(request({ scannersDir: join(root, "none"), runner }));
   assert.deepEqual(

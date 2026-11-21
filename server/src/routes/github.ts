@@ -121,6 +121,7 @@ export function githubRoutes(s: Services): ApiRoute[] {
           installations: listed.installations,
           repos: listed.repos.map((r) => ({ ...r, repoId: savedId(r.owner, r.name) })),
           truncated: listed.truncated,
+          skipped: listed.skipped,
         };
         // GitHub's answer was checked field by field; this makes sure the shape still holds
         const checked = githubReposResponse.safeParse(answer);

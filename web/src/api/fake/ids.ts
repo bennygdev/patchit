@@ -2,7 +2,7 @@
 export const repoIds = {
   checkout: "6acab32a-9a1c-4f01-b754-62db46c29f61",
   invoices: "93fc78e5-003b-4f04-b4c2-9e3475437a1a",
-  tokens: "2edaf7ab-9475-4aff-8276-1323d745b3b7",
+  design: "2edaf7ab-9475-4aff-8276-1323d745b3b7",
 } as const;
 
 export const scanIds = {
@@ -12,7 +12,7 @@ export const scanIds = {
   checkoutCancelled: "f6f23707-9609-4ddf-a46f-8090864fcfb9",
   checkoutFirst: "47f5759c-80f2-44c1-9f27-2619a07b6a8a",
   invoicesLatest: "e30d3b2b-2eb8-4b3a-b874-0b0c79cca283",
-  tokensLatest: "9734d677-a69c-4d51-9319-188537662cd0",
+  designLatest: "9734d677-a69c-4d51-9319-188537662cd0",
 } as const;
 
 export const ignoreIds = {
@@ -31,9 +31,9 @@ export const fp = {
   debugColors: "cf7cd51eab7fa3183acf7228d2df691f07352e55667f2e7f9b3e453ba33ac6bc",
   redirects: "6c0fece25ec8b38ac443b638b07e4616db687a376ce0d0c6fd0a03f6948b3b0b",
   // secret: ["secret", <rule>, <path>, <redacted match>, "0"]
-  awsKey: "38cf040f4046892e7c7fe9bd8d4a846a69edd2dee9de9bd2ff30aa73a25fc7d7",
+  aws: "38cf040f4046892e7c7fe9bd8d4a846a69edd2dee9de9bd2ff30aa73a25fc7d7",
   slackHook: "e56fb32267627f02e0ec5dcba4a9f35e43301ed13aa9739bde230354a462d545",
-  fixtureKey: "a2ba1dfb2bebb7e3aef2c5d7854791b376f274bf899c8bd477e7a2d2e0d33e14",
+  fixtureHook: "a2ba1dfb2bebb7e3aef2c5d7854791b376f274bf899c8bd477e7a2d2e0d33e14",
   // workflow: ["workflow", <rule>, <path>, <anchor>]
   injection: "b89031338579ee87c74dbb71f789334c1d30a17532777c5f490c2fee1ef625aa",
   artipacked: "03e7f8461126923eb5c70ce9f8452a794d0515bcdf2be564f4a278d7d6b700ed",
@@ -45,7 +45,7 @@ export const fp = {
 export const units = {
   malicious: { id: "b043f9f143254c55", key: "package:npm:colors-palette-js@3.0.1" },
   kev: { id: "05d25480b2d4bb64", key: "package:npm:tar-stream-lite@2.2.0" },
-  awsKey: { id: "6f72b85de05ae695", key: "file:scripts/seed-staging.ts" },
+  aws: { id: "6f72b85de05ae695", key: "file:scripts/seed-staging.ts" },
   fixture: { id: "b5c5bb4d6c4ea198", key: "file:test/fixtures/payment-webhook.json" },
   yaml: { id: "f11c44320d5e984c", key: "package:npm:yaml-deep-merge@1.4.2" },
   release: { id: "d3df90c45daec047", key: "file:.github/workflows/release.yml" },

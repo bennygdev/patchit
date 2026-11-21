@@ -35,6 +35,8 @@ const MESSAGES: Record<LocalPathProblem, string> = {
   not_folder: "That path is a file. Pick a folder.",
   not_readable: "patchit can't read that folder. Check its permissions.",
   outside_roots: "Only folders under the mounted /src can be scanned. Mount the folder there.",
+  network_path:
+    "patchit scans folders on this computer only. Copy the folder to a local drive, then type that path.",
 };
 
 const invalidPath = (problem: LocalPathProblem): InvalidPath => ({
@@ -58,11 +60,19 @@ async function withinRoots(real: string, roots: readonly string[]): Promise<bool
   return false;
 }
 
+// DESIGN.md §6.3: on Windows, touching a UNC or device path (\\host\share, //host/share) contacts
+// that host and sends the user's NTLM credentials, so it's refused before any file call
+export function isNetworkPath(p: string, platform: NodeJS.Platform): boolean {
+  return platform === "win32" && /^[\\/]{2}/.test(p);
+}
+
 // DESIGN.md §6.3: the real path is what's checked against the roots, and what's stored
 export async function resolveLocalFolder(
   input: string,
   roots: readonly string[] | null,
+  platform: NodeJS.Platform = process.platform,
 ): Promise<LocalResolve> {
+  if (isNetworkPath(input, platform)) return invalid("network_path");
   if (!path.isAbsolute(input)) return invalid("not_absolute");
   let real: string;
   try {
@@ -70,6 +80,8 @@ export async function resolveLocalFolder(
   } catch (error) {
     return invalid(UNREADABLE.has(errnoCode(error) ?? "") ? "not_readable" : "not_found");
   }
+  // A mapped network drive resolves to its UNC path, so it's never scanned or stored
+  if (isNetworkPath(real, platform)) return invalid("network_path");
   if (roots !== null && !(await withinRoots(real, roots))) return invalid("outside_roots");
   try {
     if (!(await stat(real)).isDirectory()) return invalid("not_folder");

@@ -28,7 +28,7 @@ import { RiskTab } from "@/screens/results/risk-tab";
 
 function osvLink(id: string) {
   return /^(GHSA|CVE|MAL|PYSEC|RUSTSEC|GO)-/.test(id)
-    ? `https://osv.dev/vulnerability/${id}`
+    ? `https://osv.dev/vulnerability/${encodeURIComponent(id)}`
     : null;
 }
 

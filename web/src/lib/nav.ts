@@ -2,6 +2,8 @@
 export type Route =
   | { name: "repos" }
   | { name: "welcome" }
+  // DESIGN.md §16.8: an uploaded repository is scanned again by picking its folder again
+  | { name: "upload"; repoId: string }
   | { name: "github" }
   | { name: "findings"; repoId: string; fingerprint: string | null }
   | { name: "scans" }
@@ -25,6 +27,7 @@ export function parseHash(hash: string): Route {
   }
   if (first === "repos" && id && UUID.test(id)) {
     if (parts.length === 2) return { name: "findings", repoId: id, fingerprint: null };
+    if (sub === "upload" && parts.length === 3) return { name: "upload", repoId: id };
     if (sub === "findings" && fingerprint && FINGERPRINT.test(fingerprint) && parts.length === 4) {
       return { name: "findings", repoId: id, fingerprint };
     }
@@ -43,6 +46,8 @@ export function href(route: Route): string {
       return `#/${route.name}`;
     case "scan":
       return `#/scans/${route.scanId}`;
+    case "upload":
+      return `#/repos/${route.repoId}/upload`;
     case "findings":
       return route.fingerprint
         ? `#/repos/${route.repoId}/findings/${route.fingerprint}`

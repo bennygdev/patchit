@@ -121,6 +121,7 @@ for (const os of ["linux", "windows"] as const) {
       state: "not_checked",
       reason: NONE_PARSED,
       notParsed: { paths: [".github/workflows/broken.yml"], unnamed: 0 },
+      nothingToScan: false,
     });
   });
 }
@@ -162,6 +163,7 @@ test("a repo with no workflows is not checked, and nothing is listed", async () 
     state: "not_checked",
     reason: "no workflows, actions, Dependabot or pre-commit files",
     notParsed: { paths: [], unnamed: 0 },
+    nothingToScan: true,
   });
 });
 

@@ -150,6 +150,7 @@ describe("captured from OSV-Scanner v2.7.1", () => {
         state: "not_checked",
         reason: "no lockfiles or manifests found",
         notParsed: [],
+        nothingToScan: true,
       });
     }
   });
@@ -164,6 +165,7 @@ describe("captured from OSV-Scanner v2.7.1", () => {
         state: "not_checked",
         reason: "no lockfile or manifest could be read",
         notParsed: ["broken/pnpm-lock.yaml"],
+        nothingToScan: false,
       });
     }
   });

@@ -37,6 +37,7 @@ export async function runZizmor(req: ZizmorRequest): Promise<ZizmorLane> {
       state: "not_checked",
       reason: installed.message,
       notParsed: { paths: [], unnamed: 0 },
+      nothingToScan: false,
     };
   }
   if (installed.state !== "ok") {

@@ -3,6 +3,9 @@ import { describe, test } from "node:test";
 import { credentialUrl, fakeSecret } from "../../test/fixtures/secrets.ts";
 import { maskLine } from "./mask.ts";
 
+// Built from parts, so this file holds no line shaped like a URL with credentials
+const MASKED = "[REDACTED:url-credentials]";
+
 describe("maskLine", () => {
   test("emails, IPv4 and IPv6 addresses, and URL credentials", () => {
     const cases: [string, string][] = [
@@ -14,11 +17,11 @@ describe("maskLine", () => {
       ["v4 tail 64:ff9b::198.51.100.7.", "v4 tail [IP]."],
       [
         credentialUrl("https", "user", "p@ss", "db.example.com/x"),
-        "https://[REDACTED:url-credentials]@db.example.com/x",
+        `https://${MASKED}@db.example.com/x`,
       ],
       [
         fakeSecret("git+ssh://git", "@github.com/o/r.git"),
-        "git+ssh://[REDACTED:url-credentials]@github.com/o/r.git",
+        `git+ssh://${MASKED}@github.com/o/r.git`,
       ],
     ];
     for (const [input, expected] of cases) assert.equal(maskLine(input), expected, input);

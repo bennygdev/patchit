@@ -57,7 +57,7 @@ export function GithubRepos() {
       />
     );
   }
-  const { installations, repos, truncated } = list.data;
+  const { installations, repos, truncated, skipped } = list.data;
   const byToken = github?.method === "pat";
   const installUrl = github?.installUrl ?? null;
 
@@ -110,6 +110,12 @@ export function GithubRepos() {
             <RepoRow key={repo.fullName} repo={repo} />
           ))}
         </ul>
+      )}
+      {skipped > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {skipped === 1 ? "1 entry" : `${skipped} entries`} from GitHub had a name or shape patchit
+          doesn't accept, so {skipped === 1 ? "it isn't" : "they aren't"} listed.
+        </p>
       )}
       {truncated && (
         <p className="text-sm text-muted-foreground">

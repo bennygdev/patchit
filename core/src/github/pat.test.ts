@@ -25,7 +25,9 @@ test("a PAT is checked with GET /user and the repository list, then stored", asy
   h.github.patRepos = [repo("sam-lee", "notes")];
   const result = await connect(`  ${PAT}\n`);
   assert.deepEqual(result, { ok: true, login: "sam-lee", warning: null });
-  assert.ok(result.ok && patResponse.safeParse({ login: result.login }).success);
+  assert.ok(
+    result.ok && patResponse.safeParse({ login: result.login, warning: result.warning }).success,
+  );
   assert.deepEqual(
     h.github.requests.map((r) => r.url),
     ["https://api.github.com/user", "https://api.github.com/user/repos?per_page=1"],

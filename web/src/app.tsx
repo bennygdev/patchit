@@ -6,6 +6,7 @@ import { ScanList } from "@/screens/results/scan-list";
 import { ScanRun } from "@/screens/results/scan-run";
 import { Settings } from "@/screens/settings/settings";
 import { ConnectGithub } from "@/screens/sources/connect-github";
+import { UploadAgain } from "@/screens/sources/upload-again";
 import { Welcome } from "@/screens/sources/welcome";
 
 export function App() {
@@ -14,6 +15,7 @@ export function App() {
     <AppShell route={route}>
       {route.name === "repos" && <Repos />}
       {route.name === "welcome" && <Welcome />}
+      {route.name === "upload" && <UploadAgain key={route.repoId} repoId={route.repoId} />}
       {route.name === "github" && <ConnectGithub />}
       {route.name === "findings" && (
         <Findings repoId={route.repoId} fingerprint={route.fingerprint} />

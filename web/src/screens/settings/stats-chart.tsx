@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { formatDate, formatDateTime, formatTime } from "@/lib/format";
+import { formatDate, formatDateTime, formatTime, plural } from "@/lib/format";
 import { nearest, plot } from "@/screens/settings/stats-geometry";
 
 const TOP = 8;
@@ -41,8 +41,10 @@ function useWidth(ref: RefObject<HTMLDivElement | null>): number {
 }
 
 function readout(p: Point): string {
-  const parts = TIERS.filter(([tier]) => p.open[tier] > 0).map(
-    ([tier, label]) => `${p.open[tier]} ${label.toLowerCase()}`,
+  const parts = TIERS.filter(([tier]) => p.open[tier] > 0).map(([tier, label]) =>
+    tier === "leaked_secret"
+      ? plural(p.open[tier], "leaked secret")
+      : `${p.open[tier]} ${label.toLowerCase()}`,
   );
   return `${formatDateTime(p.at)}: ${p.open.total} open${parts.length ? ` (${parts.join(", ")})` : ""}`;
 }

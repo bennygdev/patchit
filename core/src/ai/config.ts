@@ -45,6 +45,9 @@ export type ResolvedAi = {
   readonly trainsOnInput: boolean;
 };
 
+// The provider and its address, without a model: enough to list the provider's models
+export type ResolvedEndpoint = Pick<ResolvedAi, "provider" | "spec" | "baseUrl">;
+
 export type KeySource = Pick<KeyStore, "use" | "compatibleBaseUrl">;
 
 function configuredBaseUrl(
@@ -73,28 +76,41 @@ function configuredBaseUrl(
     : aiFailure("provider_not_configured", checked.reason);
 }
 
+const NO_PROVIDER = "Pick an AI provider in Settings first.";
+
+// DESIGN.md §10.11: the models list needs the provider and its address, not a model
+export function resolveEndpoint(
+  ai: AiSettings,
+  mode: RunMode,
+  keys: Pick<KeySource, "compatibleBaseUrl">,
+): AiResult<ResolvedEndpoint> {
+  if (ai.provider === null) return aiFailure("provider_not_configured", NO_PROVIDER);
+  const baseUrl = configuredBaseUrl(ai.provider, ai, mode, keys);
+  if (!baseUrl.ok) return baseUrl;
+  return {
+    ok: true,
+    value: { provider: ai.provider, spec: PROVIDERS[ai.provider], baseUrl: baseUrl.value },
+  };
+}
+
 // DESIGN.md §10.6: nothing is preselected, so no provider means nothing can be sent
 export function resolveAi(
   ai: AiSettings,
   mode: RunMode,
   keys: Pick<KeySource, "compatibleBaseUrl">,
 ): AiResult<ResolvedAi> {
-  if (ai.provider === null) {
-    return aiFailure("provider_not_configured", "Pick an AI provider in Settings first.");
-  }
+  if (ai.provider === null) return aiFailure("provider_not_configured", NO_PROVIDER);
   if (ai.model === null)
     return aiFailure("provider_not_configured", "Pick a model in Settings first.");
-  const baseUrl = configuredBaseUrl(ai.provider, ai, mode, keys);
-  if (!baseUrl.ok) return baseUrl;
+  const endpoint = resolveEndpoint(ai, mode, keys);
+  if (!endpoint.ok) return endpoint;
   return {
     ok: true,
     value: {
-      provider: ai.provider,
-      spec: PROVIDERS[ai.provider],
+      ...endpoint.value,
       model: ai.model,
       fallbackModel: ai.fallbackModel,
-      baseUrl: baseUrl.value,
-      trainsOnInput: trainsOnInput(ai.provider, ai),
+      trainsOnInput: trainsOnInput(endpoint.value.provider, ai),
     },
   };
 }
@@ -102,7 +118,7 @@ export function resolveAi(
 // DESIGN.md §11.3: use() only here, for the adapter. The compatible key is optional, but a key set
 // for another address is unusable, never sent to this one (§10.1)
 export async function loadKey(
-  resolved: ResolvedAi,
+  resolved: ResolvedEndpoint,
   keys: KeySource,
 ): Promise<AiResult<string | null>> {
   const name = resolved.spec.keyName;

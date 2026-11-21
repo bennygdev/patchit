@@ -2,7 +2,7 @@ import { Play, Sparkles, Undo2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSetBaseline, useUnresolve } from "@/api/mutations-results";
 import { useStartScan } from "@/api/mutations-sources";
-import { useDoctor, useFindings, useRepo, useRepoScans } from "@/api/queries";
+import { useFindings, useRepo, useRepoScans } from "@/api/queries";
 import { Blankslate, Failure, PageHeader } from "@/components/bits";
 import { ExportMenu } from "@/components/export-menu";
 import { PageSkeleton, QueryFailure } from "@/components/states";
@@ -54,7 +54,6 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
   const startScan = useStartScan();
   const setBaseline = useSetBaseline();
   const unresolve = useUnresolve();
-  const doctor = useDoctor();
   const repoScans = useRepoScans(repoId);
   const [resolved, setResolved] = useState<string[]>([]);
   const [tab, setTab] = useState<Tab>("open");
@@ -108,10 +107,9 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
   if (!data) return null;
 
   const actionError = startScan.error ?? setBaseline.error ?? unresolve.error;
-  const threat = doctor.data?.threat;
-  // DESIGN.md §3.5: with no threat data at all, tiers 2 and 4 can't be worked out
-  const noThreat =
-    threat !== undefined && (threat.kev.fetchedAt === null || threat.epss.fetchedAt === null);
+  // DESIGN.md §3.5: without KEV or EPSS data, tiers 2 and 4 can't be worked out
+  const { kev, epss } = data.threatAvailable;
+  const missingThreat = !kev && !epss ? "KEV and EPSS" : !kev ? "KEV" : !epss ? "EPSS" : null;
   const newCount = data.findings.filter((f) => f.rank !== null && f.newSinceLast).length;
   const undoResolved = () =>
     Promise.all(resolved.map((fingerprint) => unresolve.mutateAsync({ repoId, fingerprint })))
@@ -159,9 +157,9 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
         }
       />
 
-      {noThreat && (
+      {missingThreat && (
         <p className="mb-4 rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm">
-          KEV and EPSS not available, so findings are ranked by the other signals. Refresh the
+          {missingThreat} not available, so findings are ranked by the other signals. Refresh the
           threat data in Settings.
         </p>
       )}

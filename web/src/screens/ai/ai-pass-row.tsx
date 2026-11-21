@@ -11,7 +11,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { useResumeAi, useStopAi } from "@/api/mutations-sources";
 import { useProviders } from "@/api/queries";
-import { Failure } from "@/components/bits";
+import { Failure, ProgressBar } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/format";
 import { href } from "@/lib/nav";
@@ -22,7 +22,6 @@ import {
   passActions,
   passProgress,
   passText,
-  remainingOf,
 } from "@/screens/ai/pass-text";
 
 function icon(state: AiPassStatus["state"]): ReactNode {
@@ -38,9 +37,10 @@ function icon(state: AiPassStatus["state"]): ReactNode {
 
 // The AI pass, one row under the scanners (DESIGN.md §10.7); onChanged follows the stream again
 export function AiPassRow({ scan, onChanged }: { scan: ScanDetail; onChanged: () => void }) {
-  // Until the scanners finish, the server's pass is a placeholder that hasn't started
-  const scanning = scan.status === "queued" || scan.status === "running";
-  const ai: AiPassStatus = scanning ? { ...scan.ai, state: "queued", total: 0 } : scan.ai;
+  // DESIGN.md §10.7: while the scanners run, a queued pass waits for them to finish
+  const waiting =
+    (scan.status === "queued" || scan.status === "running") && scan.ai.state === "queued";
+  const { ai } = scan;
   const [consentOpen, setConsentOpen] = useState(false);
   const providers = useProviders();
   const stop = useStopAi();
@@ -50,7 +50,7 @@ export function AiPassRow({ scan, onChanged }: { scan: ScanDetail; onChanged: ()
   const afterward = { onSuccess: onChanged };
   const providerName = providers.data?.providers.find((p) => p.id === ai.provider)?.name;
   const progress = passProgress(ai);
-  const remaining = remainingOf(ai);
+  const remaining = ai.remaining;
 
   const buttons: Record<ReturnType<typeof passActions>[number], ReactNode> = {
     review: (
@@ -120,19 +120,16 @@ export function AiPassRow({ scan, onChanged }: { scan: ScanDetail; onChanged: ()
             )}
           </p>
           <p className="text-sm text-muted-foreground" aria-live="polite">
-            {scanning ? "Queued, after the scanners" : passText(ai, formatTime)}
+            {waiting ? "Queued, after the scanners" : passText(ai, formatTime)}
           </p>
-          {progress !== null && (
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full origin-left bg-primary transition-transform"
-                style={{ transform: `scaleX(${progress})` }}
-              />
+          {progress !== null && !waiting && (
+            <div className="mt-2">
+              <ProgressBar value={progress.done} max={progress.total} label="AI explanations" />
             </div>
           )}
         </div>
         <div className="flex w-full flex-wrap items-start gap-2 pl-8 empty:hidden sm:w-auto sm:shrink-0 sm:pl-0">
-          {!scanning && passActions(ai).map((a) => buttons[a])}
+          {!waiting && passActions(ai).map((a) => buttons[a])}
         </div>
       </div>
       {failure && <Failure failure={failure} />}
