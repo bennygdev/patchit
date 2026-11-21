@@ -17,7 +17,7 @@ import {
   valueFailure,
 } from "./failures.ts";
 import { type ManagedOptions, readManagedKeys } from "./managed.ts";
-import { compatibleEntry, type GithubToken, githubToken, parseStored } from "./stored.ts";
+import { compatibleEntryFor, type GithubToken, githubToken, parseStored } from "./stored.ts";
 import { checkKeyValue } from "./value.ts";
 
 export type KeyState = Omit<KeyStatus, "name">;
@@ -56,6 +56,8 @@ const MANAGED_SOURCES: readonly KeySource[] = ["env", "secret_file"];
 
 export async function openKeyStore(options: KeyStoreOptions): Promise<KeyStore> {
   const managed = await readManagedKeys(options);
+  const urlMode = { mode: options.mode };
+  const compatibleEntry = compatibleEntryFor(urlMode);
   // DESIGN.md §11.2: the keychain in npx mode, memory in Docker mode, never the other way round
   const backend = options.mode === "docker" ? createMemoryBackend() : options.keychain;
 
@@ -148,7 +150,7 @@ export async function openKeyStore(options: KeyStoreOptions): Promise<KeyStore> 
 
     const baseUrl = binding?.baseUrl ?? null;
     if (baseUrl === null) return noBaseUrlFailure(false);
-    const url = checkCompatibleBaseUrl(baseUrl);
+    const url = checkCompatibleBaseUrl(baseUrl, urlMode);
     if (!url.ok) return badBaseUrlFailure(url.reason);
     if (managed.compatibleBaseUrl !== null && baseUrl !== managed.compatibleBaseUrl) {
       return baseUrlFixedFailure();

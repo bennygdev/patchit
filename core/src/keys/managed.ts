@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { join } from "node:path";
-import { type KeyName, keyName } from "../api/common.ts";
+import { type KeyName, keyName, type RunMode } from "../api/common.ts";
 import { checkCompatibleBaseUrl } from "../net/urls.ts";
 import { COMPATIBLE_BASE_URL_VAR, EXTERNAL_NAMES, SECRET_FILE_MAX_BYTES } from "./names.ts";
 import { checkKeyValue, VALUE_PROBLEM_TEXT } from "./value.ts";
@@ -18,6 +18,8 @@ export type ManagedKeys = {
 export type ManagedOptions = {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly secretsDir: string | null;
+  // DESIGN.md §10.1: host.docker.internal only in Docker; npx when left out
+  readonly mode?: RunMode;
 };
 
 type FileRead =
@@ -51,7 +53,7 @@ export async function readManagedKeys(options: ManagedOptions): Promise<ManagedK
     }
   }
 
-  const compatibleBaseUrl = readCompatibleBaseUrl(options.env, problems);
+  const compatibleBaseUrl = readCompatibleBaseUrl(options, problems);
   if (keys.has("openai-compatible") && compatibleBaseUrl === null) {
     problems.push(
       `The openai-compatible key is used only with ${COMPATIBLE_BASE_URL_VAR}, which isn't set.`,
@@ -60,10 +62,10 @@ export async function readManagedKeys(options: ManagedOptions): Promise<ManagedK
   return { keys, compatibleBaseUrl, problems };
 }
 
-function readCompatibleBaseUrl(env: ManagedOptions["env"], problems: string[]): string | null {
-  const raw = env[COMPATIBLE_BASE_URL_VAR]?.trim() ?? "";
+function readCompatibleBaseUrl(options: ManagedOptions, problems: string[]): string | null {
+  const raw = options.env[COMPATIBLE_BASE_URL_VAR]?.trim() ?? "";
   if (raw === "") return null;
-  const checked = checkCompatibleBaseUrl(raw);
+  const checked = checkCompatibleBaseUrl(raw, { mode: options.mode ?? "npx" });
   if (checked.ok) return raw;
   problems.push(`${COMPATIBLE_BASE_URL_VAR} was ignored: ${checked.reason}`);
   return null;

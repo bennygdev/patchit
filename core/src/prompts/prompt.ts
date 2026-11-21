@@ -3,7 +3,7 @@ import { PROMPT_MAX_CHARS, type PromptResponse } from "../api/prompts.ts";
 import { type AdvisoryDetail, advisoriesOf, advisoryPart } from "./advisories.ts";
 import { analysisBlock } from "./analysis.ts";
 import { checksBlock } from "./checks.ts";
-import { excerptPart } from "./excerpts.ts";
+import { excerptPart, unitExcerpt } from "./excerpts.ts";
 import { findingsBlock } from "./findings-block.ts";
 import { own, type PromptFinding, type PromptInput } from "./inputs.ts";
 import { REPORT_BLOCK, RULES_BLOCK } from "./rules.ts";
@@ -72,7 +72,7 @@ function render(input: PromptInput, all: readonly PromptFinding[], level: Level)
   cut.push(...adv.cut);
   const excerpt =
     input.unit.kind === "file"
-      ? excerptPart(path, own(input.scan.excerpts, path), listed, input.secretLines)
+      ? excerptPart(path, unitExcerpt(input.scan.excerpts, all), listed, input.secretLines)
       : { blocks: [], note: null, cut: [] };
   if (!level.excerpts && excerpt.blocks.length > 0) cut.push("excerpts");
   else cut.push(...excerpt.cut);

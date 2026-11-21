@@ -1,11 +1,11 @@
-import { repoPath, unitId } from "@patchit/core/api/common";
+import { passState } from "@patchit/core/ai/pass/state";
+import { repoPath } from "@patchit/core/api/common";
 import { advisoryRecord, target } from "@patchit/core/api/findings";
-import { aiPassStatus, scanDetail } from "@patchit/core/api/scans";
+import { scanDetail } from "@patchit/core/api/scans";
 import { storedFinding } from "@patchit/core/findings/schema";
 import { z } from "zod";
 
 export const EXCERPT_TEXT_MAX = 100_000;
-export const MAX_PASS_LIMIT = 1_000_000;
 
 const line = z.int().positive();
 
@@ -19,11 +19,8 @@ export const storedExcerpt = z.union([
 ]);
 export type StoredExcerpt = z.infer<typeof storedExcerpt>;
 
-// DESIGN.md §10.7: the pass state survives restarts; limit grows with "Explain the rest"
-export const storedAiPass = aiPassStatus.extend({
-  limit: z.int().min(0).max(MAX_PASS_LIMIT),
-  handledUnitIds: z.array(unitId),
-});
+// DESIGN.md §10.7: the AI pass's own state, backoff and error included, so it survives restarts
+export const storedAiPass = passState;
 export type StoredAiPass = z.infer<typeof storedAiPass>;
 
 // DESIGN.md §12.3: one scan file; counts are derived when read, so they aren't stored

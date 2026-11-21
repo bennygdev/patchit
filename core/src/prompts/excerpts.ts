@@ -1,5 +1,5 @@
 import { attribute, cleanLines, escapeFences } from "./clean.ts";
-import type { PromptFinding, SecretLine, StoredExcerpt } from "./inputs.ts";
+import { own, type PromptFinding, type SecretLine, type StoredExcerpt } from "./inputs.ts";
 import { code, safeValue } from "./values.ts";
 
 // DESIGN.md §9.2 (defaults)
@@ -40,6 +40,23 @@ const UNKNOWN_ERROR = "patchit couldn't store a safe excerpt of it";
 export type ExcerptPart = { blocks: string[]; note: string | null; cut: string[] };
 
 const NONE: ExcerptPart = { blocks: [], note: null, cut: [] };
+
+// DESIGN.md §12.3: excerpts are stored per finding; a file unit merges its findings' ranges
+export function unitExcerpt(
+  excerpts: Readonly<Record<string, StoredExcerpt>>,
+  findings: readonly PromptFinding[],
+): StoredExcerpt | undefined {
+  const ranges: Extract<StoredExcerpt, { ranges: unknown }>["ranges"][number][] = [];
+  let error: string | null = null;
+  for (const { finding } of findings) {
+    const stored = own(excerpts, finding.fingerprint);
+    if (stored === undefined) continue;
+    if ("ranges" in stored) ranges.push(...stored.ranges);
+    else if (error === null || stored.error === "redaction_failed") error = stored.error;
+  }
+  if (ranges.length > 0) return { ranges };
+  return error === null ? undefined : { error };
+}
 
 function storedLines(stored: Extract<StoredExcerpt, { ranges: unknown }>): Map<number, string> {
   const lines = new Map<number, string>();

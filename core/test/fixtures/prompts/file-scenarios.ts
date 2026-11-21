@@ -25,7 +25,7 @@ export async function secretParts(): Promise<Parts> {
     ...secret({ path: "config/app.ts", line: 12, ruleId: "generic-api-key", tracked: "tracked" }),
   });
   const excerpts = {
-    "config/app.ts": { ranges: [{ startLine: 1, endLine: 13, text: APP_TS.join("\n") }] },
+    [f.fingerprint]: { ranges: [{ startLine: 1, endLine: 13, text: APP_TS.join("\n") }] },
   };
   const targets = await targetsFor([f], [], fakeDeps({}));
   const scan = scanOf({
@@ -91,11 +91,8 @@ export async function workflowParts(withAnalysis = true): Promise<Parts> {
   const findings = workflowFindings();
   const readLine = (_path: string, line: number) => TRIAGE_YML[line - 1] ?? null;
   const targets = await targetsFor(findings, [], fakeDeps({}, { readLine }));
-  const excerpts = {
-    ".github/workflows/triage.yml": {
-      ranges: [{ startLine: 1, endLine: TRIAGE_YML.length, text: TRIAGE_YML.join("\n") }],
-    },
-  };
+  const whole = { startLine: 1, endLine: TRIAGE_YML.length, text: TRIAGE_YML.join("\n") };
+  const excerpts = Object.fromEntries(findings.map((f) => [f.fingerprint, { ranges: [whole] }]));
   const scan = scanOf({
     excerpts,
     targets,

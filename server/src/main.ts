@@ -1,16 +1,28 @@
 import { createServer, type Server } from "node:http";
 import os from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { KEYCHAIN_SERVICE } from "@patchit/core/keys/names";
+import { openOsKeychain } from "@patchit/core/keys/os-keychain";
+import { loadPins } from "@patchit/core/scanners/install/pins";
+import { currentHost } from "@patchit/core/scanners/install/platform";
+import { findGit, gitVersion } from "@patchit/core/scanners/run/git";
 import { createApp } from "./http/app.ts";
 import { type Listening, listen, requestListener } from "./http/listen.ts";
 import { newSecret } from "./http/secrets.ts";
 import { loadSite, NOT_BUILT } from "./http/site.ts";
-import { composeRoutes, createServices } from "./start/compose.ts";
+import { openServices } from "./services/open.ts";
+import type { Services } from "./services/services.ts";
+import { composeRoutes } from "./start/compose.ts";
 import { parseStartOptions, proxyWarning, type StartOptions } from "./start/options.ts";
 import { sweepTempFolders } from "./start/temp-sweep.ts";
+import { resolveDataDir } from "./store/data-dir.ts";
 import { PATCHIT_VERSION } from "./version.ts";
 
 const WEB_DIST = fileURLToPath(new URL("../../web/dist/", import.meta.url));
+// DESIGN.md §4.5 and §11.2: Docker's verified scanners and its secret files
+const DOCKER_SCANNERS = "/opt/patchit/scanners";
+const DOCKER_SECRETS = "/run/secrets";
 
 // DESIGN.md §13.9: logs go to stdout
 function write(line: string): void {
@@ -26,13 +38,58 @@ function listenFailure(reason: ListenFailure, { mode, host, port }: StartOptions
   return `patchit couldn't listen on ${host}:${port}.`;
 }
 
-function stopOnSignal(server: Server): void {
+// Stops taking requests, then lets scans and the AI pass stop and the lock go
+function stopOnSignal(server: Server, services: Services): void {
+  let stopping = false;
   const stop = () => {
-    server.close(() => process.exit(0));
+    if (stopping) return;
+    stopping = true;
+    server.close();
     server.closeAllConnections();
+    void services.close().finally(() => process.exit(0));
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
+}
+
+async function start(options: StartOptions): Promise<Services | string> {
+  const dataDir = resolveDataDir({
+    mode: options.mode,
+    platform: process.platform,
+    env: process.env,
+    homedir: os.homedir(),
+  });
+  if (!dataDir.ok) return dataDir.error;
+  const docker = options.mode === "docker";
+  const keychain = docker
+    ? null
+    : await openOsKeychain({ service: KEYCHAIN_SERVICE, platform: process.platform });
+  const git = await findGit();
+  const opened = await openServices({
+    mode: options.mode,
+    platform: process.platform,
+    version: PATCHIT_VERSION,
+    dataDir: dataDir.path,
+    tmpRoot: os.tmpdir(),
+    env: process.env,
+    fetch: globalThis.fetch,
+    keychain,
+    secretsDir: docker ? DOCKER_SECRETS : null,
+    scannersDir: docker ? DOCKER_SCANNERS : join(dataDir.path, "cache", "scanners"),
+    pins: await loadPins(),
+    host: currentHost(),
+    git,
+    gitVersion: git === null ? null : await gitVersion(git),
+    hostname: os.hostname(),
+    pid: process.pid,
+    now: Date.now,
+    log: write,
+    onLockLost: () => {
+      write("Another patchit took over this data folder, so this one is stopping.");
+      process.exit(1);
+    },
+  });
+  return opened.ok ? opened.services : opened.message;
 }
 
 async function main(): Promise<number> {
@@ -51,6 +108,11 @@ async function main(): Promise<number> {
   if (swept.failed > 0) {
     write(`${swept.failed} old patchit temp folders in ${tmp} couldn't be removed.`);
   }
+  const services = await start(options);
+  if (typeof services === "string") {
+    write(services);
+    return 1;
+  }
   const loaded = await loadSite(WEB_DIST);
   if (!loaded.ok) {
     write(
@@ -62,7 +124,7 @@ async function main(): Promise<number> {
   const app = createApp({
     port: options.port,
     launchToken,
-    routes: await composeRoutes(createServices(options)),
+    routes: composeRoutes(services),
     site: loaded.ok ? loaded.site : null,
     write,
   });
@@ -70,12 +132,13 @@ async function main(): Promise<number> {
   const listening = await listen(server, options.host, options.port);
   if (!listening.ok) {
     write(listenFailure(listening.reason, options));
+    await services.close();
     return 1;
   }
   // DESIGN.md §13.5: the one line that prints the launch token, by design
   write(`patchit ${PATCHIT_VERSION} is running. Open this link to start:`);
   write(`  http://127.0.0.1:${options.port}/?token=${launchToken}`);
-  stopOnSignal(server);
+  stopOnSignal(server, services);
   return 0;
 }
 

@@ -36,9 +36,10 @@ const FENCE_BREAKS = [
 ];
 
 function withExcerpt(parts: Parts, lines: readonly string[]): Parts {
-  const path = ".github/workflows/triage.yml";
-  const text = lines.join("\n");
-  const excerpts = { [path]: { ranges: [{ startLine: 1, endLine: lines.length, text }] } };
+  const range = { startLine: 1, endLine: lines.length, text: lines.join("\n") };
+  const excerpts = Object.fromEntries(
+    parts.findings.map((f) => [f.fingerprint, { ranges: [range] }]),
+  );
   return { ...parts, scan: { ...parts.scan, excerpts } };
 }
 

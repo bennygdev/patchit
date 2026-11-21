@@ -59,7 +59,11 @@ export const patRequest = z.strictObject({
 });
 export type PatRequest = z.infer<typeof patRequest>;
 
-export const patResponse = z.strictObject({ login: githubLogin });
+// A classic token (ghp_) works but can reach every repository; the warning says to replace it
+export const patResponse = z.strictObject({
+  login: githubLogin,
+  warning: z.string().min(1).max(500).nullable().optional(),
+});
 export type PatResponse = z.infer<typeof patResponse>;
 
 export const githubInstallation = z.strictObject({

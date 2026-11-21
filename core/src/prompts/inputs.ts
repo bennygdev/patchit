@@ -6,7 +6,7 @@ import type { ThreatAvailability } from "../findings/tier.ts";
 import type { Unit } from "../findings/units.ts";
 
 export type ExcerptRange = { startLine: number; endLine: number; text: string };
-// DESIGN.md §12.3: what the scan stored for a file, already cleaned and redacted
+// DESIGN.md §12.3: what the scan stored for a finding, already cleaned and redacted
 export type StoredExcerpt = { ranges: readonly ExcerptRange[] } | { error: string };
 
 export type AdvisoryText = Pick<AdvisoryRecord, "id" | "summary" | "details">;
@@ -16,6 +16,7 @@ export type PromptScan = {
   source: { kind: SourceKind; label: string };
   repoConfigs: readonly { path: string; scanner: ScannerTool }[];
   advisories: Readonly<Record<string, AdvisoryText>>;
+  // Keyed by finding fingerprint, never by path
   excerpts: Readonly<Record<string, StoredExcerpt>>;
   targets: Readonly<Record<string, readonly Target[]>>;
 };

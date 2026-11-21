@@ -116,7 +116,8 @@ test("a secret value never appears, even when an excerpt still holds it", async 
   // Line breaks the scanners don't count must not shift the redaction onto a neighbour
   lines[2] = `const a = 1;${cp(0x2028)}const b = 2;\rconst c = 3;`;
   const path = "config/app.ts";
-  const excerpts = { [path]: { ranges: [{ startLine: 1, endLine: 13, text: lines.join("\n") }] } };
+  const range = { startLine: 1, endLine: 13, text: lines.join("\n") };
+  const excerpts = { [parts.findings[0]?.fingerprint ?? ""]: { ranges: [range] } };
   // A second secret on line 5, suppressed in code, so it's in the scan but not in the unit
   const other = stored({
     ...secret({ path, line: 5, ruleId: "github-pat", redactedMatch: "token = REDACTED" }),
@@ -147,7 +148,7 @@ test("files that commonly hold secrets are never excerpted", () => {
   ]) {
     const f = stored(secret({ path, line: 2 }));
     const text = `A=1\nTOKEN=${SECRET_VALUE}\nB=2`;
-    const excerpts = { [path]: { ranges: [{ startLine: 1, endLine: 3, text }] } };
+    const excerpts = { [f.fingerprint]: { ranges: [{ startLine: 1, endLine: 3, text }] } };
     const { markdown } = buildUnitPrompt(inputOf({ findings: [f], scan: scanOf({ excerpts }) }));
     assert.ok(!markdown.includes(SECRET_VALUE), path);
     assert.ok(!markdown.includes("<untrusted-file"), path);
@@ -157,7 +158,7 @@ test("files that commonly hold secrets are never excerpted", () => {
 
 test("a failed redaction leaves no excerpt, and the prompt says why", () => {
   const f = stored(secret({ path: "src/keys.ts", line: 2 }));
-  const excerpts = { "src/keys.ts": { error: "redaction_failed" } };
+  const excerpts = { [f.fingerprint]: { error: "redaction_failed" } };
   const { markdown } = buildUnitPrompt(inputOf({ findings: [f], scan: scanOf({ excerpts }) }));
   assert.ok(markdown.includes("No excerpt of `src/keys.ts`: redaction failed"));
   assert.ok(!markdown.includes("<untrusted-file"));
@@ -191,7 +192,8 @@ test("excerpts keep to 120 lines of at most 400 characters", () => {
     { length: 500 },
     (_, i) => `${i + 1}:${"y".repeat(i === 40 ? 900 : 10)}`,
   );
-  const excerpts = { [path]: { ranges: [{ startLine: 1, endLine: 500, text: lines.join("\n") }] } };
+  const range = { startLine: 1, endLine: 500, text: lines.join("\n") };
+  const excerpts = { [findings[0]?.fingerprint ?? ""]: { ranges: [range] } };
   const prompt = buildUnitPrompt(inputOf({ findings, scan: scanOf({ excerpts }) }));
   const shown = blockBody(prompt.markdown, "untrusted-file").split("\n");
   assert.ok(shown.length <= 120);
@@ -218,7 +220,9 @@ test("a unit too big for one prompt drops excerpts first, then findings, and sta
     stored(workflow({ ruleId: `rule-${i}`, path, line: 2 * i + 1, route: ["jobs", `j${i}`] })),
   );
   const text = Array.from({ length: 200 }, () => "z".repeat(399)).join("\n");
-  const excerpts = { [path]: { ranges: [{ startLine: 1, endLine: 200, text }] } };
+  const excerpts = {
+    [flows[0]?.fingerprint ?? ""]: { ranges: [{ startLine: 1, endLine: 200, text }] },
+  };
   const big = buildUnitPrompt(inputOf({ findings: flows, scan: scanOf({ excerpts }) }));
   assert.equal(big.cut[0], "excerpts");
   assert.ok(!big.cut.some((c) => c.startsWith("findings past")));

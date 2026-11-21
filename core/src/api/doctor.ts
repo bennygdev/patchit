@@ -56,6 +56,10 @@ export const doctor = z.strictObject({
       at: isoTime,
     }),
   ),
+  // Files a newer patchit wrote: read as missing and never overwritten (DESIGN.md §12.5)
+  newerFiles: z
+    .array(z.strictObject({ path: z.string().min(1).max(1024), schema: z.int().positive() }))
+    .optional(),
 });
 export type Doctor = z.infer<typeof doctor>;
 
