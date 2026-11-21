@@ -1,0 +1,7 @@
+name: broken
+on: push
+jobs:
+  test:
+    runs-on: [ubuntu-latest
+    steps:
+      - run: echo "PLANTED-BROKEN-TEXT-9d20"

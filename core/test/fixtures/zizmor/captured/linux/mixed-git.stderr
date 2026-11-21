@@ -1,0 +1,8 @@
+ INFO zizmor: 🌈 zizmor v1.32.0
+ WARN collect_inputs:collect_from_dir{path="/scan/mixed-git"}:collect_from_repo_root{path="/scan/mixed-git" root=Root { request_is_root: true, path: "/scan/mixed-git" }}: zizmor::registry::input: failed to parse input: did not find expected ',' or ']' at line 6 column 10, while parsing a flow sequence at line 5 column 14
+ WARN collect_inputs:collect_from_dir{path="/scan/mixed-git"}:collect_from_repo_root{path="/scan/mixed-git" root=Root { request_is_root: true, path: "/scan/mixed-git" }}: zizmor::registry::input: failed to validate file:///scan/mixed-git/.github/workflows/not-a-workflow.yml as workflow: input does not match expected validation schema
+ INFO audit: zizmor: 🌈 completed /scan/mixed-git/.github/dependabot.yml
+ INFO audit: zizmor: 🌈 completed /scan/mixed-git/.github/workflows/good.yml
+ INFO audit: zizmor: 🌈 completed /scan/mixed-git/.github/workflows/twice.yml
+ INFO audit: zizmor: 🌈 completed /scan/mixed-git/.pre-commit-config.yaml
+ INFO audit: zizmor: 🌈 completed /scan/mixed-git/actions/setup/action.yml

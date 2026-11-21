@@ -1,0 +1,15 @@
+name: bad
+on:
+  pull_request_target:
+  issues:
+    types: [opened]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions: write-all
+    steps:
+      # PLANTED-COMMENT-TEXT-c41e
+      - uses: actions/checkout@v4
+      - name: Greet
+        run: echo "${{ github.event.issue.title }} PLANTED-WORKFLOW-TEXT-7f3a"
+      - uses: aquasecurity/trivy-action@0.28.0 # zizmor: ignore[unpinned-uses]

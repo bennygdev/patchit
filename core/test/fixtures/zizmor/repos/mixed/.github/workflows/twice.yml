@@ -1,0 +1,10 @@
+name: twice
+on:
+  issues:
+    types: [opened]
+permissions: {}
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ github.event.issue.title }} ${{ github.event.issue.body }}"

@@ -1,0 +1,10 @@
+ INFO zizmor: 🌈 zizmor v1.32.0
+ WARN collect_inputs:collect_from_dir{path="/scan/unparsed"}:collect_from_generic_dir{path="/scan/unparsed" root=None}: zizmor::registry::input: failed to parse input: did not find expected node content at line 4 column 1, while parsing a flow node
+fatal: no audit was performed
+error: no inputs collected
+  |
+  = help: collection yielded no auditable inputs
+  = help: at least one valid, auditable input must be given
+
+Caused by:
+    no inputs collected

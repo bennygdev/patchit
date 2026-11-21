@@ -1,0 +1,6 @@
+name: setup
+description: A composite action with an unpinned step
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
