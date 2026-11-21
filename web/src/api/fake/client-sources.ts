@@ -1,0 +1,242 @@
+import type { RepoSummary } from "@patchit/core/api/repos";
+import type { ApiClient } from "../client.ts";
+import type { FakeContext } from "./client.ts";
+import { repoIds } from "./ids.ts";
+import { getScenario } from "./scenario.ts";
+import {
+  appInfo,
+  checkoutStats,
+  connectedGithub,
+  disconnectedGithub,
+  githubRepos,
+} from "./system.ts";
+
+type SourceMethods = Pick<
+  ApiClient,
+  | "getApp"
+  | "listRepos"
+  | "getRepo"
+  | "createRepo"
+  | "patchRepo"
+  | "forgetRepo"
+  | "getStats"
+  | "exportUrl"
+  | "uploadFolder"
+  | "getGithub"
+  | "startDeviceFlow"
+  | "getDeviceFlow"
+  | "cancelDeviceFlow"
+  | "connectPat"
+  | "disconnectGithub"
+  | "listGithubRepos"
+>;
+
+const FLOW_SECONDS = 900;
+const AUTO_CONNECT_MS = 10_000;
+
+function newRepo(fields: Pick<RepoSummary, "kind" | "label" | "github" | "local">): RepoSummary {
+  return {
+    ...fields,
+    id: crypto.randomUUID(),
+    createdAt: new Date().toISOString(),
+    dailyRescan: fields.kind !== "upload",
+    lastScan: null,
+    baseline: null,
+    counts: null,
+  };
+}
+
+export function sourcesApi(ctx: FakeContext, startScan: ApiClient["startScan"]): SourceMethods {
+  const { store } = ctx;
+  // A first run hides the fake history but keeps what was added since the page loaded
+  const loadedAt = new Date().toISOString();
+  const visibleRepos = () =>
+    getScenario().firstRun ? store.repos.filter((r) => r.createdAt >= loadedAt) : store.repos;
+
+  return {
+    getApp: () => ctx.reply(appInfo),
+
+    // Newest scan first (DESIGN.md §16.7)
+    listRepos: () =>
+      ctx.reply({
+        repos: [...visibleRepos()].sort((a, b) =>
+          (b.lastScan?.startedAt ?? b.createdAt).localeCompare(
+            a.lastScan?.startedAt ?? a.createdAt,
+          ),
+        ),
+      }),
+
+    async getRepo(repoId) {
+      const repo = store.repos.find((r) => r.id === repoId);
+      if (!repo) return ctx.fail(404, "not_found", "That repository isn't saved any more.");
+      return ctx.reply({ repo });
+    },
+
+    async createRepo(body) {
+      if (body.kind === "github") {
+        const existing = store.repos.find(
+          (r) => r.github?.owner === body.owner && r.github.name === body.name,
+        );
+        if (existing) {
+          return ctx.fail(409, "already_exists", "This repository is already saved.", [
+            { repoId: existing.id },
+          ]);
+        }
+        const listed = githubRepos.repos.find(
+          (r) => r.owner === body.owner && r.name === body.name,
+        );
+        const repo = newRepo({
+          kind: "github",
+          label: `${body.owner}/${body.name}`,
+          github: {
+            owner: body.owner,
+            name: body.name,
+            defaultBranch: listed?.defaultBranch ?? "main",
+            ref: body.ref ?? null,
+            private: listed?.private ?? false,
+          },
+          local: null,
+        });
+        store.repos.push(repo);
+        return ctx.reply({ repo });
+      }
+      const label = body.path.split(/[\\/]/).filter(Boolean).pop() ?? body.path;
+      const repo = newRepo({ kind: "local", label, github: null, local: { path: body.path } });
+      store.repos.push(repo);
+      return ctx.reply({ repo });
+    },
+
+    async patchRepo(repoId, body) {
+      const repo = store.repos.find((r) => r.id === repoId);
+      if (!repo) return ctx.fail(404, "not_found", "That repository isn't saved any more.");
+      if (body.dailyRescan !== undefined) repo.dailyRescan = body.dailyRescan;
+      if (body.label !== undefined) repo.label = body.label;
+      return ctx.reply({ repo });
+    },
+
+    async forgetRepo(repoId) {
+      store.repos = store.repos.filter((r) => r.id !== repoId);
+      store.scans = store.scans.filter((s) => s.repoId !== repoId);
+      store.findings.delete(repoId);
+      store.units.delete(repoId);
+      return ctx.done();
+    },
+
+    async getStats(repoId) {
+      if (repoId === repoIds.checkout) return ctx.reply(checkoutStats);
+      return ctx.reply({ points: [], timeToFix: { medianDays: null, count: 0 } });
+    },
+
+    exportUrl: (repoId, query) =>
+      `/api/repos/${encodeURIComponent(repoId)}/export?format=${query.format}&scan=${encodeURIComponent(query.scan)}`,
+
+    // Batches as DESIGN.md §6.2 sends them; the fake only counts
+    async uploadFolder(label, files, onProgress) {
+      for (let sent = 0; sent < files.length; sent += 40) {
+        await new Promise((resolve) => setTimeout(resolve, ctx.options.tickMs));
+        onProgress(Math.min(files.length, sent + 40));
+      }
+      const repo = newRepo({ kind: "upload", label, github: null, local: null });
+      store.repos.push(repo);
+      const started = await startScan(repo.id, { history: false, trigger: "user" });
+      if (!started.ok) return started;
+      return ctx.reply({ repoId: repo.id, scanId: started.data.scanId });
+    },
+
+    getGithub: () => ctx.reply(store.github),
+
+    async startDeviceFlow() {
+      for (const flow of store.flows.values()) flow.cancelled = true;
+      const flow = {
+        id: crypto.randomUUID(),
+        startedAt: Date.now(),
+        expiresAt: Date.now() + FLOW_SECONDS * 1000,
+        cancelled: false,
+      };
+      store.flows.set(flow.id, flow);
+      return ctx.reply({
+        flowId: flow.id,
+        userCode: "K7QF-29XM",
+        verificationUri: "https://github.com/login/device",
+        expiresAt: new Date(flow.expiresAt).toISOString(),
+        intervalSeconds: 5,
+      });
+    },
+
+    // The server polls GitHub; the web polls this every 2 seconds (DESIGN.md §16.6)
+    async getDeviceFlow(flowId) {
+      const flow = store.flows.get(flowId);
+      if (!flow) return ctx.fail(404, "not_found", "That sign-in has ended. Get a new code.");
+      const expiresAt = new Date(flow.expiresAt).toISOString();
+      const status = (state: "pending" | "connected" | "expired" | "denied" | "cancelled") =>
+        ctx.reply({
+          state,
+          expiresAt,
+          login: state === "connected" ? "sam-lee" : null,
+          error: null,
+        });
+      if (flow.cancelled) return status("cancelled");
+      const outcome = getScenario().device;
+      if (outcome === "failed") {
+        return ctx.reply({
+          state: "failed",
+          expiresAt,
+          login: null,
+          error: {
+            code: "device_flow_disabled",
+            message: "GitHub says device sign-in is turned off for this app.",
+          },
+        });
+      }
+      if (outcome === "expired" || Date.now() > flow.expiresAt) return status("expired");
+      if (outcome === "denied") return status("denied");
+      const autoDone = outcome === "auto" && Date.now() - flow.startedAt > AUTO_CONNECT_MS;
+      if (outcome === "connected" || autoDone) {
+        store.github = structuredClone(connectedGithub);
+        return status("connected");
+      }
+      return status("pending");
+    },
+
+    async cancelDeviceFlow(flowId) {
+      const flow = store.flows.get(flowId);
+      if (flow) flow.cancelled = true;
+      return ctx.done();
+    },
+
+    async connectPat(token) {
+      if (!token.startsWith("github_pat_")) {
+        return ctx.fail(
+          502,
+          "invalid_token",
+          "GitHub didn't accept that token. Check it and try again.",
+        );
+      }
+      store.github = {
+        ...structuredClone(connectedGithub),
+        method: "pat",
+        accessExpiresAt: null,
+        refreshExpiresAt: null,
+      };
+      return ctx.reply({ login: "sam-lee" });
+    },
+
+    async disconnectGithub() {
+      store.github = structuredClone(disconnectedGithub);
+      return ctx.done();
+    },
+
+    async listGithubRepos() {
+      if (!store.github.connected) {
+        return ctx.fail(409, "github_not_connected", "Connect GitHub first.");
+      }
+      const repos = githubRepos.repos.map((r) => ({
+        ...r,
+        repoId:
+          store.repos.find((s) => s.github?.owner === r.owner && s.github.name === r.name)?.id ??
+          null,
+      }));
+      return ctx.reply({ ...githubRepos, repos });
+    },
+  };
+}

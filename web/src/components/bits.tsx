@@ -1,0 +1,151 @@
+import { cn } from "cn";
+import { AlertCircle, Check, Copy, ExternalLink } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import type { ApiFailure } from "@/api/client";
+import { Button } from "@/components/ui/button";
+
+export function PageHeader({
+  title,
+  description,
+  actions,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="text-xl font-semibold tracking-tight break-words">{title}</h1>
+        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+// An empty area with one action (Primer's blankslate)
+export function Blankslate({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border border-dashed px-6 py-10 text-center">
+      <p className="font-medium">{title}</p>
+      {children && (
+        <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{children}</p>
+      )}
+      {action && <div className="mt-4 flex justify-center">{action}</div>}
+    </div>
+  );
+}
+
+export function ErrorText({ message }: { message: string }) {
+  return (
+    <p role="alert" className="flex items-start gap-2 text-sm text-destructive">
+      <AlertCircle className="mt-0.5 size-4 shrink-0" />
+      {message}
+    </p>
+  );
+}
+
+export function Failure({ failure }: { failure: ApiFailure }) {
+  return <ErrorText message={failure.error.message} />;
+}
+
+export function Loading({ what }: { what: string }) {
+  return <p className="py-8 text-center text-sm text-muted-foreground">Loading {what}…</p>;
+}
+
+// Links leave only to https pages, with no referrer (DESIGN.md §13.6)
+export function OutLink({ href, children }: { href: string; children: ReactNode }) {
+  if (!href.startsWith("https://")) return <span>{children}</span>;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer noopener"
+      className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+    >
+      {children}
+      <ExternalLink className="size-3.5" aria-hidden />
+    </a>
+  );
+}
+
+export function CopyButton({
+  text,
+  label = "Copy",
+  variant = "outline",
+}: {
+  text: string;
+  label?: string;
+  variant?: "outline" | "default";
+}) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <Button variant={variant} onClick={copy}>
+      {copied ? <Check /> : <Copy />}
+      {copied ? "Copied" : label}
+    </Button>
+  );
+}
+
+// Text from a repository, an advisory or an AI, shown as text only (DESIGN.md §10.10, §13.6)
+export function UntrustedText({ text, className }: { text: string; className?: string }) {
+  return <p className={cn("whitespace-pre-wrap break-words", className)}>{text}</p>;
+}
+
+export function CodeBlock({ text, label }: { text: string; label: string }) {
+  return (
+    <figure className="min-w-0">
+      <figcaption className="sr-only">{label}</figcaption>
+      <pre className="max-h-96 overflow-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-relaxed whitespace-pre">
+        {text}
+      </pre>
+    </figure>
+  );
+}
+
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-sm break-words">{children}</dd>
+    </div>
+  );
+}
+
+export function Section({
+  title,
+  description,
+  children,
+  id,
+}: {
+  title: string;
+  description?: ReactNode;
+  children: ReactNode;
+  id?: string;
+}) {
+  return (
+    <section id={id} className="scroll-mt-20 rounded-xl border bg-card p-4 md:p-5">
+      <h2 className="font-medium">{title}</h2>
+      {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
