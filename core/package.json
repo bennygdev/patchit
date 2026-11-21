@@ -15,5 +15,10 @@
     "openai": "7.57.0",
     "tar": "7.5.23",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0",
+    "ajv-draft-04": "1.0.0",
+    "ajv-formats": "3.0.1"
   }
 }
