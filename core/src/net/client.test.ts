@@ -153,6 +153,19 @@ test("Ollama over http reaches only the configured loopback address", async () =
   assert.equal(fake.calls.length, 1);
 });
 
+test("host.docker.internal is reached only in Docker mode", async () => {
+  const base = () => "http://host.docker.internal:11434/v1/";
+  const url = "http://host.docker.internal:11434/v1/models";
+  for (const purpose of ["ai-ollama", "ai-compatible"] as const) {
+    const npx = setup({ ollamaBaseUrl: base, compatibleBaseUrl: base });
+    assert.equal((await refusal(npx.net.forPurpose(purpose)(url))).code, "not_configured");
+    assert.equal(npx.fake.calls.length, 0, purpose);
+    const docker = setup({ mode: "docker", ollamaBaseUrl: base, compatibleBaseUrl: base });
+    await docker.net.forPurpose(purpose)(url);
+    assert.equal(docker.fake.calls.length, 1, purpose);
+  }
+});
+
 test("methods outside a purpose are refused", async () => {
   const { net, fake } = setup();
   const cases: [NetPurpose, string, string][] = [

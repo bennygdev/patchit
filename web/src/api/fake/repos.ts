@@ -211,6 +211,7 @@ export function finishedDetail(summary: ScanSummary): ScanDetail {
           { path: ".github/zizmor.yml", scanner: "zizmor" },
         ]
       : [],
+    repoConfigsCount: isCheckout ? 2 : 0,
     skipped: isCheckout ? [{ path: "docs/latest", reason: "symlink" }] : [],
     skippedCount: isCheckout ? 1 : 0,
     notes: [],

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AI_REASON_MAX, explanation, explanationState, modelId } from "./ai.ts";
 import {
   baseline,
+  commitId,
   fingerprint,
   httpsUrl,
   isoDate,
@@ -124,7 +125,7 @@ export const findingView = z.strictObject({
       ruleId: z.string().min(1).max(100),
       description: z.string().min(1).max(300),
       tracked: z.enum(["tracked", "history", "untracked", "unknown"]),
-      commits: z.array(z.string().regex(/^[0-9a-f]{40}$/)),
+      commits: z.array(commitId),
     })
     .nullable(),
   workflow: z
@@ -194,7 +195,8 @@ export const unitView = z.strictObject({
   kind: z.enum(["package", "file"]),
   title: z.string().min(1).max(TITLE_MAX),
   rank: z.int().positive().nullable(),
-  fingerprints: z.array(fingerprint).min(1),
+  // Empty for the unit of a finding outside the Open tab (FindingDetail.unit, DESIGN.md §16.11)
+  fingerprints: z.array(fingerprint),
   targets: z.array(target),
   explanation: z.strictObject({
     state: z.union([z.literal("none"), explanationState]),

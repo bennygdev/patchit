@@ -32,6 +32,15 @@ test("packages: CVSS, else the advisory's label, else unknown; malicious is 10.0
   });
   assert.equal(packageSeverity({ ...base, advisoryLabels: ["Low"] }).score, 0.1);
   assert.equal(packageSeverity({ ...base, advisoryLabels: ["weird"] }).score, null);
+  // Advisory text is untrusted, so Object.prototype names are just unknown labels
+  for (const label of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+    assert.deepEqual(
+      packageSeverity({ ...base, advisoryLabels: [label, "high"] }).score,
+      7.0,
+      label,
+    );
+    assert.equal(packageSeverity({ ...base, advisoryLabels: [label] }).score, null, label);
+  }
   assert.equal(packageSeverity({ ...base, maxSeverity: Number.NaN }).label, "unknown");
   assert.deepEqual(packageSeverity({ ...base, malicious: true, maxSeverity: 2 }), {
     score: 10,

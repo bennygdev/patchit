@@ -149,7 +149,7 @@ Each scan file (§12.2) stores its findings in this shape. The API's view of a f
 | `secret` | `{ ruleId, description, redactedMatch, tracked, commits[] }` | `secret` kind only. `tracked` is `tracked`, `history`, `untracked` or `unknown` (§5.10) |
 | `workflow` | `{ ruleId, severity, confidence, route, annotation }` | `workflow` kind only. `route` is zizmor's symbolic location when it gives one |
 | `severity` | `{ score, label, source }` | §3.4 |
-| `threatAtScan` | `{ kev, epss }` | The values joined at scan time (§7). `kev` is `{ dateAdded, ransomware }` or `null`; `epss` is `{ probability, percentile, scoreDate }` or `null` |
+| `threatAtScan` | `{ kev, epss }` | The values joined at scan time (§7.1). `kev` is `{ dateAdded, ransomware }` or `null`; `epss` is `{ probability, percentile, scoreDate }` or `null`. `scoreDate` is a date (`YYYY-MM-DD`) |
 | `suppressedInCode` | `{ marker, path, line }` or `null` | §3.10 |
 | `observed` | boolean | Reported by this scan |
 | `notChecked` | boolean | Its lane failed or didn't run in this scan, so it was carried forward, with `observed: false` (§3.7) |
@@ -172,6 +172,7 @@ A fingerprint identifies a finding across scans and scanner versions.
 | `workflow` | `["workflow", ruleId, path, anchor]` |
 
 - **`primaryId`** (packages): a `MAL-` record's ID when the group has one; otherwise the lowest, by code-point order, of the OSV record IDs in the alias group (`ids` as OSV-Scanner reports them, not the aliases). Record IDs don't change when aliases are added later.
+- **`primaryId`** (secrets and workflows): the rule ID, and `ids` is `[ruleId]`.
 - **`redactedMatch`** (secrets): Betterleaks' `Match` field after its own redaction, so the secret reads `REDACTED`. It stays the same when the line moves. Betterleaks replaces every copy of the secret inside `Match` and keeps the text around it (read in `report/finding.go` at v1.10.1). Where a rule's match is the secret alone, `occurrence` still separates repeats.
 - **`occurrence`** (secrets): the 0-based index among findings in the same file with the same rule and redacted match, ordered by line, then column. It's counted within one source: the working tree, or one commit. Written as a decimal string.
 - **`anchor`** (workflows): the route of zizmor's `Primary` location (`locations[].symbolic.route.route`, a list of `{ "Key" }` and `{ "Index" }` steps, read in zizmor's v1.32.0 docs), joined with `/` (for example `jobs/build/steps/2/uses`). Without one, the start line as a decimal string.
@@ -181,10 +182,12 @@ A fingerprint identifies a finding across scans and scanner versions.
 
 - **Within a scan:** OSV-Scanner groups advisories by alias. Each group on one package version in one file is one finding.
 - **Across scans:** two findings are the same finding when:
-  - their fingerprints are equal; or
+  - their fingerprints are equal, or one's fingerprint is in the other's `previousFingerprints`; or
   - both are `package` findings on the same ecosystem, name, version and path, and their `ids` share at least one ID.
 - This one rule (`core/src/findings/match`) is used for the lifecycle, ignores, resolutions and AI explanations. So a finding keeps its history and its ignore when OSV merges a new record into its group.
 - When two findings match by IDs but not by fingerprint, the newer fingerprint is kept, and the older one is listed in `previousFingerprints`.
+- **Triage records** (ignores, resolutions, dismissals) keep only `{ fingerprint, ids }`. So the package rule is checked by rebuilding the record's fingerprint from the finding's ecosystem, name, version and path, once with each of the record's IDs as `primaryId`.
+- **One new finding can match several old ones** (when OSV merges groups). It takes over all of them: the earliest `firstSeenAt`, and every old fingerprint in `previousFingerprints`.
 
 ### 3.4 Severity score
 
@@ -198,7 +201,7 @@ Every finding has a severity score from 0.0 to 10.0, or `null` when unknown.
 | `workflow` | zizmor's severity: High 7.0, Medium 4.0, Low 1.0, Informational 0.0 |
 
 - **The label** comes from the score: Critical ≥ 9.0, High ≥ 7.0, Medium ≥ 4.0, Low ≥ 0.1, None 0.0, Unknown `null`.
-- **`source`** is `cvss`, `advisory`, `scanner` or `patchit`, so the UI can say where the number came from.
+- **`source`** is `cvss`, `advisory`, `scanner` or `patchit`, so the UI can say where the number came from. A `null` score has `patchit`.
 
 ### 3.5 Ranking
 
@@ -208,7 +211,7 @@ The order is strict and public. Open findings are sorted by these keys, in order
 
    | Tier | ID | A finding is in it when |
    |---|---|---|
-   | 1 | `malicious` | Any of its IDs starts with `MAL-` |
+   | 1 | `malicious` | Any of its IDs starts with `MAL-`, or its package is marked malicious |
    | 2 | `kev` | Any CVE alias is in CISA KEV |
    | 3 | `leaked_secret` | A secret in a tracked file, in history, or with unknown tracking |
    | 4 | `likely_exploited` | EPSS probability ≥ 0.05 **(default)** |
@@ -224,7 +227,7 @@ The order is strict and public. Open findings are sorted by these keys, in order
 - **A unit's rank** is the best rank of its open findings.
 - **Threat data is joined at read time,** so ranks move when KEV or EPSS change, even without a new scan.
 - **"Why this rank":** every finding carries a list of reasons, one per signal, in key order:
-  - `tier`, e.g. "Known exploited: in CISA KEV since 2026-03-20";
+  - `tier`, e.g. "Known exploited: in CISA KEV since 2026-03-20" (none for tier 5);
   - `epss`, e.g. "EPSS 41% (97th percentile), scores of 2026-11-20";
   - `severity`, e.g. "CVSS 9.8 (Critical)";
   - `fix`, e.g. "Fixed in 4.17.21".
@@ -232,8 +235,10 @@ The order is strict and public. Open findings are sorted by these keys, in order
 
 ### 3.6 Rank-change notes
 
-- The note compares a finding's current tier and EPSS with its `threatAtScan` in the repository's previous finished scan. With only one scan, it compares with that scan.
+- The note compares a finding's current tier and EPSS with its `threatAtScan` in the repository's previous finished scan (its best match there, §3.3). With no match there, or only one scan, it compares with the finding's own `threatAtScan`.
 - A note appears when the tier changed, or when the EPSS probability moved by 0.05 or more **(default)**. Examples: "Rank changed: EPSS 2% → 41%", "Rank changed: added to KEV on 2026-11-19".
+  - The text names a KEV or malicious change first, then "EPSS a → b", joined with "; ".
+  - No note at all unless both KEV and EPSS are available now.
 - Notes are derived, never stored.
 
 ### 3.7 Lifecycle
@@ -243,11 +248,11 @@ States: `new`, `persisting`, `reopened`, `not_observed`, `resolved`. "Not observ
 - **Worked out at scan time**, against the repository's previous finished scan (status `done`). Failed and cancelled scans don't count.
 - **For each finding the scan reports:**
   - never seen before: `new`;
-  - observed (or carried) in the previous scan: `persisting`;
+  - observed (or carried) in the previous scan: `persisting`. Carried counts only while the carried finding isn't `not_observed`, so a gone finding that comes back is `reopened`;
   - seen before but not observed in the previous scan, or resolved since: `reopened`, reason `seen_again`.
 - **For each finding of the previous scan that this scan doesn't report:**
-  - every lane that reported it ran and finished this time: `not_observed`, kept in the scan file with `observed: false`;
-  - any of those lanes failed, timed out or didn't run (for example no history scan this time): carried forward with its lifecycle unchanged, `observed: false` and `notChecked: true`. **A failed scanner never makes a finding disappear.**
+  - every lane that reported it ran and finished this time (lane state `done`): `not_observed`, kept in the scan file with `observed: false`;
+  - any of those lanes failed, timed out or didn't run (for example no history scan this time): carried forward with its lifecycle unchanged, `observed: false` and `notChecked: true`, even when it was already `not_observed`. **A failed scanner never makes a finding disappear.**
 - **Not-observed findings stay** in every later scan file until they're seen again or the repository is forgotten.
 - **Read time** adds two things:
   - `resolved`: the finding is `not_observed` and the user marked it resolved after it was last seen;
@@ -255,8 +260,8 @@ States: `new`, `persisting`, `reopened`, `not_observed`, `resolved`. "Not observ
 
 ### 3.8 Baselines
 
-- **Since last scan:** `newSinceLast` is true when the lifecycle is `new` or `reopened`.
-- **Since baseline:** `newSinceBaseline` is true when the finding wasn't in the baseline scan, observed or carried.
+- **Since last scan:** `newSinceLast` is true when the lifecycle is `new` or `reopened`. A carried finding (`notChecked`) wasn't checked, so it isn't new.
+- **Since baseline:** `newSinceBaseline` is true when the finding is present now (observed or carried) and wasn't in the baseline scan, observed or carried.
   - The baseline is the repository's first finished scan until the user sets another (`PUT /api/repos/:repoId/baseline`).
   - Only the scan ID is stored (§12.2). The UI calls it "since first scan" while it's still the first scan.
 
@@ -273,30 +278,36 @@ States: `new`, `persisting`, `reopened`, `not_observed`, `resolved`. "Not observ
 - **OpenVEX justifications** ([spec](https://github.com/openvex/spec/blob/main/OPENVEX-SPEC.md)): `component_not_present`, `vulnerable_code_not_present`, `vulnerable_code_not_in_execute_path`, `vulnerable_code_cannot_be_controlled_by_adversary`, `inline_mitigations_already_exist`. They're kept so ignores can be exported as VEX later.
 - **Comments** are trimmed, 1 to 2,000 characters when given.
 - **Expiry:** none, a date (`YYYY-MM-DD`, lapses at the start of that day, UTC), or `fix_available` ("until a fix is available").
+  - A date must be after today (UTC) when the ignore is made, so it can't lapse at once.
   - `fix_available` is offered only for `package` findings with no fixed version.
 - **Scope:** one finding (matched by §3.3). Bulk ignores create one ignore per finding. There are no rule-wide or repository-wide ignores in v0.1.
 - **An ignore lapses**, and the finding is shown as `reopened`, when:
   - its date has passed (`ignore_expired`);
   - it's `fix_available` and the latest scan reports a fixed version (`fix_available`);
-  - the finding's tier has risen to `malicious` or `kev` since the ignore was made (`tier_rose`). The ignore stores `tierAtIgnore`.
+  - the finding's tier has risen to `malicious` or `kev` since the ignore was made (`tier_rose`). The ignore stores `tierAtIgnore`, the tier shown when it was made.
+  - The reasons are checked in this order, and a lapse reason is shown instead of `seen_again`.
 - **Lapsed ignores are kept** as records, so the detail view can say "Ignore expired on …". The user removes or replaces them.
+- **Several ignores on one finding:** the newest active one applies. With none active, the newest lapsed one is shown.
 - **Ignores are always visible:** the Ignored tab, and the finding's detail.
 - **Ignores never come from the repository.** The repository's own ignore files are listed, not obeyed (§5.9).
 
 ### 3.10 Suppressed in code
 
 Scanners run with inline suppressions off (§5.6, §5.7). patchit then marks the findings that a comment would have hidden.
-- **Betterleaks:** the finding's start line contains `gitleaks:allow` or `betterleaks:allow`.
-- **zizmor:** a YAML comment `# zizmor: ignore[...]` that names the finding's rule appears on any line of the finding's span.
+- **Betterleaks:** the finding's start line contains `gitleaks:allow` or `betterleaks:allow`. Only working-tree findings are checked; history has no scan root to read.
+- **zizmor:** a YAML comment `# zizmor: ignore[...]` that names the finding's rule appears on any line of the finding's span, at most 500 lines **(default)**.
+  - The check is a pattern on each line, so a `#` inside a YAML string counts as a comment too.
 - patchit reads those lines from the scan root to check. It keeps only the marker, path and line, never the line's text.
 - Suppressed findings get `suppressedInCode`. They're kept out of the Open tab, the default counts, prompts and the AI pass, but always shown in their own tab.
 
 ### 3.11 AI suggestions ("Provisionally ignored")
 
 - When an AI explanation says a finding is likely a false positive (§10.8), the finding gets `aiSuggestion: { kind: "false_positive", reason }`.
+  - Only from the unit's `current` explanation, and only on Open findings.
+  - An empty `reason` from the AI shows a stock sentence instead.
 - **It's a label, not a state.** The finding stays open, ranked and in prompts. The UI lists it under "Provisionally ignored" until the user decides:
   - **Confirm** creates a normal `false_positive` ignore. The comment field is pre-filled with the AI's reason, which the user must review. The ignore records `fromAiSuggestion: true`.
-  - **Dismiss** removes the label.
+  - **Dismiss** removes the label for that explanation (its `inputHash`). A new explanation can suggest it again.
 - AI output never changes a finding's state by itself (§10.10).
 
 ### 3.12 Units of fix
@@ -374,9 +385,10 @@ Each `sha256` must come from two independent channels, and they must agree:
 ### 4.3 Download and verify
 
 1. Look up the pin for this platform. None: the tool is "not available" (§4.6).
-2. Download `https://github.com/<repo>/releases/download/<version>/<asset>` through the allowlisted client (§17). Redirects may only go to `release-assets.githubusercontent.com`.
+2. Download `https://github.com/<repo>/releases/download/<version>/<asset>` through the allowlisted client (§17), with `Accept-Encoding: identity`. Redirects may only go to `release-assets.githubusercontent.com`.
 3. Stream it to a temp file inside the cache (`cache/downloads/`, created with `wx`, mode 0600), hashing as it writes.
    - Refuse when `Content-Length` differs from `size`, or when more than `size` bytes arrive.
+   - A body that fails after the headers arrived counts as `truncated`.
    - Timeout 10 minutes **(default)**.
 4. Compare the SHA-256 with `sha256`. On a mismatch, delete the file and report "hash mismatch". Never retry with another URL.
 5. Extract the binary (§4.4), check `binarySha256`, then install it (§4.5).
@@ -387,16 +399,18 @@ Each `sha256` must come from two independent channels, and they must agree:
 The archive is already verified by hash, so these are defence in depth.
 - **Only the pinned `entry` is extracted.** Other regular files (`LICENSE`, `README.md`) are skipped.
 - **Refuse the whole archive** when any entry:
-  - has an absolute path, a drive letter, a backslash, or a `..` segment;
-  - is a symbolic link, hard link or device;
+  - has an absolute path, any `:` (a drive letter or a Windows alternate data stream), a backslash, a control character, or a `..` segment;
+  - is a symbolic link, hard link, device, or a type node-tar skips before the filter (an unknown type, an oversized pax header);
   - or when the pinned entry is missing, appears twice, or isn't a regular file.
-- **`tar.gz`:** node-tar, reading entries with a filter. Nothing is written by node-tar itself; patchit writes the one entry.
+  - `./name` is read as `name`.
+- **`tar.gz`:** node-tar, reading entries with a filter. Nothing is written by node-tar itself; patchit writes the one entry. A second gzip layer inside is refused.
 - **`zip`:** a minimal reader of the central directory:
-  - stored and deflate methods only (`zlib.inflateRawSync` with `maxOutputLength` set to the cap below);
-  - the entry's local header must agree with the central directory (name, method, sizes), or the archive is refused;
+  - stored and deflate methods only, on every entry (`zlib.inflateRawSync` with `maxOutputLength` set to the cap below);
+  - the entry's local header must agree with the central directory (name, method, flags, CRC-32 and sizes), or the archive is refused. When flag bit 3 is set (Go's zip writer sets it), the local CRC and sizes are zero, and the data descriptor after the data must agree instead;
   - sizes checked against the central directory, and the CRC-32 checked (`zlib.crc32`);
+  - overlapping entries, and a central directory that isn't directly before the end record, are refused;
   - ZIP64, encryption and multi-disk archives refused.
-- Uncompressed size cap: 4 × the asset size, at most 512 MiB **(default)**.
+- Uncompressed size cap: 4 × the asset size, at most 512 MiB **(default)**. For `tar.gz` it bounds the whole unpacked stream, skipped entries included; for `zip`, the pinned entry. Real releases unpack to 2.4 to 3 times their size.
 
 ### 4.5 The cache, re-verified on every run
 
@@ -405,6 +419,8 @@ The archive is already verified by hash, so these are defence in depth.
   - POSIX: file mode 0555, folders 0555 once complete, the data folder 0700;
   - Windows: the read-only attribute (`fs.chmod(path, 0o444)`).
 - **Re-verified before every spawn:** the runner hashes the binary and compares it with `binarySha256` from `pins.json`, not with anything stored in the cache. On a mismatch the lane fails ("scanner file changed since install"), and `doctor` reports `changed`. patchit never repairs it silently; Reinstall (§16.16) deletes and downloads again.
+  - A scan finds the binary from the pin (`binaryPath` and `binarySha256`) and lets the runner hash it, once. `verifyInstalled` hashes too, for `doctor` and install only.
+- **Reinstall** makes the sealed folders writable, then removes the tool's whole folder, every version.
 - **Docker:** the binaries are copied into the image at build time, after the same verification, under `/opt/patchit/scanners/` with the same layout. They're still re-verified before every spawn.
 - There is no "bring your own binary" in v0.1: an unpinned binary can't be verified.
 
@@ -412,6 +428,7 @@ The archive is already verified by hash, so these are defence in depth.
 
 - The platform is `process.platform` × `process.arch`, mapped to the six names in §4.1.
 - Anything else (FreeBSD, 32-bit, musl) has no scanners: every lane is "Not checked: no build for this platform".
+- **glibc** is read from Node's diagnostic report (`process.report.getReport().header.glibcVersionRuntime`). Without it, Linux counts as musl. Unverified on a real musl host.
 
 ### 4.7 Bumping pins
 
@@ -443,11 +460,15 @@ Pins change only through the maintainer tool in `scripts/bump-pins/`, never at r
 - `spawn` with `shell: false`, the absolute binary path from the cache, and an argument array. Never `exec`, never a command string.
 - The binary is re-verified first (§4.5).
 - **Arguments never contain repository-controlled text.** A scanner gets the scan root, patchit's own files and fixed flags. Paths and names from the repository are never passed as arguments.
-- `stdin` is closed, except for Betterleaks' `stdin` mode (§10.4).
+- `stdin` is the null device (reads get end-of-file), except for Betterleaks' `stdin` mode (§10.4).
+- **Extra environment** is typed only (the OSV cache folder, the GitHub token for a clone), never free-form.
 - The child's process tree is killed on timeout, on an output cap, and on cancel:
   - POSIX: spawned `detached` as a process group, then `SIGTERM` to the group, and `SIGKILL` 5 seconds later;
-  - Windows: spawned with `windowsHide: true`, not detached (which would open a console window); killed with `%SystemRoot%\System32\taskkill.exe /T /F /PID <pid>`, by its full path, so nothing on `PATH` can stand in for it.
-- The result is a typed value: `{ exitCode, signal, stdout (bytes), stderr (bytes, up to the cap in §5.4), stderrTail (last 64 KiB, for messages), timedOut, capExceeded, durationMs }`. zizmor's parse warnings are read from the whole `stderr` (§5.7).
+  - Windows: spawned with `windowsHide: true`, not detached (which would open a console window); killed with `%SystemRoot%\System32\taskkill.exe /T /F /PID <pid>`, by its full path, so nothing on `PATH` can stand in for it. Once the child has exited, taskkill isn't run: its PID could already belong to another process.
+  - On every platform the runner stops waiting on the pipes 5 seconds after a kill, and gives up after 10.
+  - The kill flags are checked before the exit code: a child killed by taskkill exits 1, which is OSV-Scanner's "findings".
+- The result is a typed value: `{ exitCode, signal, stdout (bytes), stderr (bytes, up to the cap in §5.4), stderrTail (last 64 KiB, for messages), timedOut, capExceeded, durationMs }`, plus the §5.4 report file when the run has one, read before the run dir goes. zizmor's parse warnings are read from the whole `stderr` (§5.7).
+- **Other outcomes** are their own typed values: `refused` (the hash check failed), `start_failed` and `cancelled`.
 
 ### 5.2 Environment allowlist
 
@@ -456,8 +477,10 @@ The child's environment is built from nothing, never copied from `process.env`. 
 | Variable | Value |
 |---|---|
 | `PATH` | The parent's `PATH` (Betterleaks' git mode needs `git`) |
-| `PATHEXT`, `SystemRoot` | The parent's, on Windows only (Go programs need `SystemRoot`) |
+| `PATHEXT`, `SystemRoot`, `SystemDrive`, `windir` | The parent's, on Windows only (Go programs need `SystemRoot`) |
 | `HOME` (POSIX), `USERPROFILE` (Windows) | `<run dir>/home`, empty |
+| `HOMEDRIVE`, `HOMEPATH` | `<run dir>/home`, split into drive and path; Windows only |
+| `LOGONSERVER`, `USERDOMAIN`, `USERNAME` | Empty; Windows only |
 | `TMPDIR` (POSIX), `TEMP` and `TMP` (Windows) | `<run dir>/tmp`, empty |
 | `NO_COLOR` | `1` |
 | `OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY` | `<cache>/osv`, OSV-Scanner only |
@@ -467,6 +490,7 @@ The child's environment is built from nothing, never copied from `process.env`. 
 - So `BETTERLEAKS_*`, `GITLEAKS_*`, `ZIZMOR_*`, `OSV_*` (other than ours), `GH_TOKEN`, `GITHUB_TOKEN`, AI keys, cloud credentials and proxy settings never reach a scanner.
 - Each of those scanner variables changes behaviour: Betterleaks reads its config from `BETTERLEAKS_CONFIG` or `GITLEAKS_CONFIG`; zizmor turns on online mode when it sees a GitHub token ([zizmor usage](https://docs.zizmor.sh/usage/)).
 - `/dev/null` is used for git on Windows too: Git for Windows accepts it, and rejects `NUL` (noted in Betterleaks' `sources/git.go`).
+- **The Windows rows are set on purpose.** Node's `spawn` on Windows copies `HOMEDRIVE`, `HOMEPATH`, `LOGONSERVER`, `PATH`, `SYSTEMDRIVE`, `SYSTEMROOT`, `TEMP`, `USERDOMAIN`, `USERNAME`, `USERPROFILE` and `WINDIR` from the parent into any child env that lacks them (an empty value counts as set). Git for Windows takes `HOME` from `HOMEDRIVE` and `HOMEPATH` before `USERPROFILE`, so without these rows its home would be the user's own folder.
 
 ### 5.3 Working directory and temp
 
@@ -475,6 +499,7 @@ The child's environment is built from nothing, never copied from `process.env`. 
   - `home/` and `tmp/` for §5.2;
   - `out/` for report files.
 - The run dir is removed in `finally`, whatever happened.
+  - On Windows a process whose working folder is in the run dir blocks the removal. It's retried for about 5.5 seconds, then the folder is left for the start-up sweep.
 - **On start-up,** patchit removes leftover `patchit-*` folders in its temp folder that are older than 24 hours and owned by the current user.
 
 ### 5.4 Timeouts and output caps
@@ -488,6 +513,7 @@ The child's environment is built from nothing, never copied from `process.env`. 
 | Betterleaks `stdin` (redaction, §10.4) | 30 s | 1 MiB | 8 MiB |
 | zizmor | 5 min | 32 MiB | |
 | git (`ls-files`, `clone`) | 60 s, 15 min | 64 MiB | |
+| git `--version` (`doctor`) | as `ls-files` | 64 MiB | |
 
 All are **(default)**.
 - stderr is capped at 4 MiB. The last 64 KiB is kept for error messages, after control characters are stripped.
@@ -561,8 +587,8 @@ common flags:
 - **Our config:** `config.toml` extends Betterleaks' default rules and adds no allowlist. For local folders, `config-local.toml` adds a path allowlist for the default skip list only (§6.4). Unverified: the exact allowlist syntax in the pinned version.
 - **Config precedence:** `--config` beats the env variables and the target's own `.betterleaks.toml` or `.gitleaks.toml`. A planted `.gitleaks.toml` hid every finding in testing. Since v1.10, Betterleaks only reads the target's config with `--unsafe-auto-load-config`, which patchit never passes.
 - **Ignore files: Betterleaks reads `.betterleaksignore` or `.gitleaksignore` from the scan target's root, and no flag turns that off** (read in `cmd/root.go`). So patchit never lets Betterleaks see one:
-  - temporary copies (tarballs, uploads): patchit deletes those two files from the root of its own copy, after listing them (§5.9);
-  - local folders with either file at the root: the working-tree lane scans a staged copy, made with the upload rules (§6.2) minus those two files;
+  - temporary copies (tarballs, uploads): patchit lists those two files (§5.9) and never writes them into its copy. The names match in any case, since Betterleaks on Windows and macOS opens `.GITLEAKSIGNORE` too; only files count, not folders;
+  - local folders with either name at the root (any entry but a folder): the working-tree lane scans a staged copy, made with the upload rules (§6.2) minus those two files;
   - history: always a mirror clone, which has no working tree (§6.6).
   - `--gitleaks-ignore-path` points at the empty `cwd`, so the default `.` finds nothing either.
 - **`--redact=100`:** Betterleaks writes `REDACTED` in `Secret`, `Match`, `MatchContext` and capture groups, so the secret never reaches our files.
@@ -578,6 +604,7 @@ common flags:
 |---|---|
 | 0 | Done, no leaks. The report must be `[]` |
 | 3 | Done, leaks found. The report must be non-empty |
+| 0 or 3 with no readable report | Failed: "no report" |
 | 1 | Failed. If a report was written, its findings are kept and the lane is marked partial |
 | 126 | Failed: an unknown flag, which is a patchit bug |
 | anything else, or a signal | Failed |
@@ -635,7 +662,8 @@ Every scan lists these files when it finds them. Each is shown as "listed, not o
 | Betterleaks | `.betterleaks.toml`, `.gitleaks.toml`, `.betterleaksignore`, `.gitleaksignore` in any folder |
 | zizmor | `zizmor.yml` or `zizmor.yaml`, at the root or in `.github/` |
 
-- The list is in the scan file and the API (`repoConfigs`, §16.9), with each path and scanner.
+- The list is in the scan file and the API (`repoConfigs`, §16.9), with each path and scanner. At most 200 are listed **(default)**, with the full count in `repoConfigsCount`.
+- Names are matched case-folded: Windows and macOS find them in any case.
 - None of them is passed to a scanner (§5.5 to §5.7).
 
 ### 5.10 git
@@ -644,7 +672,7 @@ patchit uses the system's `git`, never one it downloads. `doctor` shows whether 
 
 - **Every git call** goes through the runner (§5.1), with the git variables from §5.2 and these options before the subcommand:
   - `-c core.fsmonitor=false -c core.hooksPath=/dev/null -c protocol.file.allow=user`;
-  - for a local folder, also `-c safe.directory=<folder>`, in case the folder belongs to another user (Docker bind mounts often do).
+  - for a local folder, also `-c safe.directory=<folder>`, in case the folder belongs to another user (Docker bind mounts often do). On Windows the folder is written with forward slashes, which is how Git for Windows compares it (unverified that backslashes fail).
   - Command-line config beats the repository's own `.git/config`, so a planted `core.fsmonitor` can't run a program.
 - **Tracked status** (local folders that are git repositories):
   - `git -C <folder> ls-files -z --cached` lists tracked paths;
@@ -661,11 +689,15 @@ patchit uses the system's `git`, never one it downloads. `doctor` shows whether 
 - Download: `GET https://api.github.com/repos/{owner}/{repo}/tarball/{sha}` with the token. It answers 302 to `codeload.github.com`. For a private repository that link expires after five minutes ([docs](https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-tar)).
   - The redirect may only go to `codeload.github.com`. The `Authorization` header is never sent to it.
   - The link is never logged.
-- The response streams through gunzip into node-tar, into a fresh temp folder (`patchit-src-`), with `strip: 1` (GitHub's top folder) and `preservePaths: false`.
+- **The response streams through gunzip,** counted against the total-bytes cap (§6.5) with headers and padding, **into node-tar's parser** in strict mode. node-tar writes nothing.
+  - patchit strips GitHub's top folder, checks each entry, and writes it itself into a fresh temp folder (`patchit-src-`) with flag `wx`: files 0600, folders 0700.
+  - Since patchit gunzips, node-tar's own ratio check doesn't apply; the byte cap replaces it.
 - **The entry filter:**
-  - regular files and folders are extracted;
-  - **symbolic links, hard links, devices and FIFOs are skipped, never extracted,** and listed with the reason;
+  - regular files and folders are written;
+  - **symbolic links, hard links, devices and FIFOs are skipped, never written,** and listed with the reason. Other special types are listed as `device`;
   - **an absolute path, a drive letter, a backslash, a `..` segment, a NUL or control character aborts the extraction,** and the scan fails ("unsafe archive");
+  - so does an entry outside the one top folder, or one whose header name and pax name disagree;
+  - any node-tar warning (a bad checksum, a cut-off archive, a pax header over 1 MB) fails the source as damaged;
   - the path rules (§6.4) and caps (§6.5) apply to every entry.
 - No skip list: everything in a tarball was committed, so a committed `dist/` with a secret in it is a real leak.
 - The temp folder is removed when the scan ends, in `finally`.
@@ -683,6 +715,7 @@ patchit uses the system's `git`, never one it downloads. `doctor` shows whether 
   - writes each file under a fresh temp folder (`patchit-upload-`) after a containment check, with flag `wx`, so nothing is overwritten;
   - removes an upload that's idle for 30 minutes **(default)**, cancelled, or finished scanning.
 - An upload is scanned once. To re-scan an uploaded repository, the user picks the folder again. Daily re-scans skip uploads, but their ranks still move with threat data (§3.5).
+- The server applies the default skip list too, and never writes the root ignore files (§5.6).
 
 ### 6.3 Local folders
 
@@ -691,19 +724,25 @@ patchit uses the system's `git`, never one it downloads. `doctor` shows whether 
 - Scanned in place. **patchit never writes into the folder,** and the scanners only read it.
 - The default skip list applies (§6.4): OSV-Scanner gets `--x-exclude` per name, Betterleaks gets `config-local.toml`.
 - Betterleaks scans a staged copy when the folder has an ignore file at its root (§5.6).
+  - The copy follows the upload caps (§6.5). Files over 20 MiB are left out of it and listed; more than 2 GiB or 200,000 entries is `too_large`.
+  - Names the upload rules would refuse are left out and listed (`reserved_name`), rather than failing the scan. Links are left out and listed, and unreadable entries are counted in a note.
+  - Only the bytes counted against the caps are copied, even if a file grows meanwhile.
 - A reported path outside the folder (for example through a symbolic link) is dropped with a note. Betterleaks doesn't follow symbolic links by default; unverified for OSV-Scanner and zizmor.
 
 ### 6.4 Path rules and the skip list
 
 Every path from a tarball or an upload is checked the same way (`core/src/source/paths`).
-- NFC-normalised, `/`-separated, relative.
-- **Refused (aborts the source):** empty segments, `.` or `..` segments, a leading `/`, a drive letter (`C:`), a backslash, a NUL or control character.
+- NFC-normalised, `/`-separated, relative. The rules are checked after NFC, so the name checked is the name written.
+- **Refused (aborts the source):** empty segments, `.` or `..` segments, a leading `/`, a drive letter (`C:`), a backslash, ill-formed Unicode (a lone surrogate), a NUL or control character (Unicode `Cc`: C0, DEL and C1).
+  - node-tar cuts a pax name at a NUL, so there it's neutralised rather than refused.
 - **Skipped (listed with the reason):**
-  - a second path that clashes with an earlier one when case-folded (`README.md` and `readme.md`);
-  - a segment that Windows can't create: a reserved name (`CON`, `NUL`, `AUX`, `PRN`, `COM1`–`COM9`, `LPT1`–`LPT9`, with or without an extension), a trailing dot or space, or `<>:"|?*`;
-  - a path longer than the cap.
-- **Containment:** after `path.resolve(root, rel)`, the result must start with `root + path.sep`. One shared helper does this.
-- **The default skip list:** `node_modules`, `.git`, `target`, `dist`, `build`, `vendor`, `.venv`, matched as whole folder names at any depth. It applies to local folders and uploads, not to tarballs.
+  - a second path that clashes with an earlier one when case-folded (`README.md` and `readme.md`). Folding is upper case, then lower case, then NFC, so `σ` and `ς` clash as on NTFS;
+  - a segment that Windows can't create: a reserved name (`CON`, `NUL`, `AUX`, `PRN`, `COM0`–`COM9`, `LPT0`–`LPT9`, `COM¹²³`, `LPT¹²³`, with or without an extension), a trailing dot or space, or `<>:"|?*`;
+  - a path longer or deeper than the cap, or a name over 255 UTF-8 bytes (`too_long`; NTFS failed at 256).
+  - A listed path longer than 1,024 characters is listed cut short, ending in "…".
+- **Containment:** after `path.resolve(root, rel)`, the result must start with `root + path.sep`. One shared helper does this (`core/src/source/paths/contain`).
+- **The default skip list:** `node_modules`, `.git`, `target`, `dist`, `build`, `vendor`, `.venv`, matched exactly (case-sensitive) as whole folder names at any depth. It applies to local folders and uploads, not to tarballs.
+- `core/src/source/paths/rules` is browser-safe, so the web's upload pre-check can use the same rules.
 
 ### 6.5 Caps
 
@@ -713,11 +752,15 @@ Every path from a tarball or an upload is checked the same way (`core/src/source
 | Total bytes (uncompressed) | 2 GiB | 2 GiB |
 | Path depth (segments) | 64 | 64 |
 | Path length (UTF-8 bytes) | 1,024 | 1,024 |
+| One name (UTF-8 bytes) | 255 | 255 |
 | One file | (total cap) | 20 MiB |
 | One batch request | | 32 MiB of JSON |
+| Idle time | | 30 minutes |
+| Paths listed as skipped | 200 | 200 |
 
-All are **(default)**. Crossing a total cap aborts the source; the scan fails with "too large" and the cap's name.
+All are **(default)**. Crossing the entries or total-bytes cap aborts the source; the scan fails with "too large" and the cap's name. Depth, path and name length skip the entry instead (`too_long`), and a file over the one-file cap is skipped (`too_large`).
 - A file travels as base64, a third larger, and must fit one batch: 20 MiB becomes about 26.7 MiB. The two caps change together.
+- Past 200 skipped paths, only the count goes on (`skippedCount`).
 
 ### 6.6 History scans
 
@@ -747,22 +790,28 @@ Every database is downloaded at run time, never bundled in a release or an image
 ### 7.1 CISA KEV
 
 - **Source:** `https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json`, linked from the [catalogue page](https://www.cisa.gov/known-exploited-vulnerabilities-catalog). CC0.
-- About 1.8 MB, 1,790 entries on 2026-11-20. Cap 32 MiB **(default)**.
+- About 1.8 MB, 1,790 entries on 2026-11-20. Caps: 32 MiB and 100,000 entries **(default)**. A catalogue with no entries is refused.
 - **Read with zod:** `catalogVersion`, `dateReleased`, `count`, and per entry `cveID`, `dateAdded`, `knownRansomwareCampaignUse`, `vulnerabilityName`, `dueDate`.
+  - A CVE listed twice keeps its earliest `dateAdded`.
 - **Cached** as the raw file `cache/threat/kev.json`, plus `kev.meta.json` (`fetchedAt`, `etag`, `lastModified`).
 - **Joined** on CVE aliases: a finding is KEV when any CVE in its `ids` is listed.
+  - With several CVE aliases, `kev` is the earliest `dateAdded`, with `ransomware` true when any alias has `Known`, and `epss` (§7.2) is the highest probability.
+- **No redirect is followed** (§17.2): if CISA starts redirecting, the download fails visibly.
 
 ### 7.2 EPSS
 
 - **Source:** `https://epss.empiricalsecurity.com/epss_scores-current.csv.gz`, which answers 302 to the dated file on the same host ([FIRST's data page](https://www.first.org/epss/data)).
-- About 2.9 MB gzipped. Caps: 64 MiB gzipped, 256 MiB unpacked **(default)**.
+- The 302's `Location` is relative (`epss_scores-YYYY-MM-DD.csv.gz`), so it resolves against the request URL (§17.1).
+- About 2.9 MB gzipped. Caps: 64 MiB gzipped, 256 MiB unpacked, 2,000,000 rows, 1,024 characters a line **(default)**.
 - **Format:**
   - a first line `#model_version:<v>,score_date:<ISO time>`;
   - a header `cve,epss,percentile`;
   - one row per CVE.
-- Each row is checked: a CVE ID, and two numbers from 0 to 1.
-- **Cached** as `cache/threat/epss.csv.gz` plus `epss.meta.json` (`fetchedAt`, `scoreDate`, `modelVersion`).
+- Each row is checked: a CVE ID, and two numbers from 0 to 1. Scores may use exponents (`9e-05`; 36 rows did on 2026-11-20). A file with no rows is refused, and a CVE listed twice keeps its first row.
+- **`scoreDate`** is the UTC date of the first line's time (`YYYY-MM-DD`, §16.1), as scan files and the API store it.
+- **Cached** as `cache/threat/epss.csv.gz` plus `epss.meta.json` (`fetchedAt`, `scoreDate`, `modelVersion`, `etag`, `lastModified`). The dated file sends an `ETag`.
 - FIRST says the API (`api.first.org`) is for small lookups, not bulk copies, so patchit uses the daily file only.
+- **Attribution:** FIRST asks for it when EPSS data is used in products ([EPSS FAQ](https://www.first.org/epss/faq)). Settings' data section (§16.18) and the README say "EPSS scores by FIRST, generated by Empirical Security", and beside it "Known exploited vulnerabilities from CISA" (CC0, so optional there).
 
 ### 7.3 Freshness and offline
 
@@ -773,9 +822,11 @@ Every database is downloaded at run time, never bundled in a release or an image
   - before a scan if stale, waiting at most 30 seconds **(default)**;
   - on demand (`POST /api/threat/refresh`).
 - Conditional requests (`If-None-Match`, `If-Modified-Since`) are sent when the meta file has them. A 304 updates `fetchedAt`.
+- **A missing meta file** beside a valid cache: `fetchedAt` falls back to the cache file's modification time.
 - **A failed or corrupt download** (bad gzip, zod failure, cap) keeps the previous cache, and the error shows in Settings and `doctor`.
+  - The state is `error` whenever the last refresh failed or the cache file is corrupt. `fetchedAt` and the data still come from the old cache.
 - **No network:** patchit uses the cache and shows its age.
-- **No cache at all:** no KEV or EPSS. Ranking falls back (§3.5). This is never an error.
+- **No cache at all:** no KEV or EPSS. Ranking falls back (§3.5), and a scan is never blocked. A failed download then shows as `error` with its message.
 - Every scan records the data it used (`data` in §16.9): KEV's catalogue version, EPSS's score date and model version, and OSV's mode and database date.
 
 ### 7.4 OSV online and offline
@@ -1021,9 +1072,10 @@ From a table in `core/src/prompts/steps/`, per unit kind.
 | `openai-compatible` | OpenAI SDK | The user's URL | Optional | Assumed **yes** until the user says otherwise |
 
 - **Gemini's tier** can't be detected from a key. The user picks it in Settings (`geminiTier`), and it defaults to `free`.
-- **The `openai-compatible` URL** must be `https://`, or `http://` to `127.0.0.1`, `localhost`, `[::1]` or `host.docker.internal`, with no user name or password in it.
+- **The `openai-compatible` URL** must be `https://`, or `http://` to `127.0.0.1`, `localhost` or `[::1]`. No provider's base URL may hold a user name or password.
+- **`host.docker.internal` only in Docker mode** (`PATCHIT_MODE=docker`, §2.2), for both URLs. Outside a container the name is often missing from the hosts file, so the network's DNS answers for it: a hostile Wi-Fi could, and would receive the payload and key over plain http (THREAT_MODEL T4.6).
 - **The `openai-compatible` key is tied to the URL it was set for** (§11.1). Sent to another URL, it would leak to whoever runs that host, and anyone holding a session could change the URL (THREAT_MODEL T2.7). So a changed URL makes the stored key unusable (`key_missing`) until the user sets it again.
-- **The Ollama URL** may only change its port, or use `host.docker.internal`. A remote server is `openai-compatible`.
+- **The Ollama URL** may only change its port, or use `host.docker.internal` in Docker. A remote server is `openai-compatible`.
 - **Data terms** are shown per provider at set-up and in the preview: Anthropic's, OpenAI's and Google's pages.
 - **Gemini's free-tier notice** ([Gemini terms](https://aistudio.google.com/docs/terms)) says, in plain words:
   - Google may use what's sent to improve its products, and people may read it, so don't send confidential code;
@@ -1475,6 +1527,7 @@ Server and web are built from this section in parallel. Every route here follows
 - **Success:** 200 with a body, 201 for a created resource, 202 for started work, 204 with no body.
 - **No pagination** in v0.1. Lists are complete; the data is local and small.
 - **Every request body and query** is validated with the shared zod schema (§16.3). Unknown fields are refused (`strict`).
+- **Caps this section doesn't give** (the lengths of IDs, labels, versions and texts) are named constants in the shared schemas. Path fields there count characters; the server checks §6.5's UTF-8 bytes itself.
 
 ### 16.2 Errors
 
@@ -1507,6 +1560,7 @@ Server and web are built from this section in parallel. Every route here follows
 - **They're browser-safe:** they import only `zod` and each other. No `node:` imports.
 - Web and server both use them: the server to validate input and shape output, the web to type and check responses.
 - Types are `z.infer` of the schemas. The web's fake data for the prototype is typed by them too.
+- Each type in §16.4 lives in its area's file: `RepoSummary` in `repos`, `ScanSummary`, `LaneStatus` and `ScanDetail` in `scans`, `FindingView` and `UnitView` in `findings`, `Explanation` in `ai`, `ApiErrorBody` in `errors`.
 
 ### 16.4 Common types
 
@@ -1567,7 +1621,8 @@ type ScanDetail = ScanSummary & {
   data: { osv: { mode: "online" | "offline"; databaseAt: string | null }
           kev: { catalogVersion: string; fetchedAt: string } | null
           epss: { scoreDate: string; modelVersion: string; fetchedAt: string } | null }
-  repoConfigs: { path: string; scanner: "osv-scanner" | "betterleaks" | "zizmor" }[]
+  repoConfigs: { path: string; scanner: "osv-scanner" | "betterleaks" | "zizmor" }[]  // ≤ 200
+  repoConfigsCount: number
   skipped: { path: string; reason: "symlink" | "hardlink" | "device" | "case_clash"
              | "reserved_name" | "too_long" | "default_skip" | "too_large" }[]  // ≤ 200
   skippedCount: number
@@ -1646,6 +1701,8 @@ type UnitView = {
 
 - `stale` means the unit's inputs changed since the explanation was made (§10.7).
 - In `Explanation.output.findings`, the server maps each `ref` back to its fingerprint.
+- `epss.scoreDate` and `kev.dateAdded` are dates; `secret.commits` and `source.commit` are git commit IDs (40 hex characters, or 64 for SHA-256 repositories).
+- `UnitView.fingerprints` lists the unit's open findings. It's empty, with `rank: null`, for the unit of a finding outside the Open tab (§16.11).
 
 ### 16.5 App and session
 
@@ -1670,6 +1727,7 @@ type UnitView = {
 | `GET /api/github/repos` | | `{ installations: [{ id, account: { login, type }, repositorySelection: "all" \| "selected", manageUrl }], repos: [{ owner, name, fullName, private, defaultBranch, installationId, repoId }], truncated }` |
 
 - **The web polls** `GET /api/github/device/:flowId` every 2 seconds. The server does the GitHub polling (§11.4).
+- **`userCode`** matches `^[A-Z0-9]{4}-[A-Z0-9]{4}$`, from GitHub's documented example. Unverified for real codes.
 - **`repos`:** at most 1,000 entries **(default)**, with `truncated` past that. `repoId` is set when the repository is already saved.
 - **Errors:**
   - `github_app_not_configured` (503) when there's no client ID;
@@ -1705,6 +1763,8 @@ type UnitView = {
 - **Paths:** relative, without the picked folder's name (§6.2).
 - **A refused path** (§6.4) answers 400 `invalid_path` and cancels the whole upload. Skipped paths are listed and the batch goes on.
 - **Crossing a total cap** answers 413 `upload_limit` and cancels the upload.
+- **A batch that isn't valid JSON or base64** answers 400 `invalid_request` and writes none of it. Neither that nor `payload_too_large` cancels the upload.
+- **The body cap** is enforced at the HTTP layer: the server never buffers more than 32 MiB of a batch.
 - `finish` starts the scan at once; the upload's files are removed when it ends.
 
 ### 16.9 Scans
@@ -1765,7 +1825,8 @@ type UnitView = {
     - workflows: `{ locations: [{ path, line, endLine, annotation }], docsUrl }`;
   - `excerpt`: `{ path, startLine, endLine, text }` or `null`, redacted (§10.4);
   - `history`: the last 50 `{ scanId, at, observed }`;
-  - `unit`: `UnitView`, and `explanation`: `Explanation` or `null`.
+  - `unit`: `UnitView` (with no fingerprints when the finding isn't open), and `explanation`: `Explanation` or `null`.
+- **Advisory records** are `{ id, aliases, summary, details, published, modified, references: [{ type, url }], severity: [{ type, score }] }`. `published` and `modified` may be `null`. Any reference URL text is kept; only `https:` ones are shown as links (§13.6).
 - **Ignore validation:**
   - `comment` is required for `not_affected` and `false_positive`;
   - `justification` is required for `not_affected` and must be `null` otherwise;
@@ -1778,7 +1839,7 @@ type UnitView = {
 | Route | Request | Response |
 |---|---|---|
 | `GET /api/repos/:repoId/prompts/:unitId` | | `{ unitId, markdown, findingCount, cut: string[] }` |
-| `POST /api/repos/:repoId/prompts/batch` | `{ unitIds: string[] }` or `{ all: true }` | `{ parts: [{ index, unitIds, markdown }], unitCount }` |
+| `POST /api/repos/:repoId/prompts/batch` | `{ unitIds: string[] }` (1 to 1,000) or `{ all: true }` | `{ parts: [{ index, unitIds, markdown }], unitCount }` |
 
 - Prompts are generated on request, from the latest scan, and never stored.
 - "Download" is done in the browser from the same text.
@@ -1795,6 +1856,7 @@ type UnitView = {
 | `POST /api/ai/explain` | `{ repoId, unitId, regenerate: boolean }` | `{ explanation: Explanation }` |
 | `GET /api/repos/:repoId/explanations/:unitId` | | `{ explanation: Explanation, sentPayload, sentSystemPromptVersion }` |
 
+- **`providers`:** `keyName` is `null` for Ollama; `termsUrl` is `null` for Ollama and `openai-compatible`.
 - **`preview`:** `payload` is the exact string that would be sent. `consentNeeded` is true until the user agrees for this consent key (§10.6).
 - **`consent`:** must match the current settings, or 409 `consent_mismatch`. Consent resumes any pass waiting in `awaiting_consent` for that key.
 - **`explain`** waits for the provider, 120 seconds at most **(default)**. Errors:
@@ -1834,6 +1896,7 @@ type Settings = {
 
 - **Changing `ai.provider`** sets `model` to that provider's suggestion (or `null`) and `baseUrl` to its default.
 - **`baseUrl`** is checked with §10.1's rules, else 400 `invalid_request`. While `PATCHIT_OPENAI_COMPATIBLE_BASE_URL` is set, a change for that provider is 409 `key_managed_externally` (§11.1).
+- **`PATCH`** takes any part of each group (a deep partial). In `github` it takes only `clientId` and `appSlug`.
 - **Read-only fields** (`github.login`, `github.usingOwnApp`) are refused in a `PATCH` with 400 `invalid_request`.
 - Defaults on first run: `osv.mode` online, `ai.provider` null, `autoExplain` true, `daily.enabled` true.
 
@@ -1858,7 +1921,7 @@ type Settings = {
 | `GET /api/doctor` | | `Doctor` |
 | `POST /api/doctor/install` | `{ reinstall: boolean }` | 202: install missing scanners, or delete and reinstall all |
 | `POST /api/threat/refresh` | `{}` | 202 |
-| `GET /api/daily` | | `{ enabled, running, lastRunAt, nextRunAt, lastResult: [{ repoId, ok, scanId, error }] }` |
+| `GET /api/daily` | | `{ enabled, running, lastRunAt, nextRunAt, lastResult: [{ repoId, ok, scanId, error: ApiErrorBody \| null }] }` |
 | `POST /api/daily/run` | `{}` | 202 |
 
 ```ts
@@ -1900,7 +1963,7 @@ type Doctor = {
 | 3. Scan run (a row per lane plus the AI pass, data dates, "listed, not obeyed") | `POST /api/repos/:repoId/scans`, `GET /api/scans/:scanId`, `GET /api/scans/:scanId/events`, `POST .../cancel`, `POST .../ai/resume` and `.../ai/stop`, `POST /api/ai/preview`, `POST /api/ai/consent` |
 | 4. Findings (four tabs, grouping, rank tooltip, new since last scan and baseline, bulk actions) | `GET /api/repos/:repoId/findings`, `POST /api/repos/:repoId/ignores`, `PUT /api/repos/:repoId/baseline`, `POST /api/repos/:repoId/prompts/batch`, `GET /api/repos/:repoId/export` |
 | 5. Finding detail (Risk and Fix tabs, AI explanation, prompt, Rescan to verify) | `GET /api/repos/:repoId/findings/:fingerprint`, `GET /api/repos/:repoId/prompts/:unitId`, `POST /api/ai/preview`, `POST /api/ai/consent`, `POST /api/ai/explain`, `GET /api/repos/:repoId/explanations/:unitId`, ignore, resolution and dismiss-suggestion routes, `POST /api/repos/:repoId/scans` with `trigger: "verify"` |
-| 6. Settings (AI, data and scanner health, saved repositories and schedule, GitHub) | `GET` and `PATCH /api/settings`, `GET`, `PUT` and `DELETE /api/keys/...`, `GET /api/ai/providers`, `GET /api/ai/models`, `DELETE /api/ai/consent`, `GET /api/doctor`, `POST /api/doctor/install`, `POST /api/threat/refresh`, `GET` and `POST /api/daily...`, `GET`, `PATCH` and `DELETE /api/repos/...`, `GET /api/repos/:repoId/stats`, `GET /api/repos/:repoId/export`, `DELETE /api/github` |
+| 6. Settings (AI, data and scanner health with the EPSS and KEV attribution of §7.2, saved repositories and schedule, GitHub) | `GET` and `PATCH /api/settings`, `GET`, `PUT` and `DELETE /api/keys/...`, `GET /api/ai/providers`, `GET /api/ai/models`, `DELETE /api/ai/consent`, `GET /api/doctor`, `POST /api/doctor/install`, `POST /api/threat/refresh`, `GET` and `POST /api/daily...`, `GET`, `PATCH` and `DELETE /api/repos/...`, `GET /api/repos/:repoId/stats`, `GET /api/repos/:repoId/export`, `DELETE /api/github` |
 
 ## 17. The network allowlist
 
@@ -1909,8 +1972,11 @@ type Doctor = {
 `core/src/net/` wraps `fetch`. Every outgoing request from patchit goes through it, and it's what each module gets injected.
 - **Each caller names a purpose** (for example `github-api`, `threat-kev`, `ai-anthropic`). The purpose fixes the allowed hosts, methods and redirect targets.
 - **`https:` only,** except the loopback and `host.docker.internal` addresses in §10.1.
-- **Redirects are followed by hand** (`redirect: "manual"`), at most 3. Each hop is checked against the purpose's redirect targets. `Authorization` and other credentials are never sent to a different host.
-- **Every purpose has a timeout and a response size cap.** Bodies are streamed and cut off at the cap.
+- **The host must be written exactly as the URL parser stores it:** no decimal, hex or short IPv4 (`2130706433`, `127.1`), no IDN or full-width letters, no `%2e`. Tabs, newlines, edge spaces and backslashes are refused, since the parser would drop or rewrite them.
+- **Redirects are followed by hand** (`redirect: "manual"`), at most 3, and only for `GET` and `HEAD`. Each hop is checked against the purpose's redirect targets, and never goes from `https:` to `http:`. A relative `Location` resolves against the URL that answered.
+- **Headers:** a hop to another origin keeps only `Accept`, `Accept-Encoding`, `Accept-Language` and patchit's `User-Agent`, so `Authorization` and other credentials are never sent to a different host. Purposes marked "refused" in §17.2 turn away a request that carries a credential header. The AI SDKs' `x-stainless-*` headers (OS, CPU and runtime) are dropped.
+- **Every purpose has a timeout and a response size cap** (§17.2). One timeout covers the whole request, redirects and body included. Bodies are streamed; past the cap the body stream errors with `too_large`, never a silent cut, and a `Content-Length` over the cap is refused before any body is read.
+- **What callers see:** responses come back with an empty `url`, so a redirect link (such as GitHub's tarball link) never leaks. Error messages name only the purpose and host, never a path, query or header; a `Request` that fails to build gets a plain message, since undici's own quotes header values.
 - **`User-Agent: patchit/<version>`,** with nothing about the user.
 - **A host not in the table below is a change to this document,** never a code-only change.
 - **The SPA calls only its own origin** (`connect-src 'self'`, §13.6).
@@ -1922,7 +1988,7 @@ Checked on 2026-11-21 against the provider's docs and a live request (a `HEAD`, 
 | Host | Purpose | What for | Checked |
 |---|---|---|---|
 | `github.com` | `github-oauth`, `scanner-download`, git | Device flow (`/login/device/code`, `/login/oauth/access_token`); scanner releases (`/<repo>/releases/download/…`); history clones | Docs; live |
-| `api.github.com` | `github-api` | `GET /user`, installations, repositories, commits (`/commits/{ref}`), tarball links | Docs; live (302 to `codeload.github.com`) |
+| `api.github.com` | `github-api`, `github-tarball` | `GET /user`, installations, repositories, commits (`/commits/{ref}`), tarball links | Docs; live (302 to `codeload.github.com`) |
 | `codeload.github.com` | `github-tarball` | Tarball downloads (redirect target only) | Live |
 | `release-assets.githubusercontent.com` | `scanner-download` | Scanner release assets (redirect target only) | Live, for OSV-Scanner and zizmor assets |
 | `www.cisa.gov` | `threat-kev` | KEV JSON | Catalogue page; live |
@@ -1934,6 +2000,25 @@ Checked on 2026-11-21 against the provider's docs and a live request (a `HEAD`, 
 | `127.0.0.1:11434` (http) | `ai-ollama` | Ollama | Ollama's FAQ: "binds 127.0.0.1 port 11434 by default" |
 | `host.docker.internal:11434` (http) | `ai-ollama` | Ollama from inside Docker | **Not confirmed.** Docker Desktop provides the name; Linux needs `--add-host=host.docker.internal:host-gateway` |
 | The user's `openai-compatible` host | `ai-compatible` | The user's own endpoint | The user's choice, shown in every preview |
+
+Each purpose's rules, all **(default)** for timeouts and caps:
+
+| Purpose | Origin | Redirects to | Methods | Credentials | Timeout | Cap |
+|---|---|---|---|---|---|---|
+| `github-oauth` | `github.com` | none | `POST` | refused | 30 s | 64 KiB |
+| `github-api` | `api.github.com` | `api.github.com` | `GET` | sent | 30 s | 8 MiB |
+| `github-tarball` | `api.github.com` | `api.github.com`, `codeload.github.com` | `GET` | sent, never to `codeload` | 30 min | 2 GiB |
+| `scanner-download` | `github.com` | `release-assets.githubusercontent.com` | `GET` | refused | 10 min | 256 MiB |
+| `threat-kev` | `www.cisa.gov` | none | `GET` | refused | 2 min | 32 MiB |
+| `threat-epss` | `epss.empiricalsecurity.com` | the same host | `GET` | refused | 5 min | 64 MiB |
+| `osv-query` | `api.osv.dev` | none | `POST` | refused | 30 s | 16 MiB |
+| `ai-anthropic`, `ai-openai`, `ai-gemini` | their host above | none | `GET`, `POST` | sent | 5 min | 4 MiB |
+| `ai-ollama` | the Ollama URL's origin (§10.1), always set once the provider is Ollama | none | `GET`, `POST` | sent | 10 min | 4 MiB |
+| `ai-compatible` | the `openai-compatible` URL's origin (§10.1) | none | `GET`, `POST` | sent | 10 min | 4 MiB |
+
+- `github-api` and `github-tarball` may redirect on `api.github.com` itself: a renamed repository answers 301 (unverified).
+- KEV follows no redirect, so the download fails visibly if CISA starts redirecting.
+- `ai-ollama` and `ai-compatible` read their URL on every request, and refuse `host.docker.internal` outside Docker (§10.1).
 
 ### 17.3 Hosts the scanners and git contact
 
@@ -1957,6 +2042,7 @@ These don't go through patchit's client. The flags keep them to this list.
 ### 17.5 Not confirmed
 
 - `host.docker.internal` on Linux Docker (§17.2).
+- Whether Node's `fetch` uses `HTTP_PROXY` when patchit's own environment sets `NODE_USE_ENV_PROXY=1`. If it does, a proxy would see the plain-http Ollama traffic (THREAT_MODEL T4.6).
 - That OSV-Scanner in online mode contacts nothing but `api.osv.dev` (from its docs, not traced).
 - That zizmor's audit anchors on docs.zizmor.sh match its rule IDs (a link only).
 

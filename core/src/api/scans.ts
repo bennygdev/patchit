@@ -1,11 +1,14 @@
 import { z } from "zod";
 import {
   aiPassState,
+  catalogVersion,
+  commitId,
   findingCounts,
   isoDate,
   isoTime,
   lane,
   laneState,
+  modelVersion,
   providerId,
   repoPath,
   scannerTool,
@@ -17,7 +20,9 @@ import {
 } from "./common.ts";
 import { apiErrorBody } from "./errors.ts";
 
+// DESIGN.md §5.9 and §6.5: at most 200 listed, with the full count beside
 export const MAX_SKIPPED_LISTED = 200;
+export const MAX_CONFIGS_LISTED = 200;
 export const MAX_EXTRA_UNITS = 1000;
 
 export const scanTrigger = z.enum(["user", "verify", "daily"]);
@@ -34,10 +39,7 @@ export const scanSummary = z.strictObject({
     kind: sourceKind,
     label: z.string().min(1).max(200),
     ref: z.string().min(1).max(255).nullable(),
-    commit: z
-      .string()
-      .regex(/^[0-9a-f]{40}$/)
-      .nullable(),
+    commit: commitId.nullable(),
     history: z.boolean(),
   }),
   counts: findingCounts.nullable(),
@@ -89,14 +91,14 @@ export const scanData = z.strictObject({
   }),
   kev: z
     .strictObject({
-      catalogVersion: z.string().min(1).max(50),
+      catalogVersion,
       fetchedAt: isoTime,
     })
     .nullable(),
   epss: z
     .strictObject({
       scoreDate: isoDate,
-      modelVersion: z.string().min(1).max(50),
+      modelVersion,
       fetchedAt: isoTime,
     })
     .nullable(),
@@ -112,7 +114,8 @@ export type SkippedPath = z.infer<typeof skippedPath>;
 export const scanDetail = scanSummary.extend({
   lanes: z.array(laneStatus).max(4),
   data: scanData,
-  repoConfigs: z.array(repoConfig),
+  repoConfigs: z.array(repoConfig).max(MAX_CONFIGS_LISTED),
+  repoConfigsCount: z.int().min(0),
   skipped: z.array(skippedPath).max(MAX_SKIPPED_LISTED),
   skippedCount: z.int().min(0),
   notes: z.array(z.string().min(1).max(500)),

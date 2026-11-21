@@ -28,4 +28,6 @@ export const UPLOAD_LIMITS: UploadLimits = {
 };
 
 export const MAX_LISTED = 200;
+// The API lists paths of at most 1,024 characters (DESIGN.md §16.4); a too_long path can be longer
+export const LISTED_PATH_MAX = 1024;
 export const UPLOAD_IDLE_MS = 30 * 60 * 1000;

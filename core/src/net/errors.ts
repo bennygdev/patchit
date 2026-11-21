@@ -13,7 +13,7 @@ export type NetErrorCode =
   | "too_large"
   | "network";
 
-// DESIGN.md §13.9: messages name the purpose and host only, never a path, query or header
+// DESIGN.md §17.1: messages name the purpose and host only, never a path, query or header
 export class NetError extends Error {
   readonly code: NetErrorCode;
   readonly purpose: string;

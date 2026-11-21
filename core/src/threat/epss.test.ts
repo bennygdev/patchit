@@ -19,15 +19,23 @@ test("reads the model, score date and every row, exponents included", async () =
   const result = await parseEpss(epssFixture(), DEFAULT_LIMITS);
   assert.ok(result.ok);
   assert.equal(result.value.modelVersion, "v2026.06.15");
-  assert.equal(result.value.scoreDate, "2026-11-20T12:03:05Z");
+  assert.equal(result.value.scoreDate, "2026-11-20");
   assert.equal(result.value.size, 5);
   assert.deepEqual(result.value.get("CVE-2026-12345"), {
     probability: 0.41,
     percentile: 0.97,
-    scoreDate: "2026-11-20T12:03:05Z",
+    scoreDate: "2026-11-20",
   });
   assert.equal(result.value.get("CVE-2026-96293")?.percentile, 9e-5);
   assert.equal(result.value.get("CVE-1999-0001"), null);
+});
+
+test("keeps the score time's UTC date", async () => {
+  const first = "#model_version:v1,score_date:2026-11-20T01:00:00+08:00";
+  const result = await parseEpss(gz(first, HEADER, "CVE-2026-0001,0.5,0.9"), DEFAULT_LIMITS);
+  assert.ok(result.ok);
+  assert.equal(result.value.scoreDate, "2026-11-19");
+  assert.equal(result.value.get("CVE-2026-0001")?.scoreDate, "2026-11-19");
 });
 
 test("accepts CRLF line endings", async () => {

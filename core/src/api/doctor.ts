@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { isoDate, isoTime, runMode, scannerTool, uuid } from "./common.ts";
+import {
+  catalogVersion,
+  isoDate,
+  isoTime,
+  modelVersion,
+  runMode,
+  scannerTool,
+  uuid,
+} from "./common.ts";
 import { apiErrorBody } from "./errors.ts";
 
 const threatState = z.enum(["fresh", "stale", "missing", "error"]);
@@ -23,14 +31,14 @@ export const doctor = z.strictObject({
     kev: z.strictObject({
       state: threatState,
       fetchedAt: isoTime.nullable(),
-      catalogVersion: z.string().min(1).max(50).nullable(),
+      catalogVersion: catalogVersion.nullable(),
       error: shortText.nullable(),
     }),
     epss: z.strictObject({
       state: threatState,
       fetchedAt: isoTime.nullable(),
       scoreDate: isoDate.nullable(),
-      modelVersion: z.string().min(1).max(50).nullable(),
+      modelVersion: modelVersion.nullable(),
       error: shortText.nullable(),
     }),
     osvOffline: z.strictObject({ downloadedAt: isoTime.nullable() }),

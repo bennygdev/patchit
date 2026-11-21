@@ -13,7 +13,7 @@ import { EPSS_SPEC, KEV_SPEC } from "./specs.ts";
 
 export type ThreatDeps = {
   dataDir: string;
-  // Bound to the threat-kev and threat-epss purposes, which follow EPSS's 302 (DESIGN.md §17.1)
+  // Bound to the threat-kev and threat-epss purposes, which follow EPSS's 302 (DESIGN.md §17.2)
   fetchKev: typeof fetch;
   fetchEpss: typeof fetch;
   now: () => number;
@@ -118,8 +118,11 @@ export function createThreatData(deps: ThreatDeps): ThreatData {
       await load();
       if (!kev.isStale() && !epss.isStale()) return;
       const timer = new AbortController();
+      // A refresh that loses the race may still settle later; it must never reject unhandled
       await Promise.race([
-        refresh().then(() => timer.abort()),
+        refresh()
+          .catch(() => undefined)
+          .then(() => timer.abort()),
         sleep(waitMs, undefined, { signal: timer.signal }).catch(() => undefined),
       ]);
       timer.abort();

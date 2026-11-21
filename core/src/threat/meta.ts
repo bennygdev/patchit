@@ -15,7 +15,7 @@ export const kevMetaSchema = z.object({
 export const epssMetaSchema = z.object({
   schema: z.literal(1),
   fetchedAt: z.iso.datetime(),
-  scoreDate: z.iso.datetime({ offset: true }),
+  scoreDate: z.iso.date(),
   modelVersion: z.string().max(64),
   ...validators,
 });

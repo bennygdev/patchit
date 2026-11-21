@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { doctor } from "../api/doctor.ts";
+import { scanData } from "../api/scans.ts";
+import { epssAtScan, kevAtScan } from "../findings/schema.ts";
 import { EPSS_URL, KEV_URL } from "./limits.ts";
 import {
   Clock,
@@ -41,7 +44,7 @@ test("downloads both sources from their URLs and caches them", async () => {
     assert.deepEqual(meta, {
       schema: 1,
       fetchedAt: "2026-11-21T03:00:00.000Z",
-      scoreDate: "2026-11-20T12:03:05Z",
+      scoreDate: "2026-11-20",
       modelVersion: "v2026.06.15",
       etag: null,
       lastModified: null,
@@ -49,11 +52,32 @@ test("downloads both sources from their URLs and caches them", async () => {
     assert.deepEqual(threat.scanData(), {
       kev: { catalogVersion: "2026.11.20", fetchedAt: "2026-11-21T03:00:00.000Z" },
       epss: {
-        scoreDate: "2026-11-20T12:03:05Z",
+        scoreDate: "2026-11-20",
         modelVersion: "v2026.06.15",
         fetchedAt: "2026-11-21T03:00:00.000Z",
       },
     });
+  });
+});
+
+test("what the threat data hands out fits the scan file's and the API's schemas", async () => {
+  await withTempDir(async (dir) => {
+    const clock = new Clock();
+    await seed(dir, clock);
+    const threat = createThreatData(deps(dir, clock));
+    await threat.load();
+    const used = threat.scanData();
+    assert.ok(scanData.shape.kev.safeParse(used.kev).success);
+    assert.ok(scanData.shape.epss.safeParse(used.epss).success);
+    const { kev, epss } = threat.status();
+    const doctorThreat = doctor.shape.threat.shape;
+    const { ageMs: _kevAge, ...kevStatus } = kev;
+    const { ageMs: _epssAge, ...epssStatus } = epss;
+    assert.ok(doctorThreat.kev.safeParse(kevStatus).success);
+    assert.ok(doctorThreat.epss.safeParse(epssStatus).success);
+    const joined = threat.lookup().forIds(["CVE-2021-44228", "CVE-2026-12345"]);
+    assert.ok(kevAtScan.safeParse(joined.kev).success);
+    assert.ok(epssAtScan.safeParse(joined.epss).success);
   });
 });
 
@@ -69,7 +93,7 @@ test("a fresh cache is used without a download", async () => {
     const status = threat.status();
     assert.equal(status.kev.state, "fresh");
     assert.equal(status.kev.ageMs, 23 * HOUR);
-    assert.equal(status.epss.scoreDate, "2026-11-20T12:03:05Z");
+    assert.equal(status.epss.scoreDate, "2026-11-20");
   });
 });
 

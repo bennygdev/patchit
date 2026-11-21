@@ -16,13 +16,14 @@ export const ZIZMOR_SCORES: Record<ZizmorSeverity, number | null> = {
   informational: 0.0,
   unknown: null,
 };
-const ADVISORY_SCORES: Record<string, number> = {
-  critical: 9.0,
-  high: 7.0,
-  moderate: 4.0,
-  medium: 4.0,
-  low: 0.1,
-};
+// A Map, so an advisory label such as "constructor" can't reach Object.prototype
+const ADVISORY_SCORES: ReadonlyMap<string, number> = new Map([
+  ["critical", 9.0],
+  ["high", 7.0],
+  ["moderate", 4.0],
+  ["medium", 4.0],
+  ["low", 0.1],
+]);
 
 export function labelOf(score: number | null): SeverityLabel {
   if (score === null) return "unknown";
@@ -54,7 +55,7 @@ export function packageSeverity(input: PackageSeverityInput): Severity {
     return severityOf(Math.round(cvss * 10) / 10, "cvss");
   }
   const scores = input.advisoryLabels
-    .map((label) => ADVISORY_SCORES[label.trim().toLowerCase()])
+    .map((label) => ADVISORY_SCORES.get(label.trim().toLowerCase()))
     .filter((score) => score !== undefined);
   if (scores.length > 0) return severityOf(Math.max(...scores), "advisory");
   // No number from anywhere: Unknown, and patchit says so

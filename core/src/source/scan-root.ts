@@ -1,28 +1,21 @@
+import type {
+  SkipReason as ApiSkipReason,
+  SourceKind as ApiSourceKind,
+  ScannerTool,
+} from "../api/common.ts";
 import type { SourceError } from "./errors.ts";
 import { removeTree } from "./temp.ts";
 
-export type SourceKind = "github" | "upload" | "local";
-
-// Mirrors ScanDetail.skipped and repoConfigs in DESIGN.md §16.4
-export type SkipReason =
-  | "symlink"
-  | "hardlink"
-  | "device"
-  | "case_clash"
-  | "reserved_name"
-  | "too_long"
-  | "default_skip"
-  | "too_large";
-
+// The API's own types, so a report goes into ScanDetail as it is (DESIGN.md §16.4)
+export type SourceKind = ApiSourceKind;
+export type SkipReason = ApiSkipReason;
 export type SkippedPath = { path: string; reason: SkipReason };
-
-export type ConfigScanner = "osv-scanner" | "betterleaks" | "zizmor";
-
+export type ConfigScanner = ScannerTool;
 export type RepoConfig = { path: string; scanner: ConfigScanner };
 
 export type SourceReport = {
   repoConfigs: RepoConfig[];
-  repoConfigCount: number;
+  repoConfigsCount: number;
   skipped: SkippedPath[];
   skippedCount: number;
   notes: string[];

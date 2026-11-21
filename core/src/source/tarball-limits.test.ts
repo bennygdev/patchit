@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { makeSandbox, type Sandbox } from "../../test/fixtures/source/sandbox.ts";
 import { githubTarball, type TarSpec, TOP, tarball } from "../../test/fixtures/source/tar.ts";
+import { skippedPath } from "../api/scans.ts";
 import { type SourceLimits, TARBALL_LIMITS } from "./caps.ts";
 import type { SourceResult } from "./scan-root.ts";
 import { extractGithubTarball, type TarballInput } from "./tarball.ts";
@@ -128,6 +129,16 @@ describe("GitHub tarballs: caps", () => {
       ["too_long", "too_long"],
     );
     assert.equal(await readFile(path.join(root.path, ...at.split("/")), "utf8"), "fits");
+  });
+
+  test("a skipped path too long for the API is listed cut short, so ScanDetail still parses", async () => {
+    const long = Array.from({ length: 12 }, (_, i) => `${i}`.repeat(200)).join("/");
+    const root = await extracted([{ path: "x", pax: { path: `${TOP}/${long}` }, body: "x" }]);
+    const listed = root.skipped[0];
+    assert.equal(listed?.reason, "too_long");
+    assert.ok(listed !== undefined && listed.path.length <= 1024 && listed.path.endsWith("…"));
+    assert.ok(listed !== undefined && long.startsWith(listed.path.slice(0, -1)));
+    assert.ok(skippedPath.safeParse(listed).success);
   });
 });
 

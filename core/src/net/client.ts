@@ -1,3 +1,4 @@
+import type { RunMode } from "../api/common.ts";
 import { NetError } from "./errors.ts";
 import { type StartTimer, startRealTimer } from "./life.ts";
 import { type NetPurpose, type NetRule, PURPOSES } from "./purposes.ts";
@@ -7,6 +8,8 @@ import { type BaseUrlCheck, checkCompatibleBaseUrl, checkOllamaBaseUrl } from ".
 export type NetOptions = {
   readonly version: string;
   readonly fetch: typeof fetch;
+  // npx when left out, so host.docker.internal is refused unless the server says Docker
+  readonly mode?: RunMode;
   readonly startTimer?: StartTimer;
   readonly compatibleBaseUrl?: () => string | null;
   readonly ollamaBaseUrl?: () => string | null;
@@ -44,12 +47,16 @@ export function createNet(options: NetOptions): Net {
     userAgent: `patchit/${options.version}`,
     startTimer: options.startTimer ?? startRealTimer,
   };
+  const mode = { mode: options.mode ?? "npx" } as const;
   const configured: Partial<Record<NetPurpose, ConfiguredPurpose>> = {
     "ai-compatible": {
       read: options.compatibleBaseUrl ?? (() => null),
-      check: checkCompatibleBaseUrl,
+      check: (raw) => checkCompatibleBaseUrl(raw, mode),
     },
-    "ai-ollama": { read: options.ollamaBaseUrl ?? (() => null), check: checkOllamaBaseUrl },
+    "ai-ollama": {
+      read: options.ollamaBaseUrl ?? (() => null),
+      check: (raw) => checkOllamaBaseUrl(raw, mode),
+    },
   };
 
   return {

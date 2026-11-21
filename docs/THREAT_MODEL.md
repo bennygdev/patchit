@@ -102,12 +102,12 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 - **Residual:** the scanners still parse hostile files. A parser bug in a scanner could be exploited, with the user's rights in npx mode, or the container's in Docker (T3.5).
 
 **T1.6 A hostile tarball.** Path traversal, absolute paths, symbolic links to `/`, hard links, devices, archive bombs by count, size or depth, very long paths, case clashes, Windows reserved names.
-- node-tar with a filter:
-  - links and devices are never extracted;
-  - unsafe paths abort the extraction;
-  - entry, size, depth and path-length caps;
-  - a fresh temp folder, always removed (DESIGN §6.1, §6.4, §6.5, §6.7).
-- **Residual:** a bug in node-tar itself. Its pinned version is checked against OSV (DESIGN §18.1).
+- node-tar parses only; patchit writes:
+  - links and devices are never written;
+  - unsafe paths, entries outside the top folder and mismatched header and pax names abort the extraction;
+  - entry, size, depth and path-length caps, with the gunzipped stream counted as it arrives;
+  - files written with `wx` under a fresh temp folder, always removed (DESIGN §6.1, §6.4, §6.5, §6.7).
+- **Residual:** a bug in node-tar's parser. Its pinned version is checked against OSV (DESIGN §18.1). Most of node-tar's past advisories were in its write path, which patchit doesn't use.
 
 **T1.7 Hostile upload paths.** A tampered browser, or a crafted request, sends `../` or absolute paths.
 - The server checks every path itself, writes with `wx` under a fresh temp folder after a containment check, and needs a session (DESIGN §6.2, §6.4, §13.5).
@@ -224,7 +224,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 
 **T3.3 Archive tricks in a release.**
 - Only the pinned entry is extracted; unsafe entries refuse the archive (DESIGN §4.4).
-- **Residual:** none known.
+- **Residual:** on Windows, node-tar turns backslashes in pax and GNU long names into `/` before patchit's filter sees them (ustar names are checked raw). Only the exact pinned entry is ever written, so a renamed entry can't land elsewhere. The first `pins.json` was made by hand with the checks in DESIGN §4.7, before the maintainer tool existed.
 
 **T3.4 The cached binary is changed after install.**
 - The cache is read-only, and each binary is re-hashed against `pins.json` before every spawn (DESIGN §4.5).
@@ -234,6 +234,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 - It gets no tokens or keys (DESIGN §5.2), an empty working folder (DESIGN §5.3), offline flags where the scanner has them, a timeout and output caps (DESIGN §5.4).
 - In Docker it runs as a non-root user, and the documented run command makes the root file system read-only and drops every capability (DESIGN §2.2, §18.4).
 - **Residual:** in npx mode, scanners run unsandboxed, with the user's rights and network access. A malicious scanner could read the user's files and keychain entries, and send them anywhere. Pinning reduces this risk; it doesn't remove it.
+- **Residual:** a descendant that leaves the process tree (`setsid` on POSIX, a detached or orphaned process on Windows) survives a kill (DESIGN §5.1). On Windows, Node puts non-detached children in a job that closes with patchit, so scanners die with it; on POSIX they outlive a crash of patchit.
 
 **T3.6 A scanner under-reports.**
 - Pinned, reviewed versions, and fixture tests with known findings for each one.
@@ -268,8 +269,10 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 
 **T4.6 A user-configured endpoint is hostile or unencrypted.**
 - `https:`, or loopback only. The consent is tied to the URL, and the URL is shown in every preview (DESIGN §10.1, §10.6).
+- `host.docker.internal` is allowed only in Docker mode. Outside a container the name often isn't in the hosts file, so the network's DNS would answer for it, and a hostile network could take the plain-http payload and key (DESIGN §10.1).
 - The key is tied to the URL too: changing the URL makes the key unusable until it's entered again, so a key can't be sent somewhere new without the user re-entering it (DESIGN §10.1, §11.1).
 - **Residual:** whatever the user points it at receives the payload.
+- **Unverified:** with `NODE_USE_ENV_PROXY=1` and `HTTP_PROXY` set in patchit's environment, Node's `fetch` may send plain-http Ollama traffic through that proxy.
 
 ### 4.5 T5: another local user or process
 

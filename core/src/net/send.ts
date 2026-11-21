@@ -155,7 +155,7 @@ export async function send(
       }
       if (hasBody) throw redirectRefused(purpose, url, `${method} requests are never redirected`);
       const next = checkRedirect(purpose, rule, url, location);
-      // DESIGN.md §6.1, §11.3: credentials never follow a redirect to another origin
+      // DESIGN.md §6.1, §17.1: credentials never follow a redirect to another origin
       if (next.origin !== url.origin) headers = crossOriginHeaders(headers, deps.userAgent);
       url = next;
       life.moveTo(url.hostname);

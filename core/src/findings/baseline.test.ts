@@ -46,7 +46,11 @@ test("the baseline is the first finished scan until the user sets another", () =
     setAt: "2026-11-05T00:00:00.000Z",
     isFirstScan: false,
   });
-  assert.equal(setBaseline(scans, SCANS.one, new Date()).ok, false, "a failed scan");
+  assert.equal(
+    setBaseline(scans, SCANS.one, new Date("2026-11-05T00:00:00Z")).ok,
+    false,
+    "a failed scan",
+  );
   // A baseline whose scan is gone falls back to the first scan
   const gone = { schema: 1 as const, scanId: SCANS.four, setAt: "2026-11-05T00:00:00Z" };
   assert.equal(resolveBaseline(scans, gone)?.scanId, SCANS.two);

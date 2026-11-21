@@ -1,4 +1,4 @@
-import { MAX_LISTED, type SourceLimits } from "./caps.ts";
+import { LISTED_PATH_MAX, MAX_LISTED, type SourceLimits } from "./caps.ts";
 import type { CapName } from "./errors.ts";
 import { createPathClaims } from "./paths/claims.ts";
 import { checkPath, type PathRefusal } from "./paths/rules.ts";
@@ -44,10 +44,21 @@ export type ReportBuilder = {
   report(): SourceReport;
 };
 
+// Cut at a whole character, marked with "…", so every listed path fits the API
+export function listedPath(path: string): string {
+  if (path.length <= LISTED_PATH_MAX) return path;
+  let kept = "";
+  for (const char of path) {
+    if (kept.length + char.length > LISTED_PATH_MAX - 1) break;
+    kept += char;
+  }
+  return `${kept}…`;
+}
+
 export function createReportBuilder(): ReportBuilder {
   const report: SourceReport = {
     repoConfigs: [],
-    repoConfigCount: 0,
+    repoConfigsCount: 0,
     skipped: [],
     skippedCount: 0,
     notes: [],
@@ -55,11 +66,13 @@ export function createReportBuilder(): ReportBuilder {
   return {
     skip(path, reason) {
       report.skippedCount += 1;
-      if (report.skipped.length < MAX_LISTED) report.skipped.push({ path, reason });
+      if (report.skipped.length < MAX_LISTED)
+        report.skipped.push({ path: listedPath(path), reason });
     },
     config(config) {
-      report.repoConfigCount += 1;
-      if (report.repoConfigs.length < MAX_LISTED) report.repoConfigs.push(config);
+      report.repoConfigsCount += 1;
+      if (report.repoConfigs.length >= MAX_LISTED) return;
+      report.repoConfigs.push({ ...config, path: listedPath(config.path) });
     },
     note: (text) => report.notes.push(text),
     report: () => report,
@@ -75,7 +88,7 @@ export function createIntake({ limits, skipList, refusals }: IntakeOptions): Int
 
   const skip = (path: string, reason: SkipReason): IntakeDecision => {
     listing.skip(path, reason);
-    return { action: "skip", reason, path };
+    return { action: "skip", reason, path: listedPath(path) };
   };
 
   return {

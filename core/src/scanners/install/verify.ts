@@ -18,7 +18,7 @@ export type VerifyRequest = {
 
 const CHANGED = "Scanner file changed since install. Reinstall scanners to fix it.";
 
-// DESIGN.md §4.5: before every spawn, hash the binary against pins.json, never against the cache.
+// DESIGN.md §4.5, §4.8: hash the binary against pins.json, never against the cache.
 // A mismatch is reported, never repaired here: Reinstall deletes and downloads again.
 export async function verifyInstalled(req: VerifyRequest): Promise<BinaryCheck> {
   const pin = platformPinFor(req.pins, req.tool, req.platform);

@@ -162,6 +162,9 @@ export function scansApi(ctx: FakeContext): { api: ScanMethods; resumeWaiting():
         ],
         data: { ...scanData, osv: { mode: store.settings.osv.mode, databaseAt: null } },
         repoConfigs: repo.lastScan ? (store.details.get(repo.lastScan.id)?.repoConfigs ?? []) : [],
+        repoConfigsCount: repo.lastScan
+          ? (store.details.get(repo.lastScan.id)?.repoConfigsCount ?? 0)
+          : 0,
         skipped: [],
         skippedCount: 0,
         notes: [],

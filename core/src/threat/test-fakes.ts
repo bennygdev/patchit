@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -42,6 +42,14 @@ export async function withTempDir<T>(run: (dir: string) => Promise<T>): Promise<
     return await run(dir);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+}
+
+// A missing meta file falls back to the cache's mtime, so tests set it to the fake clock's time
+export async function stampCache(dataDir: string, ms: number): Promise<void> {
+  const at = new Date(ms);
+  for (const name of ["kev.json", "kev.meta.json", "epss.csv.gz", "epss.meta.json"]) {
+    await utimes(join(dataDir, "cache", "threat", name), at, at);
   }
 }
 

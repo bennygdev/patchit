@@ -72,7 +72,12 @@ export async function listLocalFolder(folder: string): Promise<SourceReport> {
 // O_NOFOLLOW and O_NONBLOCK: a file swapped for a link or a FIFO is neither followed nor waited on
 const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 
-async function copyInto(source: string, writer: TreeWriter, segments: readonly string[]) {
+async function copyInto(
+  source: string,
+  writer: TreeWriter,
+  segments: readonly string[],
+  size: number,
+) {
   let input: FileHandle;
   try {
     input = await open(source, READ_FLAGS);
@@ -83,7 +88,13 @@ async function copyInto(source: string, writer: TreeWriter, segments: readonly s
     if (!(await input.stat()).isFile()) return "unreadable" as const;
     const opened = await writer.openFile(segments);
     if (opened.kind !== "opened") return opened.kind;
-    await pipeline(input.createReadStream({ autoClose: false }), opened.handle.createWriteStream());
+    if (size === 0) {
+      await opened.handle.close();
+      return "written" as const;
+    }
+    // DESIGN.md §6.5: only the bytes counted against the caps are copied, even if the file grew
+    const read = input.createReadStream({ autoClose: false, start: 0, end: size - 1 });
+    await pipeline(read, opened.handle.createWriteStream());
     return "written" as const;
   } finally {
     await input.close();
@@ -127,7 +138,7 @@ export async function stageLocalFolder(
     const outcome =
       type === "dir"
         ? await writer.ensureDir(decision.segments)
-        : await copyInto(source, writer, decision.segments);
+        : await copyInto(source, writer, decision.segments, size);
     if (outcome === "outside") return stop(unsafeArchive("escapes_root"));
     if (outcome === "clash") intake.recordClash(decision.path, type === "dir" ? null : size);
     if (outcome === "unreadable") state.unreadable += 1;

@@ -6,6 +6,11 @@ export const fingerprint = z.string().regex(/^[0-9a-f]{64}$/);
 export const unitId = z.string().regex(/^[0-9a-f]{16}$/);
 export const isoTime = z.iso.datetime();
 export const isoDate = z.iso.date();
+// A git commit: SHA-1, or SHA-256 for repositories in git's newer object format
+export const commitId = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);
+
+export const catalogVersion = z.string().min(1).max(64);
+export const modelVersion = z.string().min(1).max(64);
 
 // Links the UI shows are https only (DESIGN.md §13.6, §17.4)
 export const httpsUrl = z.url({ protocol: /^https$/ }).max(2048);

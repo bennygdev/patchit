@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lookupOf, pkg, secret, workflow } from "../../test/fixtures/findings/builders.ts";
 import type { ThreatLookup } from "../threat/lookup.ts";
-import { ordinal, percent } from "./format.ts";
+import { clip, ordinal, percent } from "./format.ts";
 import { type RankSide, rankChangeNote } from "./rank-change.ts";
 import type { ReportedFinding } from "./schema.ts";
 import { readThreat, tierOf } from "./tier.ts";
@@ -126,4 +126,13 @@ test("no rank-change notes without current threat data", () => {
   const moved = [side("other", 0.01), side("kev", 0.9, "2026-11-19")] as const;
   assert.equal(rankChangeNote(...moved, { kev: false, epss: false }), null);
   assert.equal(rankChangeNote(...moved, { kev: true, epss: false }), null);
+});
+
+test("clip fits zod's UTF-16 count and never splits a character", () => {
+  assert.equal(clip("short", 10), "short");
+  const emoji = String.fromCodePoint(0x1f600).repeat(150);
+  const cut = clip(emoji, 200);
+  assert.ok(cut.length <= 200 && cut.endsWith("…"));
+  assert.ok(cut.slice(0, -1).isWellFormed());
+  assert.equal(clip("abcdef", 4), "abc…");
 });

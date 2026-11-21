@@ -55,6 +55,23 @@ test("findings, units and ignores parse", () => {
     units: [unitExample],
   };
   assert.equal(findingsResponse.safeParse(list).success, true);
+  // A fixed finding's unit has no open findings, and no rank
+  const closedUnit = { ...unitExample, rank: null, fingerprints: [] };
+  assert.equal(findingDetail.safeParse({ ...detail, unit: closedUnit }).success, true);
+});
+
+test("commit IDs are SHA-1 or SHA-256, nothing in between", () => {
+  const withCommits = (commits: string[]) => ({
+    ...findingExample,
+    kind: "secret",
+    package: null,
+    secret: { ruleId: "r", description: "d", tracked: "history", commits },
+  });
+  assert.equal(findingView.safeParse(withCommits(["a".repeat(40)])).success, true);
+  assert.equal(findingView.safeParse(withCommits(["b".repeat(64)])).success, true);
+  for (const bad of ["a".repeat(39), "a".repeat(50), "A".repeat(40), "a".repeat(65)]) {
+    assert.equal(findingView.safeParse(withCommits([bad])).success, false, bad);
+  }
 });
 
 test("findings refuse unknown fields, including a secret value", () => {

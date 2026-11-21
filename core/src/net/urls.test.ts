@@ -78,11 +78,21 @@ test("the openai-compatible base URL follows the base URL rules", () => {
     ["https://10.0.0.5:8443/v1", "https://10.0.0.5:8443"],
     ["http://localhost:1234/v1", "http://localhost:1234"],
     ["http://[::1]:8080/v1", "http://[::1]:8080"],
-    ["http://host.docker.internal:8000/v1", "http://host.docker.internal:8000"],
   ];
   for (const [raw, origin] of allowed) {
     assert.deepEqual(checkCompatibleBaseUrl(raw ?? ""), { ok: true, origin }, raw);
   }
+  const docker = "http://host.docker.internal:8000/v1";
+  assert.deepEqual(checkCompatibleBaseUrl(docker, { mode: "docker" }), {
+    ok: true,
+    origin: "http://host.docker.internal:8000",
+  });
+  assert.equal(checkCompatibleBaseUrl(docker).ok, false, "npx is the default");
+  assert.equal(checkCompatibleBaseUrl(docker, { mode: "npx" }).ok, false);
+  assert.equal(
+    checkCompatibleBaseUrl("https://host.docker.internal/v1", { mode: "npx" }).ok,
+    false,
+  );
   for (const raw of [
     "http://llm.example.com/v1",
     "https://user:s3cr3t@llm.example.com/v1",
@@ -96,13 +106,17 @@ test("the openai-compatible base URL follows the base URL rules", () => {
   }
 });
 
-test("Ollama may change only its port, or use host.docker.internal", () => {
+test("Ollama may change only its port, or use host.docker.internal in Docker", () => {
   assert.deepEqual(checkOllamaBaseUrl("http://127.0.0.1:11434/v1/"), {
     ok: true,
     origin: "http://127.0.0.1:11434",
   });
   assert.equal(checkOllamaBaseUrl("http://127.0.0.1:12000/v1/").ok, true);
-  assert.equal(checkOllamaBaseUrl("http://host.docker.internal:11434/v1/").ok, true);
+  const docker = "http://host.docker.internal:11434/v1/";
+  assert.equal(checkOllamaBaseUrl(docker, { mode: "docker" }).ok, true);
+  // Outside Docker a hostile network's DNS could answer for the name
+  assert.equal(checkOllamaBaseUrl(docker).ok, false);
+  assert.equal(checkOllamaBaseUrl(docker, { mode: "npx" }).ok, false);
   for (const raw of [
     "https://127.0.0.1:11434/v1/",
     "http://localhost:11434/v1/",

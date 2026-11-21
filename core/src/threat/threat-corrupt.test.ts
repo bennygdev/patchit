@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, unlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { nodeAtomicFs } from "./atomic-write.ts";
-import { Clock, epssFixture, fakeFetch, kevFixture, ok200, withTempDir } from "./test-fakes.ts";
+import {
+  Clock,
+  epssFixture,
+  fakeFetch,
+  kevFixture,
+  ok200,
+  stampCache,
+  withTempDir,
+} from "./test-fakes.ts";
 import { createThreatData, type ThreatDeps } from "./threat-data.ts";
 
 type Fake = ReturnType<typeof fakeFetch>;
@@ -20,12 +28,27 @@ async function seeded(run: (dir: string, clock: Clock) => Promise<void>): Promis
       deps(dir, clock, fakeFetch(ok200(kevFixture())), fakeFetch(ok200(epssFixture()))),
     );
     await first.refresh();
+    await stampCache(dir, clock.ms);
     clock.advanceHours(25);
     await run(dir, clock);
   });
 }
 
 const threatFile = (dir: string, name: string): string => join(dir, "cache", "threat", name);
+
+test("a missing meta file falls back to the cache file's mtime", async () => {
+  await seeded(async (dir, clock) => {
+    await unlink(threatFile(dir, "kev.meta.json"));
+    const twoHoursAgo = new Date(clock.ms - 2 * 60 * 60 * 1000);
+    await utimes(threatFile(dir, "kev.json"), twoHoursAgo, twoHoursAgo);
+    const threat = createThreatData(deps(dir, clock, fakeFetch(), fakeFetch()));
+    await threat.load();
+    assert.equal(threat.status().kev.state, "fresh");
+    assert.equal(threat.status().kev.fetchedAt, twoHoursAgo.toISOString());
+    assert.equal(threat.status().epss.state, "stale");
+    assert.deepEqual(threat.corruptFiles(), []);
+  });
+});
 
 test("a corrupt download keeps the old cache and reports why", async () => {
   const bad: [string, Response, Response][] = [

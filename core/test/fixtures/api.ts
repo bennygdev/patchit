@@ -70,6 +70,7 @@ export const scanDetailExample: ScanDetail = {
     },
   },
   repoConfigs: [{ path: ".gitleaksignore", scanner: "betterleaks" }],
+  repoConfigsCount: 1,
   skipped: [{ path: "docs/latest", reason: "symlink" }],
   skippedCount: 1,
   notes: [],

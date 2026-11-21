@@ -13,9 +13,12 @@ export type EpssData = {
   size: number;
 };
 
+// The file gives a time; patchit keeps its UTC date, as the scan files and the API store it
 const firstLineSchema = z.object({
   modelVersion: z.string().regex(/^[\w.-]{1,64}$/),
-  scoreDate: z.iso.datetime({ offset: true }),
+  scoreDate: z.iso
+    .datetime({ offset: true })
+    .transform((time) => new Date(time).toISOString().slice(0, 10)),
 });
 
 // FIRST's files use plain decimals and sometimes exponents, such as 9e-05

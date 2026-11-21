@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  commitId,
   fingerprint,
   isoDate,
   isoTime,
@@ -16,7 +17,6 @@ export const REDACTED = "REDACTED";
 const advisoryId = z.string().min(1).max(ADVISORY_ID_MAX);
 const version = z.string().min(1).max(100);
 const line = z.int().positive();
-const commit = z.string().regex(/^[0-9a-f]{40}$/);
 
 export const severitySource = z.enum(["cvss", "advisory", "scanner", "patchit"]);
 export type SeveritySource = z.infer<typeof severitySource>;
@@ -62,7 +62,7 @@ export const secretDetail = z.strictObject({
   description: z.string().min(1).max(300),
   redactedMatch: z.string().min(1).max(1000).includes(REDACTED),
   tracked: trackedStatus,
-  commits: z.array(commit),
+  commits: z.array(commitId),
 });
 export type SecretDetail = z.infer<typeof secretDetail>;
 
