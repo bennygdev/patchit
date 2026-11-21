@@ -1,0 +1,23 @@
+{
+  "id": 25381,
+  "account": {
+    "login": "harbour-labs",
+    "id": 1,
+    "type": "Organization",
+    "site_admin": false
+  },
+  "repository_selection": "selected",
+  "access_tokens_url": "https://api.github.com/app/installations/25381/access_tokens",
+  "repositories_url": "https://api.github.com/installation/repositories",
+  "html_url": "https://github.com/organizations/harbour-labs/settings/installations/25381",
+  "app_id": 1,
+  "app_slug": "patchit-test",
+  "target_id": 1,
+  "target_type": "Organization",
+  "permissions": { "contents": "read", "metadata": "read" },
+  "events": [],
+  "created_at": "2026-11-01T10:00:00Z",
+  "updated_at": "2026-11-01T10:00:00Z",
+  "single_file_name": null,
+  "suspended_at": null
+}
