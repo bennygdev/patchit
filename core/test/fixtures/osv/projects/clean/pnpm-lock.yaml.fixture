@@ -1,0 +1,18 @@
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      lodash:
+        specifier: 4.18.1
+        version: 4.18.1
+
+packages:
+
+  lodash@4.18.1:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  lodash@4.18.1: {}

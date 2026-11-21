@@ -1,0 +1,5 @@
+Scanning dir /scan-root
+Starting filesystem walk for root: /
+Scanned /scan-root/cargo/Cargo.lock file and found 2 packages
+End status: 4 dirs visited, 9 inodes visited, 2 Extract calls, 12.9567ms elapsed, 12.9565ms wall time
+Error during extraction: (extracting as javascript/pnpmlock) scan-root/broken/pnpm-lock.yaml: could not extract: yaml: line 1: did not find expected node content

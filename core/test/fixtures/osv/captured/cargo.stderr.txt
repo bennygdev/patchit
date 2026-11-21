@@ -1,0 +1,4 @@
+Scanning dir /scan-root
+Starting filesystem walk for root: /
+Scanned /scan-root/cargo/Cargo.lock file and found 2 packages
+End status: 3 dirs visited, 7 inodes visited, 1 Extract calls, 12.7621ms elapsed, 12.762ms wall time

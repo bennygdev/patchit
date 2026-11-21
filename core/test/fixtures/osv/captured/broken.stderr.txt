@@ -1,0 +1,5 @@
+Scanning dir /scan-root
+Starting filesystem walk for root: /
+End status: 2 dirs visited, 3 inodes visited, 1 Extract calls, 4.9042ms elapsed, 4.9042ms wall time
+Error during extraction: (extracting as javascript/pnpmlock) scan-root/broken/pnpm-lock.yaml: could not extract: yaml: line 1: did not find expected node content
+No package sources found, --help for usage information.

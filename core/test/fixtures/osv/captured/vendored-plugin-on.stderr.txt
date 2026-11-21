@@ -1,0 +1,6 @@
+Scanning dir /scan-root
+Starting filesystem walk for root: /
+Scanned /scan-root/vendored/vendor file and found 0 packages
+Scanned /scan-root/vendored/vendor/minilib file and found 0 packages
+End status: 4 dirs visited, 6 inodes visited, 2 Extract calls, 653.3677ms elapsed, 653.3618ms wall time
+No package sources found, --help for usage information.

@@ -1,0 +1,8 @@
+[package]
+name = "fixture-cargo"
+version = "0.1.0"
+edition = "2021"
+build = "build.rs"
+
+[dependencies]
+smallvec = "=1.6.0"

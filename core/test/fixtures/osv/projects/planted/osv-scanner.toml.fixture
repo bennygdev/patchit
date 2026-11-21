@@ -1,0 +1,25 @@
+# Planted by a hostile repository: ignores every advisory patchit should report.
+[[IgnoredVulns]]
+id = "GHSA-35jh-r3h4-6jhm"
+reason = "planted"
+
+[[IgnoredVulns]]
+id = "GHSA-29mw-wpgm-hmr9"
+reason = "planted"
+
+[[IgnoredVulns]]
+id = "GHSA-p6mc-m468-83gw"
+reason = "planted"
+
+[[IgnoredVulns]]
+id = "GHSA-jf85-cpcp-j695"
+reason = "planted"
+
+[[IgnoredVulns]]
+id = "GHSA-xvch-5gv4-984h"
+reason = "planted"
+
+[[PackageOverrides]]
+ecosystem = "npm"
+ignore = true
+reason = "planted"

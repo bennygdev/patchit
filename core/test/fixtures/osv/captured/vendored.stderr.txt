@@ -1,0 +1,4 @@
+Scanning dir /scan-root
+Starting filesystem walk for root: /
+End status: 4 dirs visited, 6 inodes visited, 0 Extract calls, 4.8869ms elapsed, 4.8869ms wall time
+No package sources found, --help for usage information.

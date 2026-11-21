@@ -1,0 +1,5 @@
+Scanning dir /scan-root
+Starting filesystem walk for root: /
+Scanned /scan-root/cargo/Cargo.lock file and found 2 packages
+End status: 2 dirs visited, 6 inodes visited, 1 Extract calls, 6.7868ms elapsed, 6.7867ms wall time
+Error during extraction: (extracting as vulnmatch/osvdev) max retries exceeded: attempt 4: request failed: Post "https://api.osv.dev/v1/querybatch": proxyconnect tcp: dial tcp 127.0.0.1:9: connectex: No connection could be made because the target machine actively refused it.

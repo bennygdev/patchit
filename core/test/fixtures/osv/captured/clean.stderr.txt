@@ -1,0 +1,4 @@
+Scanning dir /scan-root
+Starting filesystem walk for root: /
+Scanned /scan-root/clean/pnpm-lock.yaml file and found 1 package
+End status: 2 dirs visited, 3 inodes visited, 1 Extract calls, 11.5075ms elapsed, 11.5074ms wall time

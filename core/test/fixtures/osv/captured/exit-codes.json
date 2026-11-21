@@ -1,0 +1,16 @@
+{
+  "pnpm": 1,
+  "cargo": 1,
+  "go": 1,
+  "mal": 1,
+  "planted": 1,
+  "clean": 0,
+  "partial": 1,
+  "broken": 128,
+  "empty": 128,
+  "vendored": 128,
+  "vendored-plugin-on": 128,
+  "offline-missing": 127,
+  "offline-download-failed": 127,
+  "online-no-network": 127
+}

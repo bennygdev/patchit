@@ -1,0 +1,6 @@
+Scanning dir /scan-root
+Starting filesystem walk for root: /
+Scanned /scan-root/cargo/Cargo.lock file and found 2 packages
+End status: 2 dirs visited, 6 inodes visited, 1 Extract calls, 4.6835ms elapsed, 4.6834ms wall time
+could not load db for crates.io ecosystem: unable to fetch OSV database: could not retrieve OSV database archive: Get "https://osv-vulnerabilities.storage.googleapis.com/crates.io/all.zip": proxyconnect tcp: dial tcp 127.0.0.1:9: connectex: No connection could be made because the target machine actively refused it.
+Error during extraction: (extracting as vulnmatch/osvlocal) could not load db for crates.io ecosystem: unable to fetch OSV database: could not retrieve OSV database archive: Get "https://osv-vulnerabilities.storage.googleapis.com/crates.io/all.zip": proxyconnect tcp: dial tcp 127.0.0.1:9: connectex: No connection could be made because the target machine actively refused it.

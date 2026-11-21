@@ -1,0 +1,2 @@
+/* A vendored C file: OSV-Scanner's vendored extractor would hash it. */
+int minilib_add(int a, int b) { return a + b; }

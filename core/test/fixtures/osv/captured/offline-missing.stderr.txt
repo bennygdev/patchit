@@ -1,0 +1,12 @@
+Scanning dir /scan-root
+Starting filesystem walk for root: /
+Scanned /scan-root/cargo/Cargo.lock file and found 2 packages
+Scanned /scan-root/go/go.mod file and found 2 packages
+Scanned /scan-root/pnpm/pnpm-lock.yaml file and found 2 packages
+End status: 5 dirs visited, 13 inodes visited, 3 Extract calls, 12.4422ms elapsed, 12.4421ms wall time
+could not load db for crates.io ecosystem: unable to fetch OSV database: no offline version of the OSV database is available
+could not load db for Go ecosystem: unable to fetch OSV database: no offline version of the OSV database is available
+could not load db for npm ecosystem: unable to fetch OSV database: no offline version of the OSV database is available
+Error during extraction: (extracting as vulnmatch/osvlocal) could not load db for Go ecosystem: unable to fetch OSV database: no offline version of the OSV database is available
+could not load db for crates.io ecosystem: unable to fetch OSV database: no offline version of the OSV database is available
+could not load db for npm ecosystem: unable to fetch OSV database: no offline version of the OSV database is available

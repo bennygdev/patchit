@@ -1,0 +1,22 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      029testnpm:
+        specifier: 1.0.0
+        version: 1.0.0
+
+packages:
+
+  029testnpm@1.0.0:
+    resolution: {integrity: sha512-fixture0000000000000000000000000000000000000000000000000000000000000000000000000000000000==}
+
+snapshots:
+
+  029testnpm@1.0.0: {}
