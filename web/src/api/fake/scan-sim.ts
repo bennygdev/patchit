@@ -11,6 +11,8 @@ export type SimOptions = {
   // The pass's first state once the scanners finish (DESIGN.md §10.6, §10.7)
   aiStart: AiPassStatus["state"];
   aiUnits: string[];
+  // The units this scan may send, as ai.maxUnitsPerScan plus each "Explain the rest"
+  aiLimit: number;
   rateLimited: boolean;
   skipScanners: boolean;
 };
@@ -44,7 +46,7 @@ const FAILURES: Partial<Record<ScanOutcome, LaneStatus["error"]>> = {
 export function runScanSim(detail: ScanDetail, options: SimOptions, hooks: SimHooks): SimControl {
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let stopped = false;
-  let aiIndex = detail.ai.done + detail.ai.declined + detail.ai.failed;
+  let aiIndex = detail.ai.done;
 
   const at = (ticks: number, step: () => void) => {
     const timer = setTimeout(() => {
@@ -72,8 +74,11 @@ export function runScanSim(detail: ScanDetail, options: SimOptions, hooks: SimHo
     hooks.emit({ event: "lane.status", data: next });
   };
 
+  // Like the server, `done` counts declined and failed units too
   const setAi = (patch: Partial<AiPassStatus>, currentUnitId: string | null = null) => {
-    detail.ai = { ...detail.ai, ...patch };
+    const total = Math.min(options.aiUnits.length, options.aiLimit);
+    const remaining = options.aiUnits.length - aiIndex;
+    detail.ai = { ...detail.ai, total, remaining, error: null, ...patch };
     hooks.emit({ event: "ai.progress", data: { ...detail.ai, currentUnitId } });
   };
 
@@ -84,7 +89,7 @@ export function runScanSim(detail: ScanDetail, options: SimOptions, hooks: SimHo
 
   const explainNext = () => {
     const unitId = options.aiUnits[aiIndex];
-    if (unitId === undefined) {
+    if (unitId === undefined || aiIndex >= options.aiLimit) {
       setAi({ state: "done" });
       end();
       return;
@@ -105,17 +110,18 @@ export function runScanSim(detail: ScanDetail, options: SimOptions, hooks: SimHo
       const declined = aiIndex === 0 && options.aiUnits.length > 1;
       hooks.onUnitExplained(unitId, declined);
       aiIndex += 1;
-      setAi(declined ? { declined: detail.ai.declined + 1 } : { done: detail.ai.done + 1 }, unitId);
+      const counts = {
+        done: detail.ai.done + 1,
+        declined: detail.ai.declined + (declined ? 1 : 0),
+      };
+      setAi(counts, unitId);
       explainNext();
     });
   };
 
   const startAi = () => {
     if (options.aiUnits.length === 0 || options.aiStart === "off") {
-      setAi({
-        state: options.aiUnits.length === 0 ? "done" : "off",
-        total: options.aiUnits.length,
-      });
+      setAi({ state: options.aiUnits.length === 0 ? "done" : "off" });
       end();
       return;
     }

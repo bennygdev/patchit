@@ -1,16 +1,11 @@
 import type { FindingDetail, Target } from "@patchit/core/api/findings";
-import { AlertTriangle, Download, RotateCw } from "lucide-react";
+import { AlertTriangle, RotateCw } from "lucide-react";
 import { useStartScan } from "@/api/mutations-sources";
-import { usePrompt } from "@/api/queries";
-import { CodeBlock, CopyButton, Failure } from "@/components/bits";
-import { LineSkeleton, QueryFailure } from "@/components/states";
+import { Failure } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { plural } from "@/lib/format";
 import { go } from "@/lib/use-route";
-
-// DESIGN.md §9.10, word for word, beside every prompt
-export const PROMPT_CAVEAT =
-  "Review the change and run your tests. Check that any new dependency name is exactly right: AI agents can suggest packages that don't exist, or look-alikes.";
+import { UnitPrompt } from "@/screens/ai/fix-prompt";
 
 function TargetLine({ t }: { t: Target }) {
   switch (t.kind) {
@@ -63,19 +58,9 @@ function TargetLine({ t }: { t: Target }) {
   }
 }
 
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 // Finding detail, Fix tab: the unit's target, its prompt, and Rescan to verify
 export function FixTab({ f, repoId }: { f: FindingDetail; repoId: string }) {
   const open = f.unit.rank !== null;
-  const prompt = usePrompt(repoId, f.unit.unitId, open);
   const verify = useStartScan();
   const rescan = () =>
     verify.mutate(
@@ -115,37 +100,7 @@ export function FixTab({ f, repoId }: { f: FindingDetail; repoId: string }) {
       </div>
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">Fix prompt for your coding agent</h3>
-        {prompt.isPending && <LineSkeleton what="the prompt" />}
-        {prompt.isError && (
-          <QueryFailure
-            failure={prompt.error.failure}
-            what="the prompt"
-            onRetry={() => prompt.refetch()}
-          />
-        )}
-        {prompt.data && (
-          <>
-            <div className="flex flex-wrap gap-2">
-              <CopyButton text={prompt.data.markdown} label="Copy prompt" variant="default" />
-              <Button
-                variant="outline"
-                onClick={() => {
-                  if (prompt.data) {
-                    download(`patchit-fix-${f.unit.unitId}.md`, prompt.data.markdown);
-                  }
-                }}
-              >
-                <Download />
-                Download
-              </Button>
-            </div>
-            <p className="flex gap-2 rounded-lg bg-warning/10 p-3 text-sm">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
-              {PROMPT_CAVEAT}
-            </p>
-            <CodeBlock text={prompt.data.markdown} label="The fix prompt" />
-          </>
-        )}
+        <UnitPrompt repoId={repoId} unitId={f.unit.unitId} />
       </div>
       <div className="flex flex-col items-start gap-1">
         <Button variant="outline" onClick={rescan} disabled={verify.isPending}>

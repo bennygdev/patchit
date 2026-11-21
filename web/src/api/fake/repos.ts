@@ -225,6 +225,8 @@ export function finishedDetail(summary: ScanSummary): ScanDetail {
       failed: isCheckout ? 1 : 0,
       pausedUntil: null,
       firstUnitId: null,
+      error: null,
+      remaining: summary.id === scanIds.checkoutLatest ? 4 : 0,
     },
   };
 }

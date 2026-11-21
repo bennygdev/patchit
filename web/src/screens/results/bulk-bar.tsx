@@ -1,7 +1,7 @@
 import type { FindingView } from "@patchit/core/api/findings";
 import { useState } from "react";
-import { useBatchPrompts, useResolve } from "@/api/mutations-results";
-import { CopyButton, Failure } from "@/components/bits";
+import { useResolve } from "@/api/mutations-results";
+import { Failure } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import type { Tab } from "@/lib/findings";
 import { plural } from "@/lib/format";
-import { PROMPT_CAVEAT } from "@/screens/results/fix-tab";
+import { BatchPromptsButton } from "@/screens/ai/fix-prompt";
 import { IgnoreForm } from "@/screens/results/ignore-form";
 
 // What a bulk action works on is always named, never "all" without a number (DESIGN.md §16.11)
@@ -30,18 +30,11 @@ export function BulkBar({
   onClear: () => void;
 }) {
   const [ignoreOpen, setIgnoreOpen] = useState(false);
-  const [prompt, setPrompt] = useState<string | null>(null);
   const fingerprints = selected.map((f) => f.fingerprint);
   const unitIds = [...new Set(selected.filter((f) => f.rank !== null).map((f) => f.unitId))];
 
-  const batch = useBatchPrompts();
   const resolve = useResolve();
-  const failure = (batch.error ?? resolve.error)?.failure ?? null;
-  const copyPrompts = () =>
-    batch.mutate(
-      { repoId, body: { unitIds } },
-      { onSuccess: (data) => setPrompt(data.parts.map((p) => p.markdown).join("\n\n")) },
-    );
+  const failure = resolve.error?.failure ?? null;
   const markResolved = () => resolve.mutate({ repoId, fingerprints }, { onSuccess: onClear });
 
   if (selected.length === 0) return null;
@@ -55,11 +48,7 @@ export function BulkBar({
           <Button onClick={() => setIgnoreOpen(true)}>
             Ignore {plural(selected.length, "finding")}
           </Button>
-          {unitIds.length > 0 && (
-            <Button variant="outline" onClick={copyPrompts}>
-              Fix prompts for {plural(unitIds.length, "unit")}
-            </Button>
-          )}
+          {unitIds.length > 0 && <BatchPromptsButton repoId={repoId} unitIds={unitIds} />}
         </>
       )}
       {tab === "fixed" && (
@@ -94,23 +83,6 @@ export function BulkBar({
             }}
             onCancel={() => setIgnoreOpen(false)}
           />
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={prompt !== null} onOpenChange={(open) => !open && setPrompt(null)}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Fix prompts for {plural(unitIds.length, "unit")}</DialogTitle>
-            <DialogDescription>{PROMPT_CAVEAT}</DialogDescription>
-          </DialogHeader>
-          {prompt && (
-            <>
-              <CopyButton text={prompt} label="Copy all" variant="default" />
-              <pre className="max-h-96 overflow-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs whitespace-pre">
-                {prompt}
-              </pre>
-            </>
-          )}
         </DialogContent>
       </Dialog>
     </div>

@@ -1,6 +1,5 @@
 import type { LaneAction } from "@patchit/core/api/scans";
-import { useState } from "react";
-import { useCancelScan, useResumeAi, useStartScan, useStopAi } from "@/api/mutations-sources";
+import { useCancelScan, useStartScan } from "@/api/mutations-sources";
 import { usePatchSettings } from "@/api/mutations-system";
 import { usePrototype } from "@/api/provider";
 import { type Progress, useScanStream } from "@/api/use-scan-stream";
@@ -10,8 +9,7 @@ import { PageSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { bytes, formatDateTime } from "@/lib/format";
 import { go } from "@/lib/use-route";
-import { ConsentDialog } from "@/screens/ai/consent-dialog";
-import { AiPassRow } from "@/screens/results/ai-pass-row";
+import { AiPassRow } from "@/screens/ai/ai-pass-row";
 import { LaneRow } from "@/screens/results/lane-row";
 import { DataDates, RepoConfigs, Skipped } from "@/screens/results/scan-facts";
 
@@ -39,14 +37,10 @@ function SourceLine({ progress }: { progress: Progress }) {
 export function ScanRun({ scanId }: { scanId: string }) {
   const prototype = usePrototype();
   const { scan, progress, state, reopen } = useScanStream(scanId);
-  const [consentOpen, setConsentOpen] = useState(false);
   const cancel = useCancelScan();
-  const stopAi = useStopAi();
-  const resumeAi = useResumeAi();
   const start = useStartScan();
   const patchSettings = usePatchSettings();
-  const failure =
-    [cancel, stopAi, resumeAi, start, patchSettings].find((m) => m.error)?.error?.failure ?? null;
+  const failure = [cancel, start, patchSettings].find((m) => m.error)?.error?.failure ?? null;
 
   if (!scan) {
     if (state.kind === "failed") {
@@ -124,12 +118,7 @@ export function ScanRun({ scanId }: { scanId: string }) {
               <LaneRow key={lane.lane} lane={lane} onAction={laneAction} />
             ))}
             {scan.status !== "failed" && scan.status !== "cancelled" && (
-              <AiPassRow
-                ai={scan.ai}
-                onReview={() => setConsentOpen(true)}
-                onStop={() => stopAi.mutate(scan.id, afterward)}
-                onResume={() => resumeAi.mutate({ scanId: scan.id, extraUnits: 50 }, afterward)}
-              />
+              <AiPassRow scan={scan} onChanged={reopen} />
             )}
           </ul>
           {failure && <Failure failure={failure} />}
@@ -142,15 +131,6 @@ export function ScanRun({ scanId }: { scanId: string }) {
         <RepoConfigs configs={scan.repoConfigs} />
         <Skipped scan={scan} />
       </div>
-      {scan.ai.firstUnitId && (
-        <ConsentDialog
-          repoId={scan.repoId}
-          unitId={scan.ai.firstUnitId}
-          open={consentOpen}
-          onOpenChange={setConsentOpen}
-          onAgreed={reopen}
-        />
-      )}
     </>
   );
 }

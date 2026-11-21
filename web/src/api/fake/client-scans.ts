@@ -47,6 +47,7 @@ const toSummary = (d: ScanDetail): ScanSummary => ({
 export function scansApi(ctx: FakeContext): { api: ScanMethods; resumeWaiting(): void } {
   const { store } = ctx;
   const live = new Map<string, Live>();
+  const limits = new Map<string, number>();
 
   const broadcast = (scanId: string, event: ScanEvent) => {
     const entry = live.get(scanId);
@@ -107,6 +108,7 @@ export function scansApi(ctx: FakeContext): { api: ScanMethods; resumeWaiting():
         },
         aiStart: skipScanners ? "queued" : aiStart(),
         aiUnits: units,
+        aiLimit: limits.get(detail.id) ?? store.settings.ai.maxUnitsPerScan,
         rateLimited: scenario.ai === "rate_limited",
         skipScanners,
       },
@@ -237,11 +239,13 @@ export function scansApi(ctx: FakeContext): { api: ScanMethods; resumeWaiting():
       };
     },
 
-    async resumeAi(scanId) {
+    async resumeAi(scanId, extraUnits) {
       const detail = store.details.get(scanId);
       if (detail?.status !== "done") {
         return ctx.fail(422, "invalid_state", "Only a finished scan's AI pass can be resumed.");
       }
+      const limit = limits.get(scanId) ?? store.settings.ai.maxUnitsPerScan;
+      limits.set(scanId, limit + extraUnits);
       if (live.get(scanId)?.open) return ctx.done();
       detail.ai = { ...detail.ai, state: "queued" };
       startSim(detail, true, null);
@@ -250,6 +254,12 @@ export function scansApi(ctx: FakeContext): { api: ScanMethods; resumeWaiting():
 
     async stopAi(scanId) {
       const entry = live.get(scanId);
+      const detail = store.details.get(scanId);
+      // A pass waiting for consent has no stream open, so it's stopped here
+      if (detail && !entry?.open && detail.ai.state === "awaiting_consent") {
+        detail.ai = { ...detail.ai, state: "stopped", firstUnitId: null };
+        return ctx.done();
+      }
       if (!entry?.open) return ctx.fail(422, "invalid_state", "The AI pass isn't running.");
       entry.control.stopAi();
       return ctx.done();
