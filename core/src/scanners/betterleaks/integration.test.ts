@@ -189,8 +189,10 @@ describe("Betterleaks v1.10.1, installed and run for real", { skip }, () => {
     assert.ok(opened.ok);
     if (!opened.ok) return;
     try {
-      assert.notEqual(opened.root.betterleaksPath, repo.root);
-      const lane = keep(await runBetterleaksWorkingTree({ ...base, root: opened.root, git }));
+      const staged = opened.root.betterleaksPath;
+      assert.ok(staged !== null && staged !== repo.root);
+      const root = { kind: opened.root.kind, path: opened.root.path, betterleaksPath: staged };
+      const lane = keep(await runBetterleaksWorkingTree({ ...base, root, git }));
       const byPath = found(lane);
       assert.deepEqual([...byPath.keys()].sort(), [
         ".env",

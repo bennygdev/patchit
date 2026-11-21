@@ -1,11 +1,18 @@
 import { opendir, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { type SourceLimits, UPLOAD_LIMITS } from "./caps.ts";
-import { errnoCode, type LocalPathProblem, type SourceError, writeFailed } from "./errors.ts";
+import {
+  type CapName,
+  errnoCode,
+  type LocalPathProblem,
+  type SourceError,
+  stageTooLarge,
+  writeFailed,
+} from "./errors.ts";
 import { listLocalFolder, stageLocalFolder } from "./local-walk.ts";
 import { isAtOrUnder } from "./paths/contain.ts";
 import { isRootIgnoreFile } from "./repo-configs.ts";
-import { createScanRoot, type SourceResult } from "./scan-root.ts";
+import { createScanRoot, type SourceReport, type SourceResult } from "./scan-root.ts";
 import { makeTempDir, removeTree } from "./temp.ts";
 
 export type LocalResolve =
@@ -78,6 +85,25 @@ async function hasRootIgnoreFile(folder: string): Promise<boolean> {
   return entries.some((entry) => !entry.isDirectory() && isRootIgnoreFile([entry.name]));
 }
 
+// DESIGN.md §6.3: too large to copy; scanned in place by every other lane, listed as usual
+async function unstaged(folder: string, cap: CapName, limit: number): Promise<SourceResult> {
+  let report: SourceReport;
+  try {
+    report = await listLocalFolder(folder);
+  } catch (error) {
+    if (errnoCode(error) === null) throw error;
+    return { ok: false, error: invalidPath("not_readable") };
+  }
+  const fields = {
+    kind: "local" as const,
+    path: folder,
+    betterleaksPath: null,
+    betterleaksProblem: stageTooLarge(cap, limit),
+    report,
+  };
+  return { ok: true, root: createScanRoot(fields, []) };
+}
+
 // Scanned in place and never written to; only Betterleaks may get a staged copy (DESIGN.md §5.6)
 export async function openLocalFolder(options: LocalFolderOptions): Promise<SourceResult> {
   const resolved = await resolveLocalFolder(options.path, options.roots);
@@ -101,7 +127,16 @@ export async function openLocalFolder(options: LocalFolderOptions): Promise<Sour
   }
   let kept = false;
   try {
-    const staged = await stageLocalFolder(folder, stage, options.limits ?? UPLOAD_LIMITS);
+    const limits = options.limits ?? UPLOAD_LIMITS;
+    const staged = await stageLocalFolder(folder, stage, limits);
+    if (!staged.ok && staged.error.code === "too_large") {
+      const { cap } = staged.error;
+      return await unstaged(
+        folder,
+        cap,
+        cap === "entries" ? limits.maxEntries : limits.maxTotalBytes,
+      );
+    }
     if (!staged.ok) return staged;
     kept = true;
     const fields = { kind: "local" as const, path: folder, betterleaksPath: stage };

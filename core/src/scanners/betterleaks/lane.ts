@@ -20,7 +20,8 @@ import {
 import { treePath } from "./paths.ts";
 
 export type WorkingTreeRequest = BetterleaksRequest & {
-  readonly root: Pick<ScanRoot, "kind" | "path" | "betterleaksPath">;
+  // The pipeline runs this lane only when the source has a Betterleaks target (DESIGN.md §6.3)
+  readonly root: Pick<ScanRoot, "kind" | "path"> & { readonly betterleaksPath: string };
   // The system's git, for tracked status in local folders; null means unknown (DESIGN.md §5.10)
   readonly git: GitBinary | null;
 };

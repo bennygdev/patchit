@@ -44,6 +44,12 @@ async function opened(roots: string[] | null = null, limits = UPLOAD_LIMITS) {
   return result.root;
 }
 
+// The staged copy's folder; a test that expects one fails here when there is none
+function stagedPath(root: { betterleaksPath: string | null }): string {
+  assert.ok(root.betterleaksPath !== null, "expected a staged copy");
+  return root.betterleaksPath;
+}
+
 const problem = (result: Awaited<ReturnType<typeof resolveLocalFolder>>) =>
   result.ok ? "ok" : result.error.problem;
 
@@ -123,8 +129,8 @@ describe("local folders: a staged copy when a root ignore file is present", () =
     const root = await opened();
     assert.equal(root.path, await realpath(project));
     assert.notEqual(root.betterleaksPath, root.path);
-    assert.ok(path.basename(root.betterleaksPath).startsWith("patchit-stage-"));
-    assert.deepEqual(await listTree(root.betterleaksPath), [
+    assert.ok(path.basename(stagedPath(root)).startsWith("patchit-stage-"));
+    assert.deepEqual(await listTree(stagedPath(root)), [
       ".github",
       ".github/zizmor.yml",
       "package-lock.json",
@@ -138,7 +144,7 @@ describe("local folders: a staged copy when a root ignore file is present", () =
       "web/dist-notes",
       "web/dist-notes/dist",
     ]);
-    const copied = await readFile(path.join(root.betterleaksPath, "src", "index.ts"), "utf8");
+    const copied = await readFile(path.join(stagedPath(root), "src", "index.ts"), "utf8");
     assert.equal(copied, "export {};");
     assert.deepEqual(
       root.repoConfigs.map((c) => c.path),
@@ -173,7 +179,7 @@ describe("local folders: a staged copy when a root ignore file is present", () =
       "file",
     );
     const root = await opened();
-    const copy = await listTree(root.betterleaksPath);
+    const copy = await listTree(stagedPath(root));
     assert.ok(!copy.some((p) => p.startsWith("escape") || p === "s.txt"));
     const links = root.skipped.filter((s) => s.reason === "symlink").map((s) => s.path);
     assert.deepEqual(links, fileLink ? ["escape", "s.txt"] : ["escape"]);
@@ -186,12 +192,41 @@ describe("local folders: a staged copy when a root ignore file is present", () =
     const root = await opened(null, capped);
     assert.ok(root.skipped.some((s) => s.path === "big.bin" && s.reason === "too_large"));
     await root.dispose();
-    const failed = await open(null, { ...UPLOAD_LIMITS, maxTotalBytes: 30 });
-    assert.deepEqual(
-      failed.ok ? "ok" : [failed.error.code, (failed.error as { cap?: string }).cap],
-      ["too_large", "total_bytes"],
-    );
     assert.deepEqual(await listTree(box.tmpRoot), []);
+  });
+
+  test("a copy over the caps fails only Betterleaks: the folder still opens, unstaged", async () => {
+    await writeTree(project, { ".gitleaksignore": "x", "big.bin": "y".repeat(50) });
+    for (const limits of [
+      { ...UPLOAD_LIMITS, maxTotalBytes: 30 },
+      { ...UPLOAD_LIMITS, maxEntries: 3 },
+    ]) {
+      const root = await opened(null, limits);
+      assert.equal(root.path, await realpath(project));
+      assert.equal(root.betterleaksPath, null);
+      assert.equal(root.betterleaksProblem?.code, "too_large");
+      assert.equal(
+        root.betterleaksProblem?.cap,
+        limits.maxEntries === 3 ? "entries" : "total_bytes",
+      );
+      assert.ok(!root.betterleaksProblem?.message.includes(project));
+      // The listing is the in-place one, so nothing the copy saw is missing
+      assert.deepEqual(
+        root.repoConfigs.map((c) => c.path),
+        [".gitleaksignore", ".github/zizmor.yml", "pkg/osv-scanner.toml"],
+      );
+      assert.deepEqual(await listTree(box.tmpRoot), []);
+      await root.dispose();
+    }
+  });
+
+  test("a folder that copies fine has no Betterleaks problem", async () => {
+    await writeTree(project, { ".gitleaksignore": "x" });
+    const root = await opened();
+    assert.equal(root.betterleaksProblem, null);
+    await root.dispose();
+    const plain = await openLocalFolder({ path: outside, roots: null, tmpRoot: box.tmpRoot });
+    assert.ok(plain.ok && plain.root.betterleaksProblem === null);
   });
 
   test("names the upload rules refuse are left out of the copy, not fatal", {
@@ -204,7 +239,7 @@ describe("local folders: a staged copy when a root ignore file is present", () =
       "ok.c": "3",
     });
     const root = await opened();
-    const copy = await listTree(root.betterleaksPath);
+    const copy = await listTree(stagedPath(root));
     assert.ok(copy.includes("ok.c") && !copy.includes("aux.c") && !copy.includes("odd\\name.txt"));
     assert.deepEqual(
       root.skipped.filter((s) => s.reason === "reserved_name").map((s) => s.path),

@@ -66,6 +66,18 @@ export function tooLarge(cap: CapName, limit: number): SourceError {
   };
 }
 
+export type StageTooLarge = Extract<SourceError, { code: "too_large" }>;
+
+// DESIGN.md §6.3: a local folder's staged copy that crosses a cap fails the Betterleaks lane only
+export function stageTooLarge(cap: CapName, limit: number): StageTooLarge {
+  const what = cap === "entries" ? `${limit.toLocaleString("en-GB")} files` : formatBytes(limit);
+  return {
+    code: "too_large",
+    cap,
+    message: `Betterleaks scans a copy of this folder without its root ignore file, and the folder is too large to copy: more than ${what} (cap: ${cap}).`,
+  };
+}
+
 export function writeFailed(error: unknown): SourceError {
   const code = errnoCode(error) ?? "unknown error";
   return {
