@@ -37,6 +37,29 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
 
+  # The release's image build, amd64 only and not pushed: Dockerfile or base image bumps fail here
+  docker:
+    name: Build the image (linux/amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Build the image
+        run: |
+          pnpm --filter patchit-cli build
+          (cd cli && pnpm pack)
+          docker build --platform linux/amd64 --no-cache --tag patchit:ci .
+
   zizmor:
     name: Audit workflows (zizmor)
     runs-on: ubuntu-latest

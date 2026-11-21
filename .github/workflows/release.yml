@@ -1,0 +1,377 @@
+name: Release
+
+# DESIGN.md §18.3: only a protected vX.Y.Z tag releases, and every publishing job needs approval
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  IMAGE: ghcr.io/bennygdev/patchit
+  NODE_VERSION: 24.22.3
+
+jobs:
+  build:
+    name: Build and verify
+    if: github.repository == 'bennygdev/patchit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      commit: ${{ steps.tag.outputs.commit }}
+      release-sums: ${{ steps.sums.outputs.release }}
+      docker-sums: ${{ steps.sums.outputs.docker }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check the tag
+        id: tag
+        run: |
+          if [[ ! "$GITHUB_REF" =~ ^refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::Releases come only from vX.Y.Z tags."
+            exit 1
+          fi
+          version="${BASH_REMATCH[1]}"
+          package="$(jq -r .version cli/package.json)"
+          if [ "$package" != "$version" ]; then
+            echo "::error::The tag is v$version, but cli/package.json has $package."
+            exit 1
+          fi
+          commit="$(git rev-parse HEAD)"
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::The tagged commit isn't on main."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No caches anywhere in a release: every input comes fresh, checked by the lockfile's hashes
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - name: Build and pack the npm package
+        run: |
+          pnpm --filter patchit-cli build
+          cd cli && pnpm pack
+      # DESIGN.md §18.4: the image's scanners are exactly these files, checked against pins.json
+      - name: Download the Linux scanner assets
+        run: |
+          dir="$RUNNER_TEMP/docker-inputs/scanner-assets"
+          list="$RUNNER_TEMP/linux-assets.tsv"
+          mkdir -p "$dir"
+          jq -r '.tools[] | [.repo, .version] + (.platforms["linux-x64", "linux-arm64"]
+            | [.asset, .sha256]) | @tsv' core/src/scanners/pins.json > "$list"
+          while IFS=$'\t' read -r repo version asset sha256; do
+            if [[ ! "$repo/$version/$asset" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+/v[0-9.]+/[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+              echo "::error::pins.json has an unexpected repository, version or asset name."
+              exit 1
+            fi
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --tlsv1.2 --output "$dir/$asset" "https://github.com/$repo/releases/download/$version/$asset"
+            echo "$sha256  $dir/$asset" | sha256sum --check --strict
+          done < "$list"
+          test "$(find "$dir" -type f | wc -l)" -eq "$(wc -l < "$list")"
+      # DESIGN.md §4.7: exact signer identities and both SHA-256 channels for the files above
+      - name: Verify the scanner pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm bump-pins --check --cache "$RUNNER_TEMP/docker-inputs/scanner-assets"
+      - name: Write SHA256SUMS
+        id: sums
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          release="$RUNNER_TEMP/release"
+          docker="$RUNNER_TEMP/docker-inputs"
+          mkdir -p "$release"
+          mv "cli/patchit-cli-$VERSION.tgz" "$release/"
+          cp cli/dist/docker/install-scanners.mjs "$docker/"
+          (cd "$release" && sha256sum "patchit-cli-$VERSION.tgz" > SHA256SUMS && cat SHA256SUMS)
+          (cd "$docker" && sha256sum install-scanners.mjs scanner-assets/* > SHA256SUMS && cat SHA256SUMS)
+          echo "release=$(sha256sum < "$release/SHA256SUMS" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "docker=$(sha256sum < "$docker/SHA256SUMS" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docker-inputs
+          path: ${{ runner.temp }}/docker-inputs/
+          if-no-files-found: error
+          retention-days: 3
+
+  # First of the three publishing jobs: a GHCR image can still be deleted if a later step fails
+  image:
+    name: Publish the image
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: release
+    permissions:
+      contents: read
+      packages: write # push the image and its attestation to GHCR
+      id-token: write # sign the attestation with a short-lived Sigstore certificate
+      attestations: write # store the attestation with the repository
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    # Bumped by hand: Dependabot can't see these two digests
+    env:
+      BUILDKIT_IMAGE: moby/buildkit:v0.35.0@sha256:aa632b921ef07411d2cb77292cd34213d4f7b384001d6fceef1e1f25bf9752bb
+      BINFMT_IMAGE: tonistiigi/binfmt:qemu-v10.2.3-68@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docker-inputs
+          path: ${{ runner.temp }}/docker-inputs
+      # Each SHA256SUMS must be the one the build job recorded, then every file must match it
+      - name: Check the files and lay out the build context
+        env:
+          RELEASE_SUMS: ${{ needs.build.outputs.release-sums }}
+          DOCKER_SUMS: ${{ needs.build.outputs.docker-sums }}
+        run: |
+          check() {
+            (cd "$1" && echo "$2  SHA256SUMS" | sha256sum --check --strict &&
+              sha256sum --check --strict SHA256SUMS)
+          }
+          check "$RUNNER_TEMP/release" "$RELEASE_SUMS"
+          check "$RUNNER_TEMP/docker-inputs" "$DOCKER_SUMS"
+          test "$(jq -r .version cli/package.json)" = "$VERSION"
+          cp "$RUNNER_TEMP/release/patchit-cli-$VERSION.tgz" cli/
+          mkdir -p cli/dist/docker
+          cp "$RUNNER_TEMP/docker-inputs/install-scanners.mjs" cli/dist/docker/
+      # arm64's apt step runs under QEMU; BuildKit runs in its own container, both pinned by digest
+      - name: Set up QEMU and BuildKit
+        run: |
+          docker run --rm --privileged "$BINFMT_IMAGE" --install arm64
+          docker buildx create --name patchit-release --driver docker-container \
+            --driver-opt "image=$BUILDKIT_IMAGE" --bootstrap
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      # Buildx's own attestations are unsigned and its SBOM step pulls an unpinned image: both off
+      - name: Build and push the image
+        id: push
+        run: |
+          docker buildx build --builder patchit-release --platform linux/amd64,linux/arm64 \
+            --build-context "scanner-assets=$RUNNER_TEMP/docker-inputs/scanner-assets" \
+            --no-cache --provenance=false --sbom=false \
+            --annotation "index:org.opencontainers.image.source=https://github.com/bennygdev/patchit" \
+            --annotation "index:org.opencontainers.image.licenses=Apache-2.0" \
+            --annotation "index:org.opencontainers.image.version=$VERSION" \
+            --tag "$IMAGE:$VERSION" --metadata-file "$RUNNER_TEMP/image.json" --push .
+          digest="$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/image.json")"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::The build output has no image digest."
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Check the pushed index
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          platforms="$(docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" |
+            jq -r '[.manifests[].platform | .os + "/" + .architecture] | sort | join(" ")')"
+          echo "$IMAGE@$DIGEST: $platforms"
+          test "$platforms" = "linux/amd64 linux/arm64"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io
+
+  npm:
+    name: Publish to npm
+    needs: [build, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing, and signing the attestation
+      attestations: write # store the attestation with the repository
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      # Trusted publishing needs npm 11.5.1 or later; Node 24.22.3 ships npm 11.19.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/release
+      - name: Check the files
+        working-directory: ${{ runner.temp }}/release
+        env:
+          RELEASE_SUMS: ${{ needs.build.outputs.release-sums }}
+        run: |
+          echo "$RELEASE_SUMS  SHA256SUMS" | sha256sum --check --strict
+          sha256sum --check --strict SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/patchit-cli-${{ env.VERSION }}.tgz
+      # DESIGN.md §18.3: OIDC, no token; with --provenance, an unsigned publish fails instead
+      - name: Publish to npm
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          npm_version="$(npm --version)"
+          if [ "$(printf '%s\n' 11.5.1 "$npm_version" | sort -V | head -n 1)" != 11.5.1 ]; then
+            echo "::error::npm $npm_version is too old for trusted publishing (11.5.1 or later)."
+            exit 1
+          fi
+          npm publish "./patchit-cli-$VERSION.tgz" --access public --provenance --ignore-scripts
+
+  release:
+    name: Publish the GitHub release
+    needs: [build, image, npm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write # create the release and upload its assets
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      COMMIT: ${{ needs.build.outputs.commit }}
+      DIGEST: ${{ needs.image.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/release
+      # Re-runnable alone: the tag must still name the built commit, and npm must serve the same bytes
+      - name: Check the files, the tag and npm's copy
+        id: check
+        working-directory: ${{ runner.temp }}/release
+        env:
+          RELEASE_SUMS: ${{ needs.build.outputs.release-sums }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$RELEASE_SUMS  SHA256SUMS" | sha256sum --check --strict
+          sha256sum --check --strict SHA256SUMS
+          if [[ ! "$COMMIT" =~ ^[0-9a-f]{40}$ || ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::The build or image job passed on an unexpected commit or digest."
+            exit 1
+          fi
+          ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq '.object.type + " " + .object.sha')"
+          sha="${ref#* }"
+          if [ "${ref%% *}" = tag ]; then
+            sha="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .object.sha)"
+          fi
+          if [ "$sha" != "$COMMIT" ]; then
+            echo "::error::v$VERSION no longer points at the commit that was built."
+            exit 1
+          fi
+          expected="sha512-$(openssl dgst -sha512 -binary "patchit-cli-$VERSION.tgz" | base64 --wrap=0)"
+          served=""
+          for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            served="$(curl --fail --silent --show-error --proto '=https' --tlsv1.2 \
+              "https://registry.npmjs.org/patchit-cli/$VERSION" | jq -r .dist.integrity)" && break
+            sleep 10
+          done
+          if [ "$served" != "$expected" ]; then
+            echo "::error::npm doesn't serve patchit-cli@$VERSION with the tarball's integrity yet."
+            exit 1
+          fi
+          echo "integrity=$expected" >> "$GITHUB_OUTPUT"
+      - name: Write the release notes
+        env:
+          INTEGRITY: ${{ steps.check.outputs.integrity }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.tmpl" <<'EOF'
+          patchit __TAG__, built from commit __COMMIT__ by this repository's release workflow.
+
+          ## Install
+
+          - npm: `npx patchit-cli@__VERSION__`
+          - Docker (linux/amd64 and linux/arm64), always by digest: `__IMAGE__@__DIGEST__`
+
+          ## Check what you downloaded
+
+          `patchit-cli-__VERSION__.tgz` below is the file npm serves (integrity `__INTEGRITY__`;
+          `npm pack patchit-cli@__VERSION__` fetches it), and `SHA256SUMS` lists its SHA-256.
+          Check its build provenance:
+
+          ```sh
+          gh attestation verify patchit-cli-__VERSION__.tgz --repo bennygdev/patchit \
+            --cert-identity https://github.com/bennygdev/patchit/.github/workflows/release.yml@refs/tags/__TAG__ \
+            --source-ref refs/tags/__TAG__ --deny-self-hosted-runners
+          ```
+
+          And the image's:
+
+          ```sh
+          gh attestation verify oci://__IMAGE__@__DIGEST__ --repo bennygdev/patchit \
+            --cert-identity https://github.com/bennygdev/patchit/.github/workflows/release.yml@refs/tags/__TAG__ \
+            --source-ref refs/tags/__TAG__ --deny-self-hosted-runners
+          ```
+          EOF
+          notes="$(< "$RUNNER_TEMP/notes.tmpl")"
+          notes="${notes//__TAG__/"v$VERSION"}"
+          notes="${notes//__VERSION__/"$VERSION"}"
+          notes="${notes//__COMMIT__/"$COMMIT"}"
+          notes="${notes//__IMAGE__/"$IMAGE"}"
+          notes="${notes//__DIGEST__/"$DIGEST"}"
+          notes="${notes//__INTEGRITY__/"$INTEGRITY"}"
+          printf '%s\n' "$notes" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+      # gh uploads every asset to a draft, then publishes it once, as immutable releases need
+      - name: Create the release
+        working-directory: ${{ runner.temp }}/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" "patchit-cli-$VERSION.tgz" SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "patchit v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+      - name: Check the published release
+        working-directory: ${{ runner.temp }}/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/releases/tags/v$VERSION"
+          expected="$(for file in "patchit-cli-$VERSION.tgz" SHA256SUMS; do
+            echo "sha256:$(sha256sum < "$file" | cut -d ' ' -f 1) $file"
+          done | sort)"
+          published="$(gh api "$api" --jq '.assets[] | .digest + " " + .name' | sort)"
+          if [ "$published" != "$expected" ]; then
+            echo "::error::The release's assets aren't the files that were built."
+            exit 1
+          fi
+          if [ "$(gh api "$api" --jq .immutable)" != true ]; then
+            echo "::error::The release isn't immutable: turn on immutable releases for the repository."
+            exit 1
+          fi
