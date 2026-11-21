@@ -1,0 +1,42 @@
+name: Feature request
+description: Suggest something patchit should do, or do differently.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. This issue is public: **never paste real secrets, tokens, private code
+        or real scan findings.** Use made-up examples instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you'd like
+      description: How patchit could solve it.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Other options you considered
+      description: Optional. Other tools, workarounds, or another way patchit could do it.
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: New dependencies or network hosts
+      description: >-
+        Optional. If this needs a new package or a new host for patchit to call,
+        say which and why.
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: Before you submit
+      options:
+        - label: This issue contains no real secrets, tokens, private code or real scan findings.
+          required: true

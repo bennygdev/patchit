@@ -1,0 +1,79 @@
+name: Bug report
+description: Something in patchit doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug.
+
+        > [!WARNING]
+        > This issue is public. **Never paste real secrets, tokens, private code or real scan findings.**
+        > Use fake or redacted output only: replace secrets with `REDACTED`, and package names, paths
+        > and URLs with made-up ones that still show the problem.
+
+        A security problem? Don't open an issue: follow the
+        [security policy](https://github.com/bennygdev/patchit/security/policy) instead.
+  - type: input
+    id: version
+    attributes:
+      label: patchit version
+      description: The release version, or the commit if you run it from a clone.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: run
+    attributes:
+      label: How you ran it
+      options:
+        - Docker
+        - npx
+        - From a clone of the repository
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: With its version, and Docker's version if you used Docker.
+      placeholder: "Ubuntu 24.04, Docker 28"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Use a public repository or a made-up example if you can.
+      placeholder: |
+        1. Start patchit with ...
+        2. Scan a public repository, such as ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: Error messages help. Fake or redacted output only.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Optional. Check them for secrets, tokens and real findings first.
+      render: text
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: Before you submit
+      options:
+        - label: This issue contains no real secrets, tokens, private code or real scan findings.
+          required: true

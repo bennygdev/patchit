@@ -45,6 +45,10 @@ Find known vulnerabilities and leaked secrets in your code, then get a ready-mad
 
 Some providers' free tiers may use what you send to improve their products, and people may read it. patchit shows the provider's data terms before the first request and sends as little as it can. For private code, prefer a paid tier or a local model.
 
+## Contributing
+
+Issues are welcome now, and pull requests open after v0.1. See the [contributing guide](CONTRIBUTING.md).
+
 ## Security
 
 To report a vulnerability, see the [security policy](.github/SECURITY.md).
