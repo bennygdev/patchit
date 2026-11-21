@@ -1,0 +1,196 @@
+import type { Target } from "../api/findings.ts";
+import { type UnitFields, unitKeyOf } from "../findings/units.ts";
+import { type FileFinding, type FilePlan, fileTargets, pinKey, planFile } from "./file-targets.ts";
+import { queryVersion } from "./osv-query.ts";
+import { lookupSha, type UsesRef } from "./pins.ts";
+import type { OsvTargetAdvisory } from "./ranges.ts";
+import { isMajorUpgrade, type SemVer } from "./semver.ts";
+import { nextCandidate, planUpgrade, stillAffecting, type UpgradePlan } from "./upgrade.ts";
+
+// DESIGN.md §9.5 (defaults): lookups per target, packages checked per scan, pins per scan
+export const MAX_MAL_LOOKUPS_PER_TARGET = 5;
+export const MAX_CHECKED_PACKAGES = 100;
+export const MAX_PIN_LOOKUPS = 30;
+const CONCURRENCY = 4;
+
+export const NOTE_NO_ONE_VERSION = "patchit couldn't work out one version";
+export const NOTE_NONE_CLEAN = "no fixed version is free of malicious-package records";
+export const NOTE_NO_FIX = "no fixed version is known";
+export const NOTE_OVER_CAP = `patchit checks at most ${MAX_CHECKED_PACKAGES} packages a scan against malicious-package records`;
+
+export type TargetFinding = UnitFields &
+  FileFinding & {
+    ids: readonly string[];
+    package: { fixedVersions: readonly string[] } | null;
+  };
+
+export type TargetDeps = {
+  osvMode: "online" | "offline";
+  osvFetch: typeof fetch;
+  githubFetch: typeof fetch;
+  githubToken: string | null;
+  // A line of a file in the scan root, or null; `uses:` values are read from it
+  readLine: (path: string, line: number) => string | null;
+  signal?: AbortSignal;
+};
+
+export type TargetsResult =
+  | { ok: true; targets: Record<string, Target[]> }
+  | { ok: false; error: "cancelled" };
+
+class Cancelled extends Error {}
+
+async function pool<T, R>(items: readonly T[], run: (item: T, i: number) => Promise<R>) {
+  const results: R[] = [];
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (let i = next++; i < items.length; i = next++) results[i] = await run(items[i] as T, i);
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, worker));
+  return results;
+}
+
+type Pkg = { ecosystem: string; name: string; version: string };
+type Upgrade = Extract<Target, { kind: "upgrade" }>;
+type Computed = Extract<UpgradePlan, { comparable: true }>;
+
+function upgrade(pkg: Pkg, fields: Partial<Upgrade>): Upgrade {
+  return {
+    kind: "upgrade",
+    ecosystem: pkg.ecosystem,
+    name: pkg.name,
+    from: pkg.version,
+    to: null,
+    major: false,
+    malCheck: "passed",
+    stillAffectedBy: [],
+    fixedVersions: [],
+    note: null,
+    ...fields,
+  };
+}
+
+// DESIGN.md §9.5: never a version with a MAL- record; try the next fix, up to 5 lookups
+async function checked(pkg: Pkg, plan: Computed, online: boolean, deps: TargetDeps) {
+  const fixedVersions = plan.fixedVersions.map((v) => v.raw);
+  const at = (to: SemVer, extra: readonly string[]): Partial<Upgrade> => ({
+    to: to.raw,
+    major: isMajorUpgrade(plan.from, to),
+    stillAffectedBy: [...new Set([...stillAffecting(plan.ranges, to), ...extra])].sort(),
+    fixedVersions,
+  });
+  if (plan.first === null) {
+    const stillAffectedBy = stillAffecting(plan.ranges, plan.from);
+    return upgrade(pkg, { stillAffectedBy, fixedVersions, note: NOTE_NO_FIX });
+  }
+  if (deps.osvMode === "offline") {
+    return upgrade(pkg, { ...at(plan.first, []), malCheck: "skipped_offline" });
+  }
+  if (!online)
+    return upgrade(pkg, { ...at(plan.first, []), malCheck: "failed", note: NOTE_OVER_CAP });
+  let candidate: SemVer | null = plan.first;
+  for (let n = 0; candidate !== null && n < MAX_MAL_LOOKUPS_PER_TARGET; n++) {
+    const verdict = await queryVersion(
+      deps.osvFetch,
+      { ...pkg, version: candidate.raw },
+      deps.signal,
+    );
+    if (verdict.kind === "cancelled") throw new Cancelled();
+    if (verdict.kind === "failed")
+      return upgrade(pkg, { ...at(candidate, []), malCheck: "failed" });
+    if (verdict.kind === "clean") return upgrade(pkg, at(candidate, verdict.ids));
+    candidate = nextCandidate(plan, candidate);
+  }
+  return upgrade(pkg, { fixedVersions, note: NOTE_NONE_CLEAN });
+}
+
+const isMalicious = (f: TargetFinding): boolean =>
+  f.package?.malicious === true || f.ids.some((id) => id.startsWith("MAL-"));
+
+type PackageWork = { done: Target[] } | { pkg: Pkg; plan: Computed };
+
+function planPackage(
+  members: readonly TargetFinding[],
+  advisories: ReadonlyMap<string, OsvTargetAdvisory>,
+  deps: TargetDeps,
+): PackageWork {
+  const pkg = members[0]?.package ?? null;
+  if (pkg === null) return { done: [] };
+  if (members.some(isMalicious)) {
+    return { done: [{ kind: "remove", ecosystem: pkg.ecosystem, name: pkg.name }] };
+  }
+  const ids = [...new Set(members.flatMap((m) => m.ids))];
+  const records = ids.flatMap((id) => advisories.get(id) ?? []);
+  const plan = planUpgrade(
+    pkg,
+    records,
+    members.flatMap((m) => m.package?.fixedVersions ?? []),
+  );
+  if (plan.comparable) return { pkg, plan };
+  const malCheck = deps.osvMode === "offline" ? "skipped_offline" : "passed";
+  return {
+    done: [
+      upgrade(pkg, { fixedVersions: plan.fixedVersions, note: NOTE_NO_ONE_VERSION, malCheck }),
+    ],
+  };
+}
+
+async function packageTargets(work: readonly PackageWork[], deps: TargetDeps): Promise<Target[][]> {
+  let checkedSoFar = 0;
+  const jobs = work.map((w) =>
+    "done" in w ? w : { ...w, online: checkedSoFar++ < MAX_CHECKED_PACKAGES },
+  );
+  return pool(jobs, async (job) =>
+    "done" in job ? job.done : [await checked(job.pkg, job.plan, job.online, deps)],
+  );
+}
+
+async function shas(
+  pins: readonly UsesRef[],
+  deps: TargetDeps,
+): Promise<Map<string, string | null>> {
+  const looked = await pool(pins.slice(0, MAX_PIN_LOOKUPS), async (uses) => {
+    const found = await lookupSha(deps.githubFetch, deps.githubToken, uses, deps.signal);
+    if (found.kind === "cancelled") throw new Cancelled();
+    return found.kind === "found" ? found.sha : null;
+  });
+  return new Map(pins.map((uses, i) => [pinKey(uses), looked[i] ?? null]));
+}
+
+const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+// DESIGN.md §8 step 7 and §9.5: every unit's targets, once a scan, while the scan root exists.
+// The packages and pins that get lookups depend on key order only, so results are repeatable
+export async function computeTargets(
+  findings: readonly TargetFinding[],
+  advisories: ReadonlyMap<string, OsvTargetAdvisory>,
+  deps: TargetDeps,
+): Promise<TargetsResult> {
+  const groups = new Map<string, TargetFinding[]>();
+  for (const f of findings) groups.set(unitKeyOf(f), [...(groups.get(unitKeyOf(f)) ?? []), f]);
+  const keys = [...groups.keys()].sort(byText);
+  const packageKeys = keys.filter((k) => k.startsWith("package:"));
+  const filePlans: [string, FilePlan][] = keys
+    .filter((k) => k.startsWith("file:"))
+    .map((k) => [k, planFile(groups.get(k) ?? [], deps.readLine)]);
+  const pins = [
+    ...new Map(filePlans.flatMap(([, p]) => p.pins.map((u) => [pinKey(u), u]))).values(),
+  ];
+  pins.sort((a, b) => byText(pinKey(a), pinKey(b)));
+  try {
+    const work = packageKeys.map((k) => planPackage(groups.get(k) ?? [], advisories, deps));
+    const [shaMap, packageResults] = await Promise.all([
+      shas(pins, deps),
+      packageTargets(work, deps),
+    ]);
+    const entries: [string, Target[]][] = [
+      ...packageKeys.map((k, i): [string, Target[]] => [k, packageResults[i] ?? []]),
+      ...filePlans.map(([k, plan]): [string, Target[]] => [k, fileTargets(plan, shaMap)]),
+    ];
+    entries.sort(([a], [b]) => byText(a, b));
+    return { ok: true, targets: Object.fromEntries(entries) };
+  } catch (error) {
+    if (error instanceof Cancelled) return { ok: false, error: "cancelled" };
+    throw error;
+  }
+}
