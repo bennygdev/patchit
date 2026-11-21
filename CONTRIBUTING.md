@@ -1,11 +1,11 @@
 # Contributing to patchit
 
-Thanks for wanting to help. patchit is in early design, so this guide says how to help now and how the code will be written once there's code to change.
+Thanks for wanting to help. This guide says how to help now, how to build and run patchit from source, and how the code is written.
 
 ## How contributions work today
 
-- **Issues are welcome now:** bugs, ideas, and questions about the plan. Use the [bug](https://github.com/bennygdev/patchit/issues/new?template=bug.yml) or [feature](https://github.com/bennygdev/patchit/issues/new?template=feature.yml) form.
-- **Pull requests open after v0.1.** Until then the design moves too fast to review outside changes. Open an issue instead, and it can become a pull request later.
+- **Issues are welcome now:** bugs, ideas, and questions about the design. Use the [bug](https://github.com/bennygdev/patchit/issues/new?template=bug.yml) or [feature](https://github.com/bennygdev/patchit/issues/new?template=feature.yml) form.
+- **Pull requests open after v0.1.** Until then the code moves too fast to review outside changes. Open an issue instead, and it can become a pull request later.
 - **Security problems never go in an issue.** Report them privately, as the [security policy](.github/SECURITY.md) explains.
 
 ## Keep secrets and private code out
@@ -37,6 +37,51 @@ Signed-off-by: Your Name <you@example.com>
 ```
 
 Forgot one? `git commit --amend -s` fixes the last commit, and `git rebase --signoff main` fixes every commit on your branch.
+
+## Build and run it from source
+
+You need Node.js 24 or later and pnpm (the version in `package.json`'s `packageManager`, which Corepack can install). The workspace has four parts: `core` (the scanning engine), `server` (the local web server), `web` (the browser app) and `cli` (the npm package).
+
+```sh
+pnpm install --frozen-lockfile
+```
+
+### The app, from the TypeScript sources
+
+```sh
+pnpm --filter @patchit/web build
+PATCHIT_DATA_DIR=/tmp/patchit-dev pnpm --filter @patchit/server start --port 7830
+```
+
+It prints a link with its token: open it. Use a data folder of its own, as above, so your real one isn't touched (in PowerShell, set `$env:PATCHIT_DATA_DIR` first; it must be an absolute path). Run from source, patchit doesn't download the scanners at start-up: the first scan does, or "Reinstall scanners" in Settings. The server reads `web/dist` once when it starts, so restart it after a web build. Keys you set while testing go in your real OS keychain, under the service `patchit`: delete them afterwards in Settings.
+
+For work on the screens alone, `pnpm --filter @patchit/web dev --mode fake` serves the web app on port 5280 with made-up data and no server. Its "Prototype" button switches between states a real run reaches on its own. The fake data is never part of a real build.
+
+### The npm package
+
+```sh
+pnpm --filter patchit-cli build
+cd cli
+pnpm pack
+```
+
+`build` bundles the server, `core`, the web app and every pure-JavaScript dependency into `cli/dist/`, with the scanner pins and `THIRD-PARTY-NOTICES.txt`. The build fails if a bundled package's licence can't be found or isn't on the allowed list. `pnpm pack` writes `cli/patchit-cli-<version>.tgz`, the same file the release publishes. To try it, install the tarball in an empty folder and run `npx patchit`, with `PATCHIT_DATA_DIR` set to a folder of its own.
+
+### The Docker image
+
+The image is built from the packed npm tarball, so build and pack it first, as above. Then, from the repository root:
+
+```sh
+docker build -t patchit:local .
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -p 127.0.0.1:7824:7824 -v patchit-dev-data:/data patchit:local
+```
+
+The build downloads the scanners for the image's platform and checks them against the pins, as patchit itself does. Remove the volume afterwards with `docker volume rm patchit-dev-data`.
+
+### Releases
+
+Releases are cut only by the maintainer: a `v*` tag, which only the maintainer can create, starts the release workflow in GitHub Actions. It builds the npm package and the image, attests both, and publishes them through npm's trusted publishing and GHCR. Nothing is published from anyone's own computer, and no pull request can publish.
 
 ## Code conventions
 
