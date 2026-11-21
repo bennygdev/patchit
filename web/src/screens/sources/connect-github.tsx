@@ -1,51 +1,47 @@
 import type { DeviceFlowStart } from "@patchit/core/api/github";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useCallback, useState } from "react";
-import { useCancelDeviceFlow, useConnectPat, useStartDeviceFlow } from "@/api/mutations-sources";
-import { useGithub } from "@/api/queries";
+import { useCancelDeviceFlow, useStartDeviceFlow } from "@/api/mutations-sources";
+import { useAppInfo, useGithub } from "@/api/queries";
 import { queryKeys } from "@/api/query-keys";
 import { Failure, OutLink, PageHeader, Section } from "@/components/bits";
 import { PageSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { href } from "@/lib/nav";
 import { DeviceCode } from "@/screens/sources/device-code";
 import { GithubRepos } from "@/screens/sources/github-repos";
+import { PatForm } from "@/screens/sources/pat-form";
 
-// A fine-grained token is the fallback; the value is sent once and not kept here
-function PatForm({ onConnected }: { onConnected: () => void }) {
-  const [token, setToken] = useState("");
-  const connect = useConnectPat();
+// DESIGN.md §11.4: with no client ID, the device flow can't start and a token is the way in
+function NotConfigured() {
   return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const value = token.trim();
-        setToken("");
-        if (value) connect.mutate(value, { onSuccess: onConnected });
-      }}
-    >
-      <Label htmlFor="pat">Fine-grained personal access token</Label>
-      <div className="flex gap-2">
-        <Input
-          id="pat"
-          type="password"
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-          autoComplete="off"
-          placeholder="github_pat_…"
-        />
-        <Button type="submit" variant="outline" disabled={!token.trim() || connect.isPending}>
-          Connect
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Give it Contents: read on the repositories you want scanned, and nothing else.
+    <div className="flex flex-col gap-2 text-sm">
+      <p className="font-medium">Sign-in with a code isn't set up in this copy of patchit</p>
+      <p className="text-muted-foreground">
+        It needs a GitHub App, and none is configured yet. Use a fine-grained token below, or add
+        your own GitHub App's client ID in{" "}
+        <a
+          href={href({ name: "settings" })}
+          className="text-primary underline-offset-4 hover:underline"
+        >
+          Settings
+        </a>
+        .
       </p>
-      {connect.error && <Failure failure={connect.error.failure} />}
-    </form>
+    </div>
+  );
+}
+
+function TokenWarning({ text }: { text: string }) {
+  return (
+    <p
+      role="status"
+      className="mb-4 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm"
+    >
+      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+      {text}
+    </p>
   );
 }
 
@@ -53,8 +49,10 @@ function PatForm({ onConnected }: { onConnected: () => void }) {
 export function ConnectGithub() {
   const queryClient = useQueryClient();
   const github = useGithub();
+  const app = useAppInfo().data;
   const [flow, setFlow] = useState<DeviceFlowStart | null>(null);
   const [showPat, setShowPat] = useState(false);
+  const [warning, setWarning] = useState<string | null>(null);
   const start = useStartDeviceFlow();
   const cancelFlow = useCancelDeviceFlow();
   const restart = () => start.mutate(undefined, { onSuccess: setFlow });
@@ -82,7 +80,10 @@ export function ConnectGithub() {
     );
   }
   const status = github.data;
-  const failure = start.error?.failure ?? cancelFlow.error?.failure ?? null;
+  const noApp =
+    app?.features.githubApp === false ||
+    start.error?.failure.error.code === "github_app_not_configured";
+  const failure = noApp ? null : (start.error?.failure ?? cancelFlow.error?.failure ?? null);
 
   return (
     <>
@@ -92,16 +93,20 @@ export function ConnectGithub() {
       />
       {status.connected ? (
         <Section title="Your repositories">
+          {warning && <TokenWarning text={warning} />}
           <p className="mb-4 flex items-center gap-2 text-sm">
             <CheckCircle2 className="size-4 text-success" />
             Connected as <span className="font-medium">{status.login}</span>
+            {status.method === "pat" && <span className="text-muted-foreground">with a token</span>}
           </p>
           <GithubRepos />
         </Section>
       ) : (
         <div className="flex flex-col gap-4">
           <Section title="Sign in with a code">
-            {flow ? (
+            {noApp ? (
+              <NotConfigured />
+            ) : flow ? (
               <DeviceCode
                 key={flow.flowId}
                 flow={flow}
@@ -112,7 +117,9 @@ export function ConnectGithub() {
             ) : (
               <div className="flex flex-col items-start gap-3">
                 <p className="text-sm text-muted-foreground">
-                  GitHub shows you which permissions the app gets before you agree.
+                  GitHub shows you which permissions the app gets before you agree. As with any
+                  GitHub App, its owner could read the repositories it's installed on; a
+                  fine-grained token, or your own app, avoids trusting them.
                 </p>
                 <Button onClick={restart} disabled={start.isPending}>
                   Get a code
@@ -122,8 +129,13 @@ export function ConnectGithub() {
             {failure && <Failure failure={failure} />}
           </Section>
           <Section title="Or use a token">
-            {showPat ? (
-              <PatForm onConnected={connected} />
+            {showPat || noApp ? (
+              <PatForm
+                onConnected={(text) => {
+                  setWarning(text);
+                  void connected();
+                }}
+              />
             ) : (
               <Button variant="outline" onClick={() => setShowPat(true)}>
                 Use a fine-grained token instead

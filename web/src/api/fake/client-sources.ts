@@ -1,5 +1,6 @@
 import type { RepoSummary } from "@patchit/core/api/repos";
 import type { ApiClient } from "../client.ts";
+import { clientFailure, failed } from "../failure.ts";
 import type { FakeContext } from "./client.ts";
 import { repoIds } from "./ids.ts";
 import { getScenario } from "./scenario.ts";
@@ -33,6 +34,14 @@ type SourceMethods = Pick<
 
 const FLOW_SECONDS = 900;
 const AUTO_CONNECT_MS = 10_000;
+const LOCAL_MESSAGES = {
+  outside: "Only folders under the mounted /src can be scanned. Mount the folder there.",
+  relative: "Type the folder's full path, starting from the drive or /.",
+};
+const UNDER_SRC = /^\/src(?:\/|$)/;
+const ABSOLUTE = /^(?:[A-Za-z]:[\\/]|\/)/;
+const CLASSIC_WARNING =
+  "This is a classic token, which can reach every repository your account can. A fine-grained token with Contents read on the repositories you pick is safer.";
 
 function newRepo(fields: Pick<RepoSummary, "kind" | "label" | "github" | "local">): RepoSummary {
   return {
@@ -54,7 +63,16 @@ export function sourcesApi(ctx: FakeContext, startScan: ApiClient["startScan"]):
     getScenario().firstRun ? store.repos.filter((r) => r.createdAt >= loadedAt) : store.repos;
 
   return {
-    getApp: () => ctx.reply(appInfo),
+    getApp: () => {
+      const { mode, githubApp } = getScenario();
+      const localRoots = mode === "docker" ? ["/src"] : null;
+      return ctx.reply({
+        ...appInfo,
+        mode,
+        localRoots,
+        features: { ...appInfo.features, githubApp },
+      });
+    },
 
     // Newest scan first (DESIGN.md §16.7)
     listRepos: () =>
@@ -100,6 +118,13 @@ export function sourcesApi(ctx: FakeContext, startScan: ApiClient["startScan"]):
         store.repos.push(repo);
         return ctx.reply({ repo });
       }
+      // DESIGN.md §16.7: the same answers the real server gives for a path it can't use
+      if (!ABSOLUTE.test(body.path)) {
+        return ctx.fail(400, "invalid_path", LOCAL_MESSAGES.relative);
+      }
+      if (getScenario().mode === "docker" && !UNDER_SRC.test(body.path)) {
+        return ctx.fail(400, "invalid_path", LOCAL_MESSAGES.outside);
+      }
       const label = body.path.split(/[\\/]/).filter(Boolean).pop() ?? body.path;
       const repo = newRepo({ kind: "local", label, github: null, local: { path: body.path } });
       store.repos.push(repo);
@@ -142,9 +167,10 @@ export function sourcesApi(ctx: FakeContext, startScan: ApiClient["startScan"]):
     },
 
     // Batches as DESIGN.md §6.2 sends them; the fake only counts
-    async uploadFolder({ label, files }, onProgress) {
+    async uploadFolder({ label, files, signal }, onProgress) {
       for (let sent = 0; sent < files.length; sent += 40) {
         await new Promise((resolve) => setTimeout(resolve, ctx.options.tickMs));
+        if (signal?.aborted) return failed(clientFailure("cancelled"));
         const sentFiles = Math.min(files.length, sent + 40);
         const sentBytes = files.slice(0, sentFiles).reduce((sum, f) => sum + f.bytes, 0);
         onProgress({ sentFiles, sentBytes, skipped: [] });
@@ -159,6 +185,13 @@ export function sourcesApi(ctx: FakeContext, startScan: ApiClient["startScan"]):
     getGithub: () => ctx.reply(store.github),
 
     async startDeviceFlow() {
+      if (!getScenario().githubApp) {
+        return ctx.fail(
+          503,
+          "github_app_not_configured",
+          "No GitHub App is set up. Add your own app's client ID in Settings, or paste a fine-grained token.",
+        );
+      }
       for (const flow of store.flows.values()) flow.cancelled = true;
       const flow = {
         id: crypto.randomUUID(),
@@ -218,7 +251,8 @@ export function sourcesApi(ctx: FakeContext, startScan: ApiClient["startScan"]):
     },
 
     async connectPat(token) {
-      if (!token.startsWith("github_pat_")) {
+      const classic = token.startsWith("ghp_");
+      if (!classic && !token.startsWith("github_pat_")) {
         return ctx.fail(
           502,
           "invalid_token",
@@ -231,7 +265,7 @@ export function sourcesApi(ctx: FakeContext, startScan: ApiClient["startScan"]):
         accessExpiresAt: null,
         refreshExpiresAt: null,
       };
-      return ctx.reply({ login: "sam-lee" });
+      return ctx.reply({ login: "sam-lee", warning: classic ? CLASSIC_WARNING : null });
     },
 
     async disconnectGithub() {

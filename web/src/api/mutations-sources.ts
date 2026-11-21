@@ -109,11 +109,12 @@ export function useCancelDeviceFlow() {
   );
 }
 
-// A token is sent once and kept nowhere in the page (DESIGN.md §13.8)
+// A token is sent once and kept nowhere in the page (DESIGN.md §13.8): a one-shot reader, so
+// the mutation cache holds a function that has already given it up, never the token itself
 export function useConnectPat() {
   const api = useApi();
   return useApiMutation(
-    (token: string) => api.connectPat(token),
+    (readOnce: () => string) => api.connectPat(readOnce()),
     () => [k.github, k.settings],
   );
 }

@@ -17,6 +17,8 @@ export type AiOutcome =
 
 export type Scenario = {
   firstRun: boolean;
+  mode: "npx" | "docker";
+  githubApp: boolean;
   device: DeviceOutcome;
   scan: ScanOutcome;
   ai: AiOutcome;
@@ -24,6 +26,8 @@ export type Scenario = {
 
 export const defaultScenario: Scenario = {
   firstRun: false,
+  mode: "npx",
+  githubApp: true,
   device: "auto",
   scan: "clean",
   ai: "ask_first",
@@ -55,6 +59,11 @@ export const deviceOptions: Options<DeviceOutcome> = [
   { value: "expired", label: "Code expired" },
   { value: "denied", label: "Denied on GitHub" },
   { value: "failed", label: "GitHub error" },
+];
+
+export const modeOptions: Options<Scenario["mode"]> = [
+  { value: "npx", label: "npx (any folder path)" },
+  { value: "docker", label: "Docker (folders under /src)" },
 ];
 
 export const scanOptions: Options<ScanOutcome> = [

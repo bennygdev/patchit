@@ -51,7 +51,12 @@ import type { ExportQuery, StatsResponse } from "@patchit/core/api/stats";
 import type { FinishUploadResponse } from "@patchit/core/api/uploads";
 
 // Failures the client finds itself, beside the server's own codes; status 0 means no answer
-export type ClientErrorCode = "unreachable" | "bad_response" | "not_built" | "file_unreadable";
+export type ClientErrorCode =
+  | "unreachable"
+  | "bad_response"
+  | "not_built"
+  | "file_unreadable"
+  | "cancelled";
 
 // Expected failures are results the screen handles, never throws (DESIGN.md §16.2)
 export type ApiFailure = {
@@ -71,7 +76,12 @@ export type StreamStateListener = (state: StreamState) => void;
 
 // A file the screen picked; read() is called only when its batch is sent
 export type UploadFile = { path: string; bytes: number; read(): Promise<Uint8Array> };
-export type UploadInput = { label: string; files: UploadFile[]; repoId?: string };
+export type UploadInput = {
+  label: string;
+  files: UploadFile[];
+  repoId?: string;
+  signal?: AbortSignal;
+};
 export type UploadProgress = { sentFiles: number; sentBytes: number; skipped: SkippedPath[] };
 
 export type ExportFile = { name: string; blob: Blob };

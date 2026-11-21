@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { ApiClient, UploadFile } from "./client.ts";
+import type { ApiClient } from "./client.ts";
 import { type Connection, createConnection } from "./connection.ts";
 import { createHttpClient } from "./http/client.ts";
 
@@ -7,7 +7,6 @@ import { createHttpClient } from "./http/client.ts";
 export type PrototypeKit = {
   readonly Panel: ComponentType;
   readonly fixLane: () => void;
-  readonly sampleFolder: { label: string; files: UploadFile[]; skipped: string[] };
 };
 
 export type ApiSetup = {

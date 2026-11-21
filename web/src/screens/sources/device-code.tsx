@@ -1,5 +1,5 @@
 import type { DeviceFlowStart, DeviceFlowStatus } from "@patchit/core/api/github";
-import { Ban, Clock, ExternalLink, Loader2, XCircle } from "lucide-react";
+import { Ban, CheckCircle2, Clock, ExternalLink, Loader2, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useDeviceFlow } from "@/api/queries";
 import { CopyButton } from "@/components/bits";
@@ -32,6 +32,9 @@ const ended: Record<
   },
 };
 
+// DESIGN.md §11.4: the UI always links GitHub's own page, whatever address the reply named
+const DEVICE_PAGE = "https://github.com/login/device";
+
 function useNow(active: boolean) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -58,21 +61,32 @@ export function DeviceCode({
   const state = status.data ?? null;
   const pending = !state || state.state === "pending";
   const now = useNow(pending);
-  const left = new Date(flow.expiresAt).getTime() - now;
+  const left = new Date(state?.expiresAt ?? flow.expiresAt).getTime() - now;
 
   useEffect(() => {
     if (state?.state === "connected") onConnected();
   }, [state?.state, onConnected]);
 
-  if (state && state.state !== "pending" && state.state !== "connected") {
-    const { icon: Icon, title, text } = ended[state.state];
+  if (state?.state === "connected") {
+    return (
+      <p className="flex items-center gap-2 text-sm" aria-live="polite">
+        <CheckCircle2 className="size-4 text-success" />
+        Connected{state.login ? ` as ${state.login}` : ""}. Loading your repositories…
+      </p>
+    );
+  }
+
+  // The server notices expiry on its next poll; the page doesn't wait for it
+  const endedAs = state && state.state !== "pending" ? state.state : left <= 0 ? "expired" : null;
+  if (endedAs) {
+    const { icon: Icon, title, text } = ended[endedAs];
     return (
       <div className="flex flex-col items-start gap-3">
         <p className="flex items-center gap-2 font-medium">
           <Icon className="size-5 text-muted-foreground" />
           {title}
         </p>
-        <p className="text-sm text-muted-foreground">{state.error?.message ?? text}</p>
+        <p className="text-sm text-muted-foreground">{state?.error?.message ?? text}</p>
         <Button onClick={onRestart}>Get a new code</Button>
       </div>
     );
@@ -97,7 +111,7 @@ export function DeviceCode({
       <div className="flex flex-wrap gap-2">
         <Button
           nativeButton={false}
-          render={<a href={flow.verificationUri} target="_blank" rel="noreferrer noopener" />}
+          render={<a href={DEVICE_PAGE} target="_blank" rel="noreferrer noopener" />}
         >
           Open github.com/login/device
           <ExternalLink />

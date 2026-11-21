@@ -70,6 +70,7 @@ export async function uploadFolder(
     if (file.bytes <= UPLOAD_LIMITS.maxFileBytes) files.push(file);
     else skipped.push({ path: file.path, reason: "too_large" });
   }
+  if (input.signal?.aborted) return failed(clientFailure("cancelled"));
   if (files.length === 0) {
     return failed(clientFailure("file_unreadable", 0, "The folder has no files patchit can send."));
   }
@@ -84,11 +85,17 @@ export async function uploadFolder(
   if (!created.ok) return created;
   const { uploadId, limits } = created.data;
   const cancel = () => requester.done("DELETE", api`/api/uploads/${uploadId}`);
+  // Cancelling is checked between batches, and the server's copy is removed at once
+  const stopped = async () => {
+    await cancel();
+    return failed<{ repoId: string; scanId: string }>(clientFailure("cancelled"));
+  };
 
   let sentFiles = 0;
   let sentBytes = 0;
   onProgress({ sentFiles, sentBytes, skipped: [...skipped] });
   for (const batch of planBatches(files, limits)) {
+    if (input.signal?.aborted) return stopped();
     const encoded = await encode(batch);
     if (!encoded) {
       await cancel();
@@ -106,6 +113,7 @@ export async function uploadFolder(
     onProgress({ sentFiles, sentBytes, skipped: [...skipped] });
   }
 
+  if (input.signal?.aborted) return stopped();
   const finish = api`/api/uploads/${uploadId}/finish`;
   const finished = await requester.json("POST", finish, finishUploadResponse, { history: false });
   if (!finished.ok) await cancel();

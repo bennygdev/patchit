@@ -1,12 +1,14 @@
-import type { GithubRepo } from "@patchit/core/api/github";
-import { Lock } from "lucide-react";
+import { type GithubRepo, MAX_GITHUB_REPOS } from "@patchit/core/api/github";
+import { ExternalLink, Lock } from "lucide-react";
 import { useAddAndScan } from "@/api/mutations-sources";
 import { useGithub, useGithubRepos } from "@/api/queries";
-import { Failure, OutLink } from "@/components/bits";
+import { Blankslate, Failure, OutLink } from "@/components/bits";
 import { LineSkeleton, QueryFailure } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { go } from "@/lib/use-route";
+
+const TOKENS_URL = "https://github.com/settings/personal-access-tokens";
 
 function RepoRow({ repo }: { repo: GithubRepo }) {
   const add = useAddAndScan();
@@ -56,32 +58,63 @@ export function GithubRepos() {
     );
   }
   const { installations, repos, truncated } = list.data;
+  const byToken = github?.method === "pat";
+  const installUrl = github?.installUrl ?? null;
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted-foreground">
-        patchit sees only repositories that both you and the app's installation can reach.
-      </p>
-      <ul className="flex flex-wrap gap-2">
-        {installations.map((i) => (
-          <li key={i.id} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
-            {i.account.login}
-            <Badge variant="secondary">
-              {i.repositorySelection === "all" ? "All repositories" : "Selected repositories"}
-            </Badge>
-            <OutLink href={i.manageUrl}>Change</OutLink>
-          </li>
-        ))}
-      </ul>
-      <ul className="divide-y">
-        {repos.map((repo) => (
-          <RepoRow key={repo.fullName} repo={repo} />
-        ))}
-      </ul>
-      {truncated && <p className="text-sm text-muted-foreground">Showing the first 1,000.</p>}
-      {github?.installUrl && (
-        <p className="text-sm">
-          Missing one? <OutLink href={github.installUrl}>Add it to the app on GitHub</OutLink>
+      {byToken ? (
+        <p className="text-sm text-muted-foreground">
+          patchit sees the repositories your token was given.{" "}
+          <OutLink href={TOKENS_URL}>Change them on GitHub</OutLink>
+        </p>
+      ) : (
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-sm text-muted-foreground">
+            patchit sees only repositories that both you and the app's installation can reach.
+          </p>
+          {installUrl && (
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<a href={installUrl} target="_blank" rel="noreferrer noopener" />}
+            >
+              Change repository access
+              <ExternalLink />
+            </Button>
+          )}
+        </div>
+      )}
+      {installations.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {installations.map((i) => (
+            <li key={i.id} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+              {i.account.login}
+              <Badge variant="secondary">
+                {i.repositorySelection === "all" ? "All repositories" : "Selected repositories"}
+              </Badge>
+              <OutLink href={i.manageUrl}>Change</OutLink>
+            </li>
+          ))}
+        </ul>
+      )}
+      {repos.length === 0 ? (
+        <Blankslate title="No repositories to show">
+          {byToken
+            ? "Your token can't reach any repositories yet. Give it Contents: read on the ones you want scanned."
+            : "The app isn't installed on any repositories yet. Use Change repository access to pick some on GitHub."}
+        </Blankslate>
+      ) : (
+        <ul className="divide-y">
+          {repos.map((repo) => (
+            <RepoRow key={repo.fullName} repo={repo} />
+          ))}
+        </ul>
+      )}
+      {truncated && (
+        <p className="text-sm text-muted-foreground">
+          GitHub listed more than {MAX_GITHUB_REPOS.toLocaleString("en-GB")} repositories; these are
+          the first {MAX_GITHUB_REPOS.toLocaleString("en-GB")}.
         </p>
       )}
     </div>

@@ -108,3 +108,20 @@ test("a file that can't be read cancels the upload", async () => {
   assert.equal(!result.ok && result.failure.error.code, "file_unreadable");
   assert.equal(sent.at(-1)?.method, "DELETE");
 });
+
+test("cancelling between batches stops sending and removes the upload", async () => {
+  const controller = new AbortController();
+  const { requester, sent } = server(happy);
+  const files = Array.from({ length: 10 }, (_, i) => file(`f${i}`, 40 * 1024));
+  const result = await uploadFolder(
+    requester,
+    { label: "site", files, signal: controller.signal },
+    (p) => {
+      if (p.sentFiles > 0) controller.abort();
+    },
+  );
+  assert.equal(!result.ok && result.failure.error.code, "cancelled");
+  assert.equal(sent.filter((s) => s.url.endsWith("/files")).length, 1);
+  assert.ok(!sent.some((s) => s.url.endsWith("/finish")));
+  assert.deepEqual(sent.at(-1), { method: "DELETE", url: `/api/uploads/${uploadId}`, body: null });
+});

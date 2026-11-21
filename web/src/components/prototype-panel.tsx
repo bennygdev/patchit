@@ -5,6 +5,7 @@ import {
   aiOptions,
   deviceOptions,
   getScenario,
+  modeOptions,
   type Scenario,
   scanOptions,
   setScenario,
@@ -57,6 +58,24 @@ export function PrototypePanel() {
               id="proto-first-run"
               checked={scenario.firstRun}
               onCheckedChange={(firstRun) => change({ firstRun })}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="proto-mode">Run mode</Label>
+            <Choice
+              id="proto-mode"
+              label="Run mode"
+              value={scenario.mode}
+              options={modeOptions}
+              onChange={(mode) => change({ mode })}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="proto-github-app">A GitHub App is set up</Label>
+            <Switch
+              id="proto-github-app"
+              checked={scenario.githubApp}
+              onCheckedChange={(githubApp) => change({ githubApp })}
             />
           </div>
           <div className="flex flex-col gap-1.5">

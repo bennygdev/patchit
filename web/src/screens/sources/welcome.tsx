@@ -1,52 +1,11 @@
 import { FolderGit2, FolderOpen, ShieldCheck } from "lucide-react";
-import { useState } from "react";
-import { useAddAndScan } from "@/api/mutations-sources";
 import { useAppInfo, useGithub } from "@/api/queries";
-import { Failure, PageHeader } from "@/components/bits";
+import { PageHeader } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { go } from "@/lib/use-route";
 import { FolderUpload } from "@/screens/sources/folder-upload";
-
-function LocalPath() {
-  const [path, setPath] = useState("");
-  const add = useAddAndScan();
-  return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!path.trim()) return;
-        add.mutate(
-          { kind: "local", path: path.trim() },
-          { onSuccess: ({ scanId }) => go({ name: "scan", scanId }) },
-        );
-      }}
-    >
-      <Label htmlFor="local-path">Or type a folder path</Label>
-      <div className="flex gap-2">
-        <Input
-          id="local-path"
-          value={path}
-          onChange={(e) => setPath(e.target.value)}
-          placeholder="C:\Users\you\code\project"
-          autoComplete="off"
-          spellCheck={false}
-          className="font-mono"
-        />
-        <Button type="submit" variant="outline" disabled={!path.trim() || add.isPending}>
-          Scan
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Scanned in place. patchit never writes into the folder.
-      </p>
-      {add.error && <Failure failure={add.error.failure} />}
-    </form>
-  );
-}
+import { LocalPath, MountedPath } from "@/screens/sources/local-path";
 
 // Screen 1: two ways in, and no account needed for the first
 export function Welcome({ firstRun = false }: { firstRun?: boolean }) {
@@ -68,12 +27,13 @@ export function Welcome({ firstRun = false }: { firstRun?: boolean }) {
             </CardTitle>
             <CardDescription>
               Pick a project folder. Its files go only to patchit on this computer. node_modules,
-              .git, dist and build folders are skipped.
+              .git, target, dist, build, vendor and .venv folders are skipped without being read.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-5">
             <FolderUpload />
-            {app?.mode === "npx" && <LocalPath />}
+            {app?.mode === "npx" && <LocalPath platform={app.platform} />}
+            {app?.mode === "docker" && <MountedPath app={app} />}
           </CardContent>
         </Card>
         <Card>

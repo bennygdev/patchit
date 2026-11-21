@@ -1,22 +1,28 @@
 import type { RepoSummary } from "@patchit/core/api/repos";
 import { FolderGit2, FolderOpen, Play, Plus, Upload } from "lucide-react";
-import { useStartScan } from "@/api/mutations-sources";
+import { useId, useState } from "react";
+import { usePatchRepo, useStartScan } from "@/api/mutations-sources";
 import { useRepos } from "@/api/queries";
 import { Failure, PageHeader } from "@/components/bits";
 import { NewChip, ScanStatusText } from "@/components/signals";
 import { PageSkeleton, QueryFailure } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { ago } from "@/lib/format";
 import { href } from "@/lib/nav";
 import { go } from "@/lib/use-route";
+import { ForgetRepo } from "@/screens/repos/forget-repo";
 import { Welcome } from "@/screens/sources/welcome";
 
 const kindIcon = { github: FolderGit2, local: FolderOpen, upload: Upload } as const;
 const kindText = { github: "GitHub", local: "Local folder", upload: "Uploaded folder" } as const;
 
 function RepoCard({ repo }: { repo: RepoSummary }) {
+  const id = useId();
+  const [forgetting, setForgetting] = useState(false);
   const scan = useStartScan();
+  const patch = usePatchRepo();
   const scanNow = () =>
     scan.mutate(
       { repoId: repo.id, body: { history: false, trigger: "user" } },
@@ -60,7 +66,20 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
           )}
         </div>
       </a>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {repo.kind !== "upload" && (
+          <label className="flex items-center gap-2 px-1 text-sm" htmlFor={id}>
+            <Switch
+              id={id}
+              checked={repo.dailyRescan}
+              disabled={patch.isPending}
+              onCheckedChange={(dailyRescan) =>
+                patch.mutate({ repoId: repo.id, body: { dailyRescan } })
+              }
+            />
+            Daily
+          </label>
+        )}
         {repo.kind === "upload" ? (
           <Button variant="outline" onClick={() => go({ name: "welcome" })}>
             <Upload />
@@ -72,8 +91,13 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
             Scan now
           </Button>
         )}
+        <Button variant="ghost" className="text-destructive" onClick={() => setForgetting(true)}>
+          Forget
+        </Button>
       </div>
       {scan.error && <Failure failure={scan.error.failure} />}
+      {patch.error && <Failure failure={patch.error.failure} />}
+      <ForgetRepo repo={repo} open={forgetting} onOpenChange={setForgetting} />
     </li>
   );
 }
@@ -101,7 +125,7 @@ export function Repos() {
     <>
       <PageHeader
         title="Repositories"
-        description="Saved repositories are re-scanned every day while patchit runs."
+        description="Saved repositories with Daily on are re-scanned every day while patchit runs."
         actions={
           <Button onClick={() => go({ name: "welcome" })}>
             <Plus />

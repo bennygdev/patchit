@@ -7,6 +7,7 @@ export const CLIENT_MESSAGES: Record<ClientErrorCode, string> = {
     "patchit's server sent an answer this page can't read. Reload the page; if it happens again, please report it.",
   not_built: "This build of patchit's server can't do this yet.",
   file_unreadable: "A file in the folder couldn't be read. Pick the folder again.",
+  cancelled: "The upload was cancelled, so nothing was scanned.",
 };
 
 export function clientFailure(code: ClientErrorCode, status = 0, message?: string): ApiFailure {
