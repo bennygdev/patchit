@@ -119,6 +119,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
   - values in commands, steps and titles must match strict patterns, or the command is left out (DESIGN §9.4, §9.7);
   - scanners never get repository text as arguments (DESIGN §5.1).
 - Logs strip control characters, so ANSI escapes can't rewrite the terminal (DESIGN §13.9).
+- Lane messages and scan notes, which exports keep, are scrubbed of absolute paths, tokens and links when they're stored (DESIGN §5.8).
 - The UI renders text nodes only, under a strict CSP (DESIGN §13.6).
 - Export file names are ASCII slugs (DESIGN §15).
 - **Residual:** none known.
@@ -161,9 +162,9 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 
 **T1.15 The repository's secrets leak through patchit.** Into stored files, logs, SARIF, prompts, AI payloads or error messages.
 - Betterleaks runs with `--redact=100`. patchit reads only an allowlist of fields, and discards the whole report if any `Secret`, at any depth, isn't `REDACTED` or any `Match` lacks it. Fingerprints use the redacted match, never the value (DESIGN §3.2, §5.6).
-- Excerpts go through Betterleaks again, with every flagged line replaced, a composite rule's other parts (such as an AWS secret key beside its key ID) included, and every secret finding's own lines too. Each AI payload gets one more pass just before it's sent. Files that commonly hold secrets are never excerpted (DESIGN §9.8, §10.4).
+- Excerpts go through Betterleaks again, with every flagged line replaced, a composite rule's other parts (such as an AWS secret key beside its key ID) included, and every secret finding's own lines too. Betterleaks reads 100 lines past each side of an excerpt, so a private key that starts above it is caught whole. Each AI payload gets one more pass just before it's sent. Files that commonly hold secrets are never excerpted (DESIGN §9.8, §10.4).
 - SARIF has no snippets. Logs never contain bodies (DESIGN §13.9, §15).
-- **Residual:** detection is pattern-based. A secret Betterleaks doesn't recognise, near another finding, can appear in an excerpt. It is shown in the preview before anything is sent (DESIGN §10.6).
+- **Residual:** detection is pattern-based. A secret Betterleaks doesn't recognise, near another finding, can appear in an excerpt, and so can part of a multi-line key longer than 100 lines that crosses an excerpt's edge. It is shown in the preview before anything is sent (DESIGN §10.6).
 
 **T1.16 A planted scanner config fools the agent's checks.** The prompt's check commands run in the user's own shell, where OSV-Scanner and Betterleaks read the repository's config and ignore files, so the agent may report "fixed" when it isn't.
 - The checks block says so when the scan found such files, and tells the user how to rescan in patchit, which never obeys them (DESIGN §9.7).
@@ -187,6 +188,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 
 **T2.3 Reading findings cross-origin.**
 - There are no CORS headers. `/api` requests with `Sec-Fetch-Site` other than `same-origin` are refused, and responses carry `nosniff` (DESIGN §13.3, §13.5, §13.6).
+- `Cross-Origin-Resource-Policy: same-origin` also blocks `no-cors` reads (an image or script tag), seen hands-on from a page on another local port (DESIGN §13.6).
 - **Residual:** none known.
 
 **T2.4 Pages on other localhost ports.** They're the same *site* as patchit, so `SameSite=Strict` cookies are sent with their requests.
@@ -225,7 +227,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 
 **T3.3 Archive tricks in a release.**
 - Only the pinned entry is extracted; unsafe entries refuse the archive (DESIGN §4.4).
-- **Residual:** on Windows, node-tar turns backslashes in pax and GNU long names into `/` before patchit's filter sees them (ustar names are checked raw). Only the exact pinned entry is ever written, so a renamed entry can't land elsewhere. The first `pins.json` was made by hand with the checks in DESIGN §4.7, before the maintainer tool existed.
+- **Residual:** on Windows, node-tar turns backslashes in pax and GNU long names into `/` before patchit's filter sees them (ustar names are checked raw). Only the exact pinned entry is ever written, so a renamed entry can't land elsewhere. The first `pins.json` was made by hand with the checks in DESIGN §4.7, before the maintainer tool existed; its `--check` confirmed it field by field on 2026-11-21.
 
 **T3.4 The cached binary is changed after install.**
 - The cache is read-only, and each binary is re-hashed against `pins.json` before every spawn (DESIGN §4.5).
@@ -274,7 +276,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 - `host.docker.internal` is allowed only in Docker mode. Outside a container the name often isn't in the hosts file, so the network's DNS would answer for it, and a hostile network could take the plain-http payload and key (DESIGN §10.1).
 - The key is tied to the URL too: changing the URL makes the key unusable until it's entered again, so a key can't be sent somewhere new without the user re-entering it (DESIGN §10.1, §11.1).
 - **Residual:** whatever the user points it at receives the payload.
-- **Unverified:** with `NODE_USE_ENV_PROXY=1` and `HTTP_PROXY` set in patchit's environment, Node's `fetch` may send plain-http Ollama traffic through that proxy.
+- **Unverified:** with `NODE_USE_ENV_PROXY=1` (or `--use-env-proxy`) and `HTTP_PROXY` set in patchit's environment, Node's `fetch` may send plain-http Ollama traffic through that proxy. patchit warns at start-up when either is set (DESIGN §17.5).
 
 ### 4.5 T5: another local user or process
 
@@ -301,11 +303,12 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 
 **T5.6 Cookies aren't isolated by port.** A browser sends patchit's cookie to every server on 127.0.0.1, whatever its port.
 - The session lives in memory and ends when patchit stops. Browser requests from other origins are refused (DESIGN §13.3, §13.5).
+- Such a server can set cookies with patchit's name too. Up to 8 values of that name are checked, so it can't lock the user out (DESIGN §13.5).
 - **Residual:** if the user opens a page served by a hostile local server, that server receives the session cookie. A non-browser client can then forge `Host` and `Origin`, and use the API until patchit stops, with the same reach as T2.7: findings, scans, consent and AI credit. It still can't read keys or tokens, or point them at another host (DESIGN §10.1).
 
 **T5.7 Two patchit instances on one data folder.**
 - A lock file with a heartbeat; the second instance refuses to start, even across Docker containers sharing a volume (DESIGN §12.4).
-- **Residual:** after a crash, a new container or another machine sharing the folder waits up to 2 minutes for the lock. That's a delay, not a risk.
+- **Residual:** after a crash, a new container or another machine sharing the folder waits up to 2 minutes for the lock. That's a delay, not a risk. Two containers given the same `--hostname`, whose servers have the same PID, on one volume would each take the other's lock; the one that loses it stops at its next heartbeat (DESIGN §12.4).
 
 ### 4.6 T6: a hostile advisory
 

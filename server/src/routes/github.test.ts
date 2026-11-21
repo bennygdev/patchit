@@ -7,10 +7,10 @@ import {
   githubStatus,
   patResponse,
 } from "@patchit/core/api/github";
+import { CLASSIC_TOKEN_WARNING } from "@patchit/core/github/pat";
 import { LOGIN, USER_CODE } from "../../test/fixtures/api/github.ts";
 import { type Api, openApi } from "../../test/fixtures/api/harness.ts";
 import { errorCode } from "../http/test-app.ts";
-import { CLASSIC_TOKEN_WARNING } from "./github.ts";
 
 let api: Api;
 afterEach(async () => {
@@ -109,11 +109,15 @@ describe("GitHub", () => {
       token: `github_pat_${"x".repeat(40)}`,
     });
     assert.deepEqual(patResponse.parse(await fine.json()), { login: LOGIN, warning: null });
-    const classic = await api.call("POST", "/api/github/pat", { token: `ghp_${"y".repeat(36)}` });
-    assert.deepEqual(patResponse.parse(await classic.json()), {
-      login: LOGIN,
-      warning: CLASSIC_TOKEN_WARNING,
-    });
+    for (const prefix of ["ghp_", "gho_"]) {
+      const classic = await api.call("POST", "/api/github/pat", {
+        token: `${prefix}${"y".repeat(36)}`,
+      });
+      assert.deepEqual(patResponse.parse(await classic.json()), {
+        login: LOGIN,
+        warning: CLASSIC_TOKEN_WARNING,
+      });
+    }
     const now = await status();
     assert.deepEqual([now.connected, now.method, now.login], [true, "pat", LOGIN]);
     const repos = githubReposResponse.parse(

@@ -170,8 +170,7 @@ export function scanExample(
       },
     },
     excerpts: {
-      "config/app.env": { ranges: [{ startLine: 1, endLine: 5, text: "API_KEY=REDACTED\n" }] },
-      "secrets/hidden.pem": { error: "Files that commonly hold secrets are never excerpted." },
+      [fp(2)]: { ranges: [{ startLine: 1, endLine: 5, text: "[REDACTED:generic-api-key]" }] },
     },
     targets: {
       "package:npm:parser-1@1.2.3": [

@@ -9,6 +9,7 @@ import {
   type Workspace,
   workspace,
 } from "../../test/fixtures/scan/fakes.ts";
+import { fakeSecret } from "../../test/fixtures/secrets.ts";
 import { runScan } from "./run-scan.ts";
 import { scrubContext, scrubMessage } from "./scrub.ts";
 
@@ -27,7 +28,7 @@ describe("scrubMessage", () => {
       `and ${forward.toUpperCase()}/tmp,`,
       "then D:\\work\\repo\\.env",
       "and /etc/passwd",
-      "token ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+      fakeSecret("token ghp", "_abcdefghijklmnopqrstuvwxyz0123456789"),
       "key s3cret-value-123",
       `blob ${"Ab9".repeat(20)}`,
     ].join(" ");
@@ -36,6 +37,18 @@ describe("scrubMessage", () => {
     assert.ok(!out.includes("passwd") && !out.includes("work"), out);
     assert.ok(!out.includes("ghp_") && !out.includes("s3cret") && !out.includes("Ab9Ab9"), out);
     assert.match(out, /^read \[data folder\] and \[data folder\]/);
+  });
+
+  test("paths with spaces, file links, home paths and a folder's look-alike sibling go too", () => {
+    const named = scrubContext([{ path: "/srv/repo", label: "[folder]" }], []);
+    const cases: [string, string][] = [
+      ["at C:\\Users\\Sam Lee\\My Repo\\a.json now", "at [path] now"],
+      ["see \\\\server\\share x\\b.txt", "see [path]"],
+      ["file:///home/sam/key.txt and ~/work/app/.env", "[path] and [path]"],
+      ["read /srv/repository-other/y and /srv/repo/z", "read [path] and [folder]"],
+      ["C:\\x is missing a file", "[path] is missing a file"],
+    ];
+    for (const [text, expected] of cases) assert.equal(scrubMessage(text, named, 500), expected);
   });
 
   test("ordinary words, relative paths and URL origins stay readable", () => {

@@ -18,10 +18,6 @@ import { githubError, notFound } from "./fail.ts";
 const flowParams = z.strictObject({ flowId: z.uuid() });
 const NO_FLOW = "That GitHub sign-in isn't running any more. Start again.";
 
-// Classic tokens reach every repository the account can; fine-grained ones only those chosen
-export const CLASSIC_TOKEN_WARNING =
-  "This is a classic token, which can reach every repository your account can. A fine-grained token with Contents read on the repositories you pick is safer.";
-
 // DESIGN.md §16.6 and §11.4
 export function githubRoutes(s: Services): ApiRoute[] {
   const { auth, client, flows } = s.github;
@@ -88,11 +84,8 @@ export function githubRoutes(s: Services): ApiRoute[] {
         );
         if (!connected.ok) return githubError(connected);
         await setLogin(connected.login);
-        const classic = body.token.startsWith("ghp_");
-        const answer: PatResponse = {
-          login: connected.login,
-          warning: classic ? CLASSIC_TOKEN_WARNING : null,
-        };
+        // DESIGN.md §11.4: core's check, so OAuth tokens (gho_) get the warning too
+        const answer: PatResponse = { login: connected.login, warning: connected.warning };
         return c.json(answer);
       },
     }),

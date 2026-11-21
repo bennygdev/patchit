@@ -68,6 +68,8 @@ test("a fresh last run waits until 24 hours have passed, then every 24 hours", a
     for (let hour = 1; hour < 22; hour++) {
       await time.advance(HOUR);
       assert.equal(summaries.length, 0, `no run after ${hour} hours`);
+      // Re-arming reads settings first, so a busy machine can take a moment
+      await waitUntil(() => time.timerCount === 1, "the hourly timer");
       assert.equal(time.timerCount, 1, "timers never pile up");
     }
     await time.advance(HOUR);

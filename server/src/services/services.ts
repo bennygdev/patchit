@@ -49,6 +49,8 @@ export type Services = {
   readonly daily: DailyJob;
   readonly reads: ReadDeps;
   readonly log: (line: string) => void;
+  // DESIGN.md §10.7 and §14: restored AI passes and the daily job, after the server listens
+  start(): Promise<void>;
   close(): Promise<void>;
 };
 

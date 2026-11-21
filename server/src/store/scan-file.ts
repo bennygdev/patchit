@@ -1,23 +1,10 @@
 import { passState } from "@patchit/core/ai/pass/state";
-import { repoPath } from "@patchit/core/api/common";
+import { fingerprint } from "@patchit/core/api/common";
 import { advisoryRecord, target } from "@patchit/core/api/findings";
 import { scanDetail } from "@patchit/core/api/scans";
 import { storedFinding } from "@patchit/core/findings/schema";
+import { storedExcerpt, UNIT_KEY_MAX } from "@patchit/core/scan/result";
 import { z } from "zod";
-
-export const EXCERPT_TEXT_MAX = 100_000;
-
-const line = z.int().positive();
-
-export const storedExcerpt = z.union([
-  z.strictObject({
-    ranges: z.array(
-      z.strictObject({ startLine: line, endLine: line, text: z.string().max(EXCERPT_TEXT_MAX) }),
-    ),
-  }),
-  z.strictObject({ error: z.string().min(1).max(500) }),
-]);
-export type StoredExcerpt = z.infer<typeof storedExcerpt>;
 
 // DESIGN.md §10.7: the AI pass's own state, backoff and error included, so it survives restarts
 export const storedAiPass = passState;
@@ -30,8 +17,9 @@ export const scanFile = scanDetail
     schema: z.literal(1),
     findings: z.array(storedFinding),
     advisories: z.record(z.string().min(1).max(100), advisoryRecord),
-    excerpts: z.record(repoPath, storedExcerpt),
-    targets: z.record(z.string().min(1).max(1200), z.array(target)),
+    // DESIGN.md §12.3: keyed by finding fingerprint, as the pipeline writes them
+    excerpts: z.record(fingerprint, storedExcerpt),
+    targets: z.record(z.string().min(1).max(UNIT_KEY_MAX), z.array(target)),
     ai: storedAiPass,
   })
   .superRefine((scan, ctx) => {

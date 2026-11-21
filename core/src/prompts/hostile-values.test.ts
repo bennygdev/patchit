@@ -15,6 +15,7 @@ import {
   onlyInsideData,
   outsideData,
 } from "../../test/fixtures/prompts/sealed.ts";
+import { fakeSecret } from "../../test/fixtures/secrets.ts";
 import type { Target } from "../api/findings.ts";
 import { promptResponse } from "../api/prompts.ts";
 import { unitKeyOf } from "../findings/units.ts";
@@ -105,8 +106,8 @@ test("crafted pin targets print no action or command", () => {
   );
 });
 
-const SECRET_VALUE = "sk_live_51HxQ9fakeSECRETvalue000";
-const OTHER_VALUE = "ghp_fakeTokenValue1234567890abcdefXYZ";
+const SECRET_VALUE = fakeSecret("sk_live", "_51HxQ9fakeSECRETvalue000");
+const OTHER_VALUE = fakeSecret("ghp", "_fakeTokenValue1234567890abcdefXYZ");
 
 test("a secret value never appears, even when an excerpt still holds it", async () => {
   const parts = await secretParts();

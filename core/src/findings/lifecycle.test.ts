@@ -11,6 +11,7 @@ import {
 } from "../../test/fixtures/findings/builders.ts";
 import { applyLifecycle, type LaneStates, mergeReported } from "./lifecycle.ts";
 import { type StoredFinding, storedFinding } from "./schema.ts";
+import { NO_THREAT, tierOf } from "./tier.ts";
 
 const allDone: LaneStates = { osv: "done", betterleaks: "done", zizmor: "done" };
 const scan = { scanId: SCANS.two, seenAt: TIMES.two };
@@ -168,4 +169,27 @@ test("merges one secret from both Betterleaks lanes: tracked from the tree, comm
   const [history] = mergeReported([h1, h2], dates);
   assert.equal(history?.location.line, 7);
   assert.deepEqual(history?.lanes, ["betterleaks-history"]);
+});
+
+test("an untracked file's secret that history found in a commit ranks as leaked", () => {
+  const commit = "3333333333333333333333333333333333333333";
+  const tree = secret({ lanes: ["betterleaks"], tracked: "untracked", path: ".env", line: 1 });
+  const history = secret({
+    lanes: ["betterleaks-history"],
+    tracked: "history",
+    commits: [commit],
+    path: ".env",
+    line: 1,
+  });
+  const [merged] = mergeReported([tree, history]);
+  assert.equal(merged?.secret?.tracked, "untracked");
+  assert.equal(merged?.severity.score, 7);
+  assert.ok(merged !== undefined);
+  if (merged === undefined) return;
+  assert.equal(tierOf(merged, NO_THREAT), "leaked_secret");
+  const [alone] = mergeReported([tree]);
+  assert.ok(alone !== undefined);
+  if (alone === undefined) return;
+  assert.equal(alone.severity.score, 1);
+  assert.equal(tierOf(alone, NO_THREAT), "other");
 });

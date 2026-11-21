@@ -139,6 +139,7 @@ async function main(): Promise<number> {
   write(`patchit ${PATCHIT_VERSION} is running. Open this link to start:`);
   write(`  http://127.0.0.1:${options.port}/?token=${launchToken}`);
   stopOnSignal(server, services);
+  await services.start();
   return 0;
 }
 

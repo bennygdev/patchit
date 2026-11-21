@@ -12,7 +12,8 @@ import {
   workspace,
   zizmorDone,
 } from "../../test/fixtures/scan/fakes.ts";
-import { REDACT_INPUT_MAX, type Redaction } from "../scanners/betterleaks/redact.ts";
+import { credentialUrl } from "../../test/fixtures/secrets.ts";
+import { REDACT_INPUT_MAX, type Redaction, redactLines } from "../scanners/betterleaks/redact.ts";
 import { computeExcerpts } from "./excerpts.ts";
 import { scanResult } from "./result.ts";
 import { runScan } from "./run-scan.ts";
@@ -39,7 +40,7 @@ describe("excerpts: nothing secret is ever stored", () => {
     ws = await workspace({
       ".github/workflows/ci.yml": lines(40, {
         12: `      env: { TOKEN: "${tokens[0]}" }`,
-        14: `      # contact admin@example.com at 10.1.2.3 or https://bot:pw@example.com/x`,
+        14: `      # contact admin@example.com at 10.1.2.3 or ${credentialUrl("https", "bot", "pw", "example.com/x")}`,
         16: `      key: "${split}"`,
       }),
       "src/config.ts": lines(10, { 3: `const apiKey = "${tokens[1]}";` }),
@@ -62,6 +63,41 @@ describe("excerpts: nothing secret is ever stored", () => {
       "      # contact [EMAIL] at [IP] or https://[REDACTED:url-credentials]@example.com/x",
     );
     assert.equal(textOf(scan.excerpts[s.fingerprint]).split("\n")[2], "[REDACTED:generic-api-key]");
+  });
+
+  test("a private key that starts above the window is still whole when Betterleaks reads it", async () => {
+    const body = (n: number) => `${String(n).padStart(3, "0")}${"Q".repeat(61)}`;
+    const at: Record<number, string> = { 30: "-----BEGIN KEY-----", 56: "-----END KEY-----" };
+    for (let n = 31; n < 56; n++) at[n] = body(n);
+    ws = await workspace({ "a.yml": lines(100, at) });
+    const w = workflow({ path: "a.yml", line: 60 });
+    // Flags a block only when both its ends were sent, as a multi-line rule does
+    const redact = async (text: string) => {
+      const all = text.split("\n");
+      const begin = all.findIndex((l) => l.includes("BEGIN KEY"));
+      const end = all.findIndex((l) => l.includes("END KEY"));
+      const marks =
+        begin === -1 || end === -1
+          ? []
+          : [{ startLine: begin + 1, endLine: end + 1, ruleId: "private-key" }];
+      return {
+        ok: true as const,
+        text: redactLines(text, marks) ?? "",
+        redactedLines: marks.length,
+      };
+    };
+    const result = await computeExcerpts([w], [], { scanRoot: ws.project, redact });
+    assert.ok(result.ok);
+    if (!result.ok) return;
+    const excerpt = result.excerpts[w.fingerprint];
+    assert.ok(excerpt !== undefined && "ranges" in excerpt);
+    assert.deepEqual(
+      excerpt.ranges.map((r) => [r.startLine, r.endLine]),
+      [[40, 80]],
+    );
+    const text = textOf(excerpt).split("\n");
+    assert.ok(text.slice(0, 17).every((l) => l === "[REDACTED:private-key]"));
+    assert.ok(!text.some((l) => l.includes("QQQQ")));
   });
 
   test("a secret's own lines are replaced even when Betterleaks flags nothing", async () => {

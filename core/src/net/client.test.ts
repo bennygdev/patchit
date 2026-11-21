@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { credentialUrl } from "../../test/fixtures/secrets.ts";
 import { createNet, type NetOptions } from "./client.ts";
 import { findNetError, NetError } from "./errors.ts";
 import { type NetPurpose, PURPOSES } from "./purposes.ts";
@@ -242,7 +243,9 @@ test("URL and Request inputs get the same checks", async () => {
   await github(new URL("https://api.github.com/user"));
   await github(new Request("https://api.github.com/user", { headers: { accept: "a/b" } }));
   assert.equal(fake.calls[1]?.headers.get("accept"), "a/b");
-  const error = await refusal(github(new URL("https://u:s3cr3t@api.github.com/user")));
+  const error = await refusal(
+    github(new URL(credentialUrl("https", "u", "s3cr3t", "api.github.com/user"))),
+  );
   assert.equal(error.code, "url_credentials");
   assert.ok(!error.message.includes("s3cr3t"));
   assert.equal(
@@ -279,7 +282,10 @@ test("openai-compatible is refused until a base URL is set, then reaches only th
   const oldHost = await refusal(compatible("https://llm.example.com/v1/models"));
   assert.equal(oldHost.code, "host_not_allowed", "a changed URL drops the old host");
 
-  for (const bad of ["http://llm.example.com/v1", "https://u:s3cr3t@llm.example.com/v1"]) {
+  for (const bad of [
+    "http://llm.example.com/v1",
+    credentialUrl("https", "u", "s3cr3t", "llm.example.com/v1"),
+  ]) {
     baseUrl = bad;
     const error = await refusal(compatible("https://llm.example.com/v1/models"));
     assert.equal(error.code, "not_configured", bad);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { credentialUrl, fakeSecret } from "../../test/fixtures/secrets.ts";
 import { maskLine } from "./mask.ts";
 
 describe("maskLine", () => {
@@ -9,9 +10,14 @@ describe("maskLine", () => {
       ["host 192.168.10.254:8080", "host [IP]:8080"],
       ["dns 2001:db8::8a2e:370:7334 and ::1", "dns [IP] and [IP]"],
       ["full fe80:0:0:0:200:f8ff:fe21:67cf.", "full [IP]."],
-      ["https://user:p@ss@db.example.com/x", "https://[REDACTED:url-credentials]@db.example.com/x"],
+      ["mapped ::ffff:192.0.2.1 and ::FFFF:10.0.0.1:80", "mapped [IP] and [IP]:80"],
+      ["v4 tail 64:ff9b::198.51.100.7.", "v4 tail [IP]."],
       [
-        "git+ssh://git@github.com/o/r.git",
+        credentialUrl("https", "user", "p@ss", "db.example.com/x"),
+        "https://[REDACTED:url-credentials]@db.example.com/x",
+      ],
+      [
+        fakeSecret("git+ssh://git", "@github.com/o/r.git"),
         "git+ssh://[REDACTED:url-credentials]@github.com/o/r.git",
       ],
     ];

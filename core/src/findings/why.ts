@@ -19,6 +19,13 @@ const SECRET_WORDS = {
   unknown: "secrets whose tracking is unknown",
 } as const;
 
+// An untracked file's secret that history found in commits reads as one in history (§3.4)
+function secretState(f: WhyInput): keyof typeof SECRET_WORDS | null {
+  if (f.secret === null) return null;
+  const { tracked, commits } = f.secret;
+  return tracked === "untracked" && commits.length > 0 ? "history" : tracked;
+}
+
 function tierText(f: WhyInput): string | null {
   switch (f.tier) {
     case "malicious": {
@@ -32,8 +39,8 @@ function tierText(f: WhyInput): string | null {
       return `Known exploited: in CISA KEV since ${kev.dateAdded}${ransom}`;
     }
     case "leaked_secret":
-      if (f.secret?.tracked === "history") return "Leaked secret in git history";
-      if (f.secret?.tracked === "unknown") {
+      if (secretState(f) === "history") return "Leaked secret in git history";
+      if (secretState(f) === "unknown") {
         return "Leaked secret; patchit couldn't tell whether the file is tracked";
       }
       return "Leaked secret in a tracked file";
@@ -66,7 +73,8 @@ function severityText(f: WhyInput): string {
     case "scanner":
       return `zizmor severity ${capitalise(f.workflow?.severity ?? s.label)} (${score(s.score)})`;
     case "patchit": {
-      const what = f.secret === null ? "malicious packages" : SECRET_WORDS[f.secret.tracked];
+      const state = secretState(f);
+      const what = state === null ? "malicious packages" : SECRET_WORDS[state];
       return `Severity ${score(s.score)} (${label}), set by patchit for ${what}`;
     }
   }

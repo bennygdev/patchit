@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type FakeRepo, repo } from "../../test/fixtures/github/fake-github.ts";
 import { assertNoSecrets, harness, signedIn } from "../../test/fixtures/github/fakes.ts";
+import { fakeSecret } from "../../test/fixtures/secrets.ts";
 import { githubInstallation, githubRepo, MAX_GITHUB_REPOS } from "../api/github.ts";
 import { apiErrorCode } from "./failures.ts";
 import { API_VERSION } from "./rest.ts";
 
-const PAT = "github_pat_11CCCCCCC0abcdefghijklmnopqrstuvwxyz";
+const PAT = fakeSecret("github_pat", "_11CCCCCCC0abcdefghijklmnopqrstuvwxyz");
 
 function many(owner: string, count: number): FakeRepo[] {
   return Array.from({ length: count }, (_, index) => repo(owner, `repo-${index}`));

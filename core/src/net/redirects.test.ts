@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { credentialUrl, fakeSecret } from "../../test/fixtures/secrets.ts";
 import { createNet } from "./client.ts";
 import { NetError } from "./errors.ts";
 import { startRealTimer } from "./life.ts";
@@ -36,7 +37,7 @@ test("the tarball redirect to codeload drops the token and every other credentia
   );
   const response = await fetchFor("github-tarball")(TARBALL, {
     headers: {
-      authorization: "Bearer ghu_secret",
+      authorization: fakeSecret("Bearer ghu", "_secret"),
       cookie: "session=1",
       "x-api-key": "k",
       "x-goog-api-key": "g",
@@ -49,7 +50,7 @@ test("the tarball redirect to codeload drops the token and every other credentia
   assert.equal(await response.text(), "tarball");
   assert.equal(response.url, "", "the final link, a credential itself, isn't handed back");
   const [first, second] = fake.calls;
-  assert.equal(first?.headers.get("authorization"), "Bearer ghu_secret");
+  assert.equal(first?.headers.get("authorization"), fakeSecret("Bearer ghu", "_secret"));
   assert.equal(second?.url, CODELOAD);
   assert.deepEqual([...(second?.headers.keys() ?? [])].sort(), [
     "accept",
@@ -81,9 +82,15 @@ test("a same-host redirect keeps the token, a later cross-host hop drops it", as
     if (request.url === renamed) return redirectTo(CODELOAD);
     return new Response("tarball");
   });
-  await fetchFor("github-tarball")(TARBALL, { headers: { authorization: "Bearer ghu_secret" } });
+  await fetchFor("github-tarball")(TARBALL, {
+    headers: { authorization: fakeSecret("Bearer ghu", "_secret") },
+  });
   const tokens = fake.calls.map((request) => request.headers.get("authorization"));
-  assert.deepEqual(tokens, ["Bearer ghu_secret", "Bearer ghu_secret", null]);
+  assert.deepEqual(tokens, [
+    fakeSecret("Bearer ghu", "_secret"),
+    fakeSecret("Bearer ghu", "_secret"),
+    null,
+  ]);
 });
 
 test("EPSS's relative redirects resolve on its host, with conditional headers kept", async () => {
@@ -122,7 +129,7 @@ test("redirects to hosts outside the purpose's targets are refused", async () =>
     ["github-tarball", TARBALL, "//evil.example/x"],
     ["github-tarball", TARBALL, "https://codeload.github.com.evil.example/x"],
     ["github-tarball", TARBALL, "https://codeload.github.com:444/x"],
-    ["github-tarball", TARBALL, "https://u:p@codeload.github.com/x"],
+    ["github-tarball", TARBALL, credentialUrl("https", "u", "p", "codeload.github.com/x")],
     ["github-tarball", TARBALL, "https://github.com/o/r/archive/x.tar.gz"],
     ["github-tarball", TARBALL, "\\\\evil.example\\x"],
     ["github-tarball", TARBALL, "file:///etc/passwd"],

@@ -17,7 +17,10 @@ export type RankFields = {
   kind: Kind;
   ids: readonly string[];
   package: { fixedVersions: readonly string[]; malicious: boolean } | null;
-  secret: { tracked: "tracked" | "history" | "untracked" | "unknown" } | null;
+  secret: {
+    tracked: "tracked" | "history" | "untracked" | "unknown";
+    commits: readonly string[];
+  } | null;
   severity: { score: number | null };
 };
 
@@ -47,9 +50,10 @@ export function maliciousId(f: Pick<RankFields, "ids">): string | null {
 export function tierOf(f: RankFields, threat: Threat): Tier {
   if (maliciousId(f) !== null || f.package?.malicious === true) return "malicious";
   if (threat.kev !== null) return "kev";
-  if (f.kind === "secret" && f.secret !== null && f.secret.tracked !== "untracked") {
-    return "leaked_secret";
-  }
+  // An untracked file's secret that history found in commits was leaked all the same
+  const leaked =
+    f.secret !== null && (f.secret.tracked !== "untracked" || f.secret.commits.length > 0);
+  if (f.kind === "secret" && leaked) return "leaked_secret";
   if (threat.epss !== null && threat.epss.probability >= LIKELY_EXPLOITED_EPSS) {
     return "likely_exploited";
   }

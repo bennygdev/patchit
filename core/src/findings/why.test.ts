@@ -5,6 +5,7 @@ import type { ThreatLookup } from "../threat/lookup.ts";
 import { clip, ordinal, percent } from "./format.ts";
 import { type RankSide, rankChangeNote } from "./rank-change.ts";
 import type { ReportedFinding } from "./schema.ts";
+import { secretSeverity } from "./severity.ts";
 import { readThreat, tierOf } from "./tier.ts";
 import { whyThisRank } from "./why.ts";
 
@@ -56,6 +57,16 @@ test("malicious packages, secrets and workflows say where their numbers come fro
     { signal: "severity", text: "Severity 9.0 (Critical), set by patchit for tracked secrets" },
     { signal: "fix", text: "Fix: rotate, then remove" },
   ]);
+  const committed = secret({ tracked: "untracked", commits: ["a".repeat(40)] });
+  const withSeverity: ReportedFinding = { ...committed, severity: secretSeverity("history") };
+  assert.deepEqual(
+    why(withSeverity, lookup).map((r) => r.text),
+    [
+      "Leaked secret in git history",
+      "Severity 7.0 (High), set by patchit for secrets in git history",
+      "Fix: rotate, then remove",
+    ],
+  );
   assert.equal(
     why(workflow({ severity: "medium" }), lookup)[0]?.text,
     "zizmor severity Medium (4.0)",

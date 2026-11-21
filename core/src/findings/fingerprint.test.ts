@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pkg, secret, workflow } from "../../test/fixtures/findings/builders.ts";
+import { fakeSecret } from "../../test/fixtures/secrets.ts";
 import {
   fingerprintOf,
   fingerprintParts,
@@ -43,10 +44,10 @@ test("moving a secret to another line changes nothing", () => {
 });
 
 test("a fake secret never reaches the fingerprint's inputs or the finding", () => {
-  const fakeSecret = "sk_live_FAKE4242424242424242424242";
+  const planted = fakeSecret("sk_live", "_FAKE4242424242424242424242");
   // Betterleaks with --redact=100 swaps every copy of the secret inside Match
-  const rawMatch = `stripeKey = "${fakeSecret}"`;
-  const redactedMatch = rawMatch.replaceAll(fakeSecret, "REDACTED");
+  const rawMatch = `stripeKey = "${planted}"`;
+  const redactedMatch = rawMatch.replaceAll(planted, "REDACTED");
   const parts = fingerprintParts({
     kind: "secret",
     ruleId: "stripe-access-token",
@@ -55,9 +56,9 @@ test("a fake secret never reaches the fingerprint's inputs or the finding", () =
     occurrence: 0,
   });
   assert.ok(parts.ok);
-  assert.ok(parts.value.every((part) => !part.includes(fakeSecret)));
+  assert.ok(parts.value.every((part) => !part.includes(planted)));
   const finding = secret({ redactedMatch });
-  assert.ok(!JSON.stringify(finding).includes(fakeSecret));
+  assert.ok(!JSON.stringify(finding).includes(planted));
   assert.equal(reportedFinding.safeParse(finding).success, true);
 });
 

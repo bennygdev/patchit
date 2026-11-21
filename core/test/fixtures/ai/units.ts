@@ -4,12 +4,13 @@ import type { PromptScan } from "../../../src/prompts/inputs.ts";
 import { fakeGithubToken } from "../betterleaks/fake-repo.ts";
 import { pkg, secret, stored, workflow } from "../findings/builders.ts";
 import { inputsOf, scanOf } from "../prompts/scenarios.ts";
+import { credentialUrl, fakeSecret } from "../secrets.ts";
 
 export const INSTALL_ID = "0123456789abcdef0123456789abcdef";
-export const ANTHROPIC_KEY = "sk-ant-test-key-0123456789abcdef";
+export const ANTHROPIC_KEY = fakeSecret("sk-ant", "-test-key-0123456789abcdef");
 export const OPENAI_KEY = "sk-openai-test-key-0123456789abcdef";
 export const GEMINI_KEY = "gemini-test-key-0123456789abcdef";
-export const COMPATIBLE_KEY = "sk-compat-test-key-0123456789abcdef";
+export const COMPATIBLE_KEY = fakeSecret("sk-compat", "-test-key-0123456789abcdef");
 export const COMPATIBLE_URL = "https://llm.example.test/v1/";
 
 export function aiSettings(patch: Partial<AiSettings> = {}): AiSettings {
@@ -41,7 +42,7 @@ function configLines(p: Planted): string[] {
   const lines = Array.from({ length: 30 }, (_, i) => `const line${i + 1} = ${i + 1};`);
   lines[4] = 'const owner = "dev.lead@example.com";';
   lines[6] = 'const host = "10.20.30.40";';
-  lines[7] = 'const mirror = "https://deploy:hunter2@git.example.com/repo.git";';
+  lines[7] = `const mirror = "${credentialUrl("https", "deploy", "hunter2", "git.example.com/repo.git")}";`;
   lines[8] = 'const v6 = "fe80::1ff:fe23:4567:890a";';
   lines[11] = "[REDACTED:generic-api-key]";
   lines[14] = `const fallback = "${p.inExcerpt}";`;

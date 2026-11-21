@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fakeSecret } from "../../test/fixtures/secrets.ts";
 import {
   explanationExample,
   githubRepo,
@@ -13,7 +14,7 @@ import { withStore } from "../../test/fixtures/store/temp.ts";
 
 // Shapes of the keys and tokens patchit handles (DESIGN.md §11.1); none may reach a file
 const KEY_SHAPES = [/sk-ant-/, /\bsk-[A-Za-z0-9]/, /gh[pousr]_[A-Za-z0-9]/, /github_pat_/, /AIza/];
-const SENTINEL = "sk-ant-api03-SENTINELKEYVALUE";
+const SENTINEL = fakeSecret("sk-ant", "-api03-SENTINELKEYVALUE");
 
 async function allFiles(root: string): Promise<string[]> {
   const entries = await readdir(root, { recursive: true, withFileTypes: true });

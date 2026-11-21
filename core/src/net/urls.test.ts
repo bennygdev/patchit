@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { credentialUrl } from "../../test/fixtures/secrets.ts";
 import { checkCompatibleBaseUrl, checkOllamaBaseUrl, parsePlainUrl } from "./urls.ts";
 
 function problem(raw: string): string {
@@ -47,8 +48,11 @@ test("spellings the parser would silently rewrite are refused", () => {
 
 test("a user name or password is refused", () => {
   assert.equal(problem("https://evil.example@api.github.com/"), "url_credentials");
-  assert.equal(problem("https://user:pass@api.github.com/"), "url_credentials");
-  assert.equal(problem("http://:pass@127.0.0.1:11434/"), "url_credentials");
+  assert.equal(
+    problem(credentialUrl("https", "user", "pass", "api.github.com/")),
+    "url_credentials",
+  );
+  assert.equal(problem(credentialUrl("http", "", "pass", "127.0.0.1:11434/")), "url_credentials");
 });
 
 test("plain http only reaches the four local names", () => {
@@ -95,7 +99,7 @@ test("the openai-compatible base URL follows the base URL rules", () => {
   );
   for (const raw of [
     "http://llm.example.com/v1",
-    "https://user:s3cr3t@llm.example.com/v1",
+    credentialUrl("https", "user", "s3cr3t", "llm.example.com/v1"),
     "llm.example.com/v1",
     "http://2130706433:8080/v1",
     "http://[::ffff:127.0.0.1]:8080/v1",

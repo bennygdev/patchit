@@ -103,7 +103,7 @@ web/      React SPA (Vite, Tailwind, shadcn/ui on Base UI)
 
 1. The user picks a repository in the browser. The SPA calls the API (§16).
 2. The server queues a scan (§8). One scan runs at a time.
-3. `core` refreshes threat data if it's stale (§7).
+3. `core` refreshes threat data if it's stale (§7), beside the next step.
 4. `core` brings the code in: a GitHub tarball, an upload, or the local folder (§6).
 5. `core` runs the scanners as locked-down child processes, from the verified cache (§4, §5).
 6. `core` turns their output into findings, joins KEV and EPSS, works out fingerprints, lifecycle and units (§3).
@@ -143,7 +143,7 @@ Each scan file (§12.2) stores its findings in this shape. The API's view of a f
 | `scanner` | `{ name, version }` | For display only. Never part of the fingerprint |
 | `primaryId` | string | §3.2 |
 | `ids` | string[] | `primaryId` first, then the other OSV record IDs, then aliases. No duplicates |
-| `title` | string, ≤ 200 characters | The advisory summary or the rule description, cleaned (§9.4) |
+| `title` | string, ≤ 200 characters | The advisory summary or the rule description, cleaned (§9.4) at scan time; an empty one falls back to `primaryId`. Secret descriptions (≤ 300, falling back to the rule ID), workflow routes and annotations are cleaned the same way; package names and versions are kept as reported |
 | `location` | `{ path, line, endLine }` | `path` is POSIX, relative to the scan root, NFC. A secret inside an archive keeps Betterleaks' `<archive>!<inner path>`. `line` and `endLine` are 1-based or `null` |
 | `package` | `{ ecosystem, name, version, fixedVersions[], malicious }` | `package` kind only. `fixedVersions`: the `SEMVER` fixes above the installed version, sorted, then `ECOSYSTEM` fixes as given (not compared); `GIT` ranges are left out |
 | `secret` | `{ ruleId, description, redactedMatch, tracked, commits[] }` | `secret` kind only. `tracked` is `tracked`, `history`, `untracked` or `unknown` (§5.10) |
@@ -197,7 +197,7 @@ Every finding has a severity score from 0.0 to 10.0, or `null` when unknown.
 |---|---|
 | `package`, not malicious | OSV-Scanner's group `max_severity` (a CVSS base score, as text; `""` when no record has one). Else the advisory's own label: Critical 9.0, High 7.0, Moderate or Medium 4.0, Low 0.1. Else `null` |
 | `package`, malicious | 10.0 |
-| `secret` | Tracked file 9.0; only in history 7.0; untracked 1.0; unknown 9.0 |
+| `secret` | Tracked file 9.0; only in history 7.0; untracked 1.0; unknown 9.0. An untracked file's secret that the history scan found in commits (committed, then untracked) scores 7.0, as in history |
 | `workflow` | zizmor's severity: High 7.0, Medium 4.0, Low 1.0, Informational 0.0 |
 
 - **The label** comes from the score: Critical ≥ 9.0, High ≥ 7.0, Medium ≥ 4.0, Low ≥ 0.1, None 0.0, Unknown `null`.
@@ -213,7 +213,7 @@ The order is strict and public. Open findings are sorted by these keys, in order
    |---|---|---|
    | 1 | `malicious` | Any of its IDs starts with `MAL-`, or its package is marked malicious |
    | 2 | `kev` | Any CVE alias is in CISA KEV |
-   | 3 | `leaked_secret` | A secret in a tracked file, in history, or with unknown tracking |
+   | 3 | `leaked_secret` | A secret in a tracked file, in history (an untracked file's secret found in commits included), or with unknown tracking |
    | 4 | `likely_exploited` | EPSS probability ≥ 0.05 **(default)** |
    | 5 | `other` | Everything else |
 
@@ -394,6 +394,8 @@ Each `sha256` must come from two independent channels, and they must agree:
 5. Extract the binary (§4.4), check `binarySha256`, then install it (§4.5).
 6. The temp file is removed in `finally`.
 
+- **In npx mode** every scan first installs any scanner that's missing (an existence check only; the runner still hashes the binary before it starts it, §4.5). So the first scan downloads them.
+
 ### 4.4 Safe extraction
 
 The archive is already verified by hash, so these are defence in depth.
@@ -433,14 +435,18 @@ The archive is already verified by hash, so these are defence in depth.
 ### 4.7 Bumping pins
 
 Pins change only through the maintainer tool in `scripts/bump-pins/`, never at run time. It:
-- picks the newest stable release at least 7 days old (the Trivy v0.69.4 release lived about 3 hours: [GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)). Pre-releases and drafts never count: Betterleaks publishes `v2.0.0-rc.*` pre-releases beside its `v1.10.*` releases;
-- requires an immutable release where the project has them ([immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases));
+- picks the highest stable `vX.Y.Z` release published at least 7 days ago, with every asset it uses uploaded or last changed at least 7 days ago (the Trivy v0.69.4 release lived about 3 hours: [GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)). Pre-releases and drafts never count: Betterleaks publishes `v2.0.0-rc.*` pre-releases beside its `v1.10.*` releases;
+  - never a version lower than the current pin;
+  - a version already pinned whose GitHub values (asset size, digest, dates) have changed is refused, never pinned again;
+- requires an immutable release where the project has them ([immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases)). OSV-Scanner's releases aren't immutable: that's a named exception, printed on every run;
 - verifies against the exact `identity` (repository, workflow file and tag), never a pattern on the organisation:
   - `cosign verify-blob` with `--certificate-identity` and `--certificate-oidc-issuer` for Betterleaks' `checksums.txt`;
-  - `slsa-verifier verify-artifact` with `--source-uri` and `--source-tag` for OSV-Scanner;
-  - `gh attestation verify` with `--cert-identity` and `--source-ref` for zizmor;
+  - `slsa-verifier verify-artifact` with `--source-uri`, `--source-tag` and `--builder-id https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml` for OSV-Scanner;
+  - `gh attestation verify` with `--cert-identity`, `--source-ref`, `--cert-oidc-issuer`, `--predicate-type https://slsa.dev/provenance/v1`, `--deny-self-hosted-runners` and `--hostname github.com` for zizmor, with gh's JSON output checked again. gh must be 2.102.0 or newer, which fixes a case-insensitive `--source-ref` match (GHSA-4mq3-hpgx-9cx8) and a prefix-only `--signer-workflow` match (GHSA-wjmr-j3rp-mh2g);
 - checks both SHA-256 channels (§4.2);
 - writes `pins.json` for review. A pin bump is its own pull request.
+- **Its own verifiers:** cosign v3.1.4 and slsa-verifier v2.7.1 are pinned in `scripts/bump-pins/` by size and SHA-256 per platform, both channels agreeing (cosign has no Windows on Arm build). They run with a throwaway `HOME`, `USERPROFILE` and `TUF_ROOT` (slsa-verifier ignores `TUF_ROOT`). gh is the maintainer's own.
+- **`--check`** verifies the committed pins field by field without changing them. Exit codes: 0 passed, 1 refused, 2 usage error, 3 couldn't run.
 - **Before that pull request merges,** the scanner integration tests run against the new version (the planted-config fixtures, the exit codes and the redaction check), and its release notes are read for new config sources, flags and network lookups.
 
 ### 4.8 `doctor`
@@ -500,7 +506,7 @@ The child's environment is built from nothing, never copied from `process.env`. 
   - `out/` for report files.
 - The run dir is removed in `finally`, whatever happened.
   - On Windows a process whose working folder is in the run dir blocks the removal. It's retried for about 5.5 seconds, then the folder is left for the start-up sweep.
-- **On start-up,** patchit removes leftover `patchit-*` folders in its temp folder that are older than 24 hours and owned by the current user.
+- **On start-up,** patchit removes leftover folders in its temp folder that are older than 24 hours and owned by the current user (checked on POSIX only). A name must be `patchit-run-`, `patchit-src-`, `patchit-upload-`, `patchit-stage-` or `patchit-git-` followed by exactly 6 letters or digits (`mkdtemp`'s suffix), so a new temp prefix is added to that list.
 
 ### 5.4 Timeouts and output caps
 
@@ -669,7 +675,12 @@ Each lane ends in one state: `done` (with a count), `not_checked` (with a reason
 - **A failed lane is never "0 findings".** Its count is hidden. Its earlier findings carry forward as "not checked in the latest scan" (§3.7).
 - **A failed lane doesn't fail the scan.** The scan is `done`, and the scan run screen shows the failed row. A scan is `failed` only when the source can't be brought in (§6).
 - **A partial lane** is `done` with `partial: true`: a lockfile OSV-Scanner couldn't parse, a workflow zizmor couldn't read (§5.5, §5.7).
-- **Lane messages and reasons are patchit's own words.** They never hold an absolute path, a secret or text from the repository's files, since scan files and exports keep them as they are (§15.1).
+- **A cancelled scan's** unfinished lanes end `not_checked` ("the scan was cancelled"). A lane whose code throws is `failed` ("patchit hit an unexpected error in this lane…", action Retry), so the other lanes still count.
+- **Lane messages and reasons are patchit's own words.** They never hold an absolute path, a secret or text from the repository's files, since scan files and exports keep them as they are (§15.1). They're scrubbed once more when stored, as are the scan's notes:
+  - the data, scanners, OSV cache and temp folders, the local folder, the scan root, the staged copy and the home folder become labels (`[data folder]`, `~` and so on), in either slash style and any case, each ending at a path separator;
+  - any other absolute path becomes `[path]`: a drive or UNC path (with spaces inside, while the next word goes on with a slash), a POSIX path, a `~/` path or a `file:` link;
+  - GitHub tokens, the scan's own token and runs of 32 or more base64-like characters become `[redacted]`; URLs keep only their origin, then `[link]`;
+  - reasons are clipped at 300 characters, messages and notes at 500.
 
 ### 5.9 The repository's own scanner configs
 
@@ -733,18 +744,20 @@ patchit uses the system's `git`, never one it downloads. `doctor` shows whether 
 - **The server:**
   - checks every path with §6.4 and the caps with §6.5;
   - writes each file under a fresh temp folder (`patchit-upload-`) after a containment check, with flag `wx`, so nothing is overwritten;
-  - removes an upload that's idle for 30 minutes **(default)**, cancelled, or finished scanning.
+  - removes an upload that's idle for 30 minutes **(default)**, checked every minute, cancelled, or finished scanning;
+  - keeps at most 4 open uploads **(default)**: a fifth cancels the oldest.
 - An upload is scanned once. To re-scan an uploaded repository, the user picks the folder again. Daily re-scans skip uploads, but their ranks still move with threat data (§3.5).
 - The server applies the default skip list too, and never writes the root ignore files (§5.6).
 
 ### 6.3 Local folders
 
 - **npx:** any folder path the user types. **Docker:** only `/src` or a folder under it.
+- The repository's label is the folder's name, never its path: exports drop `local.path` but keep the label (§15.1), and prompts print it (§9.2).
 - The server resolves the path with `fs.realpath`, checks it's a readable folder, and stores the real path.
 - Scanned in place. **patchit never writes into the folder,** and the scanners only read it.
 - The default skip list applies (§6.4): OSV-Scanner gets `--x-exclude=g:**/<name>` per name, Betterleaks a skip-list allowlist in its config (§5.6).
 - Betterleaks scans a staged copy when the folder has an ignore file at its root (§5.6).
-  - The copy follows the upload caps (§6.5). Files over 20 MiB are left out of it and listed; more than 2 GiB or 200,000 entries is `too_large`.
+  - The copy follows the upload caps (§6.5). Files over 20 MiB are left out of it and listed. Past 2 GiB or 200,000 entries, no copy is kept: only the Betterleaks working-tree lane fails ("too large", with the cap), and the other lanes scan the folder in place, listed as usual.
   - Names the upload rules would refuse are left out and listed (`reserved_name`), rather than failing the scan. Links are left out and listed, and unreadable entries are counted in a note.
   - Only the bytes counted against the caps are copied, even if a file grows meanwhile.
 - A reported path outside the folder (for example through a symbolic link) is dropped with a note. Betterleaks doesn't follow symbolic links by default; unverified for OSV-Scanner and zizmor.
@@ -837,8 +850,7 @@ Every database is downloaded at run time, never bundled in a release or an image
 
 - **Stale** means fetched more than 24 hours ago.
 - Refreshed:
-  - at start-up if stale;
-  - every 24 hours while running (§14);
+  - by the daily job (§14): at start-up when its last run is a day old, then every 24 hours. With the daily job off there's no start-up refresh;
   - before a scan if stale, waiting at most 30 seconds **(default)**;
   - on demand (`POST /api/threat/refresh`).
 - Conditional requests (`If-None-Match`, `If-Modified-Since`) are sent when the meta file has them. A 304 updates `fetchedAt`.
@@ -861,14 +873,15 @@ Every database is downloaded at run time, never bundled in a release or an image
 
 `core/src/scan/` runs one scan. The server queues scans and runs one at a time, across all repositories. A repository has at most one queued or running scan.
 
-1. **Queued, then running.** `trigger` is `user`, `verify` ("Rescan to verify") or `daily`.
-2. **Threat data:** refresh if stale (§7.3). Failures don't stop the scan.
+1. **Queued, then running.** `trigger` is `user`, `verify` ("Rescan to verify") or `daily`. The scan file is written as `queued` at once, so the scan is listed while it waits.
+2. **Threat data:** refresh if stale (§7.3), beside the source download rather than before it, waiting at most 30 seconds once the code is in. Failures don't stop the scan.
 3. **Source:** bring the code in (§6). On failure the scan is `failed` with the reason, and nothing else is recorded.
 4. **List** the repository's scanner configs (§5.9), and prepare Betterleaks' target (§5.6).
 5. **Lanes:** `osv`, `betterleaks` and `zizmor` run in parallel. `betterleaks-history` runs after them, only when asked.
 6. **Parse** each lane's output with zod, into findings. Drop results with paths outside the scan root.
 7. **Enrich:** tracked status (§5.10), suppressed in code (§3.10), fingerprints and alias groups (§3.2, §3.3), severity (§3.4), `threatAtScan` (§7).
-   - **Excerpts:** the ±20 lines around each `secret` and `workflow` finding are read from the scan root now, cleaned line by line and redacted (§9.4, §10.4), and stored in the scan file. Tarballs and uploads are deleted after the scan, and a local folder may change, so prompts, the detail view and the AI pass use only these stored excerpts.
+   - **Excerpts:** the ±20 lines around each `secret` and `workflow` finding are read from the scan root now, cleaned line by line and redacted (§9.4, §10.4), and stored in the scan file, keyed by the finding's fingerprint. Tarballs and uploads are deleted after the scan, and a local folder may change, so prompts, the detail view and the AI pass use only these stored excerpts.
+     - A finding's own span counts at most 60 lines **(default)**, plus the ±20 around it. A secret seen only in history has no excerpt: there's no file to read it from.
    - **Targets** for every unit key (§3.12) are worked out from all of the unit's observed findings, ignored ones included (§9.5), with their network lookups, and stored in the scan file. The target step gets OSV-Scanner's full advisory records, since the scan file's records keep no `affected` ranges. Prompts are then built from the scan file alone, and the same scan and threat data always give the same bytes (KEV, EPSS and rank order are joined at read time).
 8. **Lifecycle** against the previous finished scan, carrying lanes that didn't finish (§3.7).
 9. **Write** the scan file atomically (§12.4). Status `done`.
@@ -877,7 +890,7 @@ Every database is downloaded at run time, never bundled in a release or an image
 
 - **Progress:** each step emits the events in §16.10.
 - **Cancel:** possible at any step. The children are killed, temp folders removed, and the scan is `cancelled`. No findings are recorded.
-- **Restart:** a scan that was `running` when patchit stopped is marked `failed` ("patchit stopped during the scan") at the next start-up.
+- **Restart:** a scan that was `queued` or `running` when patchit stopped is marked `failed` with the code `interrupted` ("patchit stopped during the scan") at the next start-up.
 
 ## 9. Fix prompts
 
@@ -1163,13 +1176,15 @@ One payload per unit of fix. It's JSON, sent as the user message. The system pro
 ### 10.4 Redaction
 
 Applied to every excerpt, in this order, once, when the scan stores it (§8). Payloads and prompts (§9.8) use only stored excerpts. **If any step fails, that file's excerpt isn't stored, and nothing unredacted is ever stored or sent.**
-1. **Clean,** line by line (§9.4).
+1. **Clean,** line by line, per run of consecutive lines (§9.4). Each line is cut to 4,000 characters for step 2, and to 800 when it's stored **(default)**: Betterleaks sees far more of a long line than is kept, so a secret cut short at the stored edge was still checked whole.
 2. **Betterleaks `stdin`** (§5.6) over each excerpt's text, with the pinned binary and our config. Every line it flags, and each line of a composite rule's other parts (such as the AWS secret key beside its key ID), is replaced whole with `[REDACTED:<rule>]`. A partial run counts as failed.
-3. **Every secret finding's own lines** in that file are replaced the same way, whatever step 2 found. Prompts and payloads do this again when they're built.
-4. **Mask:**
+   - It reads 100 lines **(default)** past each side of the stored window, so a private key that starts above the window is whole when it's checked. Only the window is stored.
+   - Files are checked together, in as few runs as fit under the 1 MiB input cap (§5.4), with a blank line between runs of lines so no pattern spans two.
+3. **Every secret finding's own lines** in that file are replaced the same way, whatever step 2 found, carried findings included (a failed lane may have missed them). Prompts, payloads and the detail view do this again when they're built.
+4. **Mask,** in this order:
+   - credentials in URLs (everything between `scheme://` and the last `@` of the authority) as `[REDACTED:url-credentials]`, first, since they hold an `@`;
    - email addresses as `[EMAIL]`;
-   - IPv4 and IPv6 addresses as `[IP]`;
-   - credentials in URLs (`scheme://user:pass@`) as `[REDACTED:url-credentials]`.
+   - IPv6 addresses (checked with `node:net`, an IPv4-mapped one such as `::ffff:192.0.2.1` whole), then IPv4 addresses, as `[IP]`.
    - Only in repository text, not in advisories.
 
 **Before each send, one last pass** over the payload (§10.3): every string in it except `ref` and `kind` goes through Betterleaks `stdin` in one run, with flagged lines replaced the same way and the line count checked, then the file excerpts are masked again (step 4).
@@ -1216,7 +1231,7 @@ Runs after each finished scan, when `ai.autoExplain` is on, a provider is set an
   - 5xx or a network error retries after 10 seconds, then 30 **(default)**, then marks that unit `failed` and moves on;
   - a refusal marks the unit `declined` and moves on (§10.9);
   - an invalid reply retries once, then marks the unit `invalid_output`.
-- **Survives restarts:** the pass state is in the scan file. A pass that was `running`, `queued`, `paused_rate_limit` or `awaiting_consent` is restored at start-up.
+- **Survives restarts:** the pass's whole state is in the scan file (§12.3), its back-off included. A pass that was `running`, `queued`, `paused_rate_limit` or `awaiting_consent` is restored once the server listens (§13.1).
 - **Stop:** `POST /api/scans/:scanId/ai/stop`.
 
 ### 10.8 Output schema
@@ -1349,8 +1364,8 @@ Keys from 1 and 2 are "managed outside patchit": the UI shows the source and can
 | npx on Linux | `$XDG_DATA_HOME/patchit`, or `~/.local/share/patchit` |
 | Docker | `/data` |
 
-- `PATCHIT_DATA_DIR` overrides it.
-- POSIX: the folder is created with mode 0700, and files with 0600.
+- `PATCHIT_DATA_DIR` overrides it, and must be an absolute path. `XDG_DATA_HOME` is used only when it's absolute.
+- POSIX: the folder is created with mode 0700, and files with 0600. The folder is set to 0700 again at every start, so a `PATCHIT_DATA_DIR` the user named is tightened too.
 - Windows: the user profile's permissions apply.
 
 ### 12.2 Layout
@@ -1358,8 +1373,9 @@ Keys from 1 and 2 are "managed outside patchit": the UI shows the source and can
 ```
 <data>/
   .lock                                one running patchit per data folder (§12.4)
+  .lock.takeover                       held while a stale lock is taken over (§12.4)
   settings.json
-  state/daily.json                     last daily run and its result
+  state/daily.json                     { schema, lastRunAt, nextRunAt, lastResult } (§14)
   repos/<repoId>/repo.json
   repos/<repoId>/scans/<scanId>.json   every scan, kept with no limit
   repos/<repoId>/baseline.json         { scanId, setAt }
@@ -1369,60 +1385,64 @@ Keys from 1 and 2 are "managed outside patchit": the UI shows the source and can
   cache/downloads/                     temp downloads (§4.3)
   cache/threat/                        kev.json, kev.meta.json, epss.csv.gz, epss.meta.json
   cache/osv/                           OSV-Scanner's offline databases (§5.5)
-  cache/osv-download.json              last successful offline database download
+  cache/osv-download.json              { schema, downloadedAt }: the last successful offline download
   tmp/                                 Docker only: TMPDIR (§6.7)
 ```
 
-IDs (`repoId`, `scanId`) are UUIDs from `crypto.randomUUID()`, so they're safe as file names.
+IDs (`repoId`, `scanId`) are UUIDs from `crypto.randomUUID()`, so they're safe as file names. The store takes lower-case UUIDs only, so two spellings of one ID can't name one file on a case-blind disk.
 
 ### 12.3 Files
 
 Every file has `"schema": 1`. Each schema lives next to the code that writes it.
 
 - **`settings.json`:** the settings in §16.14, plus `installId` (32 hex characters from `crypto.randomBytes(16)`, server-only; it's the OpenAI `safety_identifier`), and the GitHub login.
-- **`repo.json`:** `{ id, kind, label, createdAt, dailyRescan, github?: { owner, name, defaultBranch, ref, private, installationId }, local?: { path }, upload?: { folderName } }`. `ref` is `null` for the default branch.
+- **`repo.json`:** `{ id, kind, label, createdAt, dailyRescan }` plus one part for its kind: `github: { owner, name, defaultBranch, ref, private, installationId }`, `local: { path }` or `upload: { folderName }`. `ref` is `null` for the default branch; `installationId` is `null` with a PAT. GitHub names are saved with GitHub's own casing.
 - **`scans/<scanId>.json`:**
-  - `{ id, repoId, trigger, status, startedAt, finishedAt, source: { kind, label, ref, commit, history }, lanes[], data, repoConfigs[], skipped[] }`;
+  - `{ id, repoId, trigger, status, startedAt, finishedAt, source: { kind, label, ref, commit, history }, error, lanes[], data, repoConfigs[], repoConfigsCount, skipped[], skippedCount, notes[] }`. `counts` aren't stored: they're worked out when the file is read;
   - `findings[]` (§3.1), `advisories` (a map from ID to `{ id, aliases, summary, details, published, modified, references[], severity[] }`: summary at most 1,000 characters, details 20,000, 50 aliases, 50 references, 10 severity entries; at most 5,000 records a scan **(default)**);
-  - `excerpts` (a map from path to `{ ranges: [{ startLine, endLine, text }] }` or `{ error }`), cleaned and redacted (§8, §10.4);
+  - `excerpts` (a map from finding fingerprint to `{ ranges: [{ startLine, endLine, text }] }` or `{ error: "redaction_failed" | "unreadable" }`), cleaned and redacted (§8, §10.4). A file unit's prompt merges its findings' ranges;
   - `targets` (a map from unit key to `Target[]`, §9.5, §16.4);
-  - `ai` (the pass state, §10.7).
+  - `ai`: the pass's whole state (§10.7): `{ state, provider, model, queue, next, limit, explained, declined, failed, skipped, retries, backoffMs, pausedUntil, firstUnitId, error, updatedAt }`. `queue` is the units that needed an explanation when the pass began, in rank order; `limit` grows by 50 with each "Explain the rest". The API's `AiPassStatus` (§16.4) is worked out from it.
+  - Maps are keyed by fingerprint, advisory ID or unit key, never by a raw repository path: zod's records drop a `__proto__` key, and an advisory ID of `__proto__` is refused.
 - **`triage.json`:**
   - `ignores[]`: `{ id, fingerprint, ids[], reason, justification, comment, expiry, createdAt, fromAiSuggestion, tierAtIgnore }`;
   - `resolutions[]`: `{ fingerprint, ids[], resolvedAt }`;
   - `dismissedSuggestions[]`: `{ fingerprint, inputHash, at }`.
-- **`explanations.json`:** a map from `unitId` to `{ inputHash, provider, model, baseUrl, trainsOnInput, createdAt, state, output?, declined?, error?, sentSystemPromptVersion, sentPayload }`.
+- **`explanations.json`:** `{ schema: 1, units: { [unitId]: { inputHash, provider, model, baseUrl, trainsOnInput, createdAt, state, output, declined, error, sentSystemPromptVersion, sentPayload } } }`. `output`, `declined` and `error` are `null` when they don't apply.
 
 ### 12.4 Atomic writes and the lock
 
 - **Every write:** a temp file in the same folder (`<name>.<random>.tmp`, flag `wx`), write, `fsync`, rename over the target.
   - On Windows a rename can fail with `EPERM` while another program holds the file; retry up to 5 times over 1 second.
 - **One writer per file:** writes to a file go through an in-process queue, so two requests can't interleave.
-- **The lock:** `.lock` is created with `wx` and holds `{ pid, hostname, instanceId, startedAt }`. patchit touches it every 30 seconds **(default)** and removes it on a clean exit.
-  - A second patchit on the same data folder refuses to start ("patchit is already running with this data folder, or stopped less than 2 minutes ago without closing cleanly").
-  - A lock is taken over when it hasn't been touched for 2 minutes **(default)**, or when its `hostname` is this machine's and its `pid` is gone or is this process.
+- **The lock:** `.lock` is created with `wx` and holds `{ schema: 1, pid, hostname, instanceId, startedAt }`. Its modification time is the heartbeat: patchit touches it every 30 seconds **(default)** and removes it on a clean exit, only if it still holds this instance's `instanceId`.
+  - The lock is taken before anything else in the data folder is read or cleaned. A second patchit on the same data folder refuses to start ("patchit is already running with this data folder, or stopped less than 2 minutes ago without closing cleanly").
+  - A lock is taken over when it hasn't been touched for 2 minutes **(default)**, or when its `hostname` is this machine's and its `pid` is gone or is this process. A takeover holds `.lock.takeover` (created with `wx`, itself stale after 2 minutes) and judges the lock again inside it, so two starters can't both win.
   - A process ID alone isn't enough: in Docker the data folder outlives the container, and the restarted server usually gets the same PID (often 1), so it would see its own PID as "still running".
+  - Each heartbeat checks that the lock still holds this `instanceId`. If another instance took it over, this one stops at once.
 
 ### 12.5 Reading
 
 - **Every read is checked with zod.**
 - **A file that fails to parse or validate is reported,** never a crash:
   - it's listed in `doctor` and in the affected screen;
-  - before patchit writes to that path again, the bad file is moved aside to `<name>.corrupt-<time>`, so the user's data is never overwritten unseen;
+  - before patchit writes to that path again, the bad file is moved aside to `<name>.corrupt-<YYYYMMDDTHHMMSSmmmZ>` (no colons, for Windows), so the user's data is never overwritten unseen;
   - a corrupt scan file leaves that scan out of history, with a note.
+- **A file with a newer `schema`** than this patchit knows (written by a newer version) is reported in `doctor` (`newerFiles`), never moved aside or overwritten: a write to it is refused.
 
 ### 12.6 History and Forget
 
 - **Every scan is kept, with no limit.** A scan file is small: a year of daily scans is a few hundred files.
-- **"Forget this repo"** (`DELETE /api/repos/:repoId`) deletes `repos/<repoId>/` and everything in it: scans, baseline, ignores and explanations. It also takes the repository out of daily re-scans.
+- **"Forget this repo"** (`DELETE /api/repos/:repoId`) cancels the repository's queued or running scan, then deletes `repos/<repoId>/` and everything in it: scans, baseline, ignores and explanations. It also takes the repository out of daily re-scans and out of `daily.json`'s last result.
+  - Scans, triage and explanations are written only while `repo.json` exists, so a scan or AI pass that finishes late can't bring a forgotten repository back.
   - Keys and the GitHub connection are shared, so they're untouched.
   - It can't be undone, so the UI asks first.
 
 ### 12.7 Local statistics; no telemetry
 
 - **Statistics are derived from scan history** (`GET /api/repos/:repoId/stats`):
-  - open findings per scan, by tier;
-  - the median time to fix: days from first seen to not observed or resolved.
+  - open findings per finished scan, oldest first (`at` is its `finishedAt`), by tier: the Open tab (§3.13) worked out with that scan's own `threatAtScan` and the ignores and resolutions that existed then;
+  - the median time to fix, rounded to 0.1 day: days from `firstSeenAt` to the earlier of the first finished scan after `lastSeenAt` that shows it `not_observed`, and the user's resolution.
 - **They never leave the machine.** patchit has no telemetry, no crash reporting, and no update check.
 
 ## 13. The localhost server
@@ -1433,27 +1453,32 @@ Every file has `"schema": 1`. Each schema lives next to the code that writes it.
 
 - **npx:** binds `127.0.0.1` only. The port is 7824 **(default)**, or `--port`. If the port is taken, patchit exits and says to use `--port`.
 - **Docker:** listens on `0.0.0.0` inside the container. The documented command publishes `-p 127.0.0.1:7824:7824`. `PATCHIT_PORT` sets the port, and the published host port must be the same number, because the Host allowlist (§13.2) checks it.
-- **Any other host** (`--host 0.0.0.0`) is refused at start-up in v0.1 (§13.10).
+- **Any other host** (`--host 0.0.0.0`) is refused at start-up in v0.1 (§13.10). npx accepts `--host 127.0.0.1`; Docker refuses any `--host`. Unknown options are refused.
+- `PATCHIT_PORT` works in npx too; `--port` wins over it. Ports are 1024 to 65535 (on port 80 browsers leave the port out of `Host`).
+- **Start-up order:** sweep old temp folders (§5.3), take the data folder's lock (§12.4), open the key store and settings, mark interrupted scans (§8), listen, print the launch link, and only then restore AI passes (§10.7) and start the daily job (§14). So a start that fails on its port sends nothing anywhere. Stopping reverses it: stop taking requests, stop the daily job, cancel scans, stop AI passes, remove uploads, release the lock.
 
 ### 13.2 Host allowlist
 
-- **Every request** must carry `Host: 127.0.0.1:<port>` or `Host: localhost:<port>`. Anything else gets 403 `forbidden_host`.
+- **Every request** must carry `Host: 127.0.0.1:<port>` or `Host: localhost:<port>`, exactly. Anything else gets 403 `forbidden_host`, and so does an absolute-form request line naming another host.
+- With no `Host` at all, Node answers HTTP/1.1 with its own bare 400, and patchit answers HTTP/1.0 with a 400 JSON body.
 - This stops DNS rebinding, where an attacker's hostname resolves to 127.0.0.1 ([MCP transport security](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2025-11-25/basic/transports.mdx)).
 
 ### 13.3 Origin and Fetch Metadata
 
-- **Every non-GET request** must carry an `Origin` that is exactly `http://127.0.0.1:<port>` or `http://localhost:<port>`, and that matches its `Host`. Otherwise 403 `forbidden_origin`.
+- **Every request other than GET and HEAD** must carry an `Origin` that is exactly `http://127.0.0.1:<port>` or `http://localhost:<port>`, and that matches its `Host`. **Any request that carries an `Origin`**, GET included, must match the same way. Otherwise 403 `forbidden_origin`.
 - **Every `/api` request** that carries `Sec-Fetch-Site` must have `same-origin`. Otherwise 403 `forbidden_origin`.
   - Other ports on 127.0.0.1 are the same *site*, so `SameSite` cookies are sent to them. This check, and Origin, are what stop another local page from using the session.
 - **The launch path** (`/?token=`) accepts `Sec-Fetch-Site` of `none` (a URL typed or opened from the terminal) or `same-origin`, and refuses any other value, so another site can't even try tokens. A request without the header (an older browser, a script) is accepted: the token is unguessable either way.
 - Hono's `csrf()` only checks form-type requests ([csrf middleware](https://github.com/honojs/website/blob/main/docs/middleware/builtin/csrf.md)), so patchit has its own middleware.
+- So an `/api/...` URL typed in the address bar (`Sec-Fetch-Site: none`) gets 403, by design.
 
 ### 13.4 JSON-only writes
 
 - **POST, PUT and PATCH** must send `Content-Type: application/json` (with an optional `charset=utf-8`) and a JSON body, `{}` when there's nothing to say. Otherwise 415 `unsupported_media_type`.
   - That forces a CORS preflight in browsers, which patchit never answers (§13.5).
   - Uploads are JSON too (§6.2).
-- **DELETE** sends no body.
+- **DELETE** sends no body: one with a body gets 400 `invalid_request`.
+- A `Content-Encoding` other than `identity` gets 415.
 - **GET never changes state.**
 - **Bodies** are capped at 1 MiB **(default)**, except upload batches (32 MiB). Over the cap: 413 `payload_too_large`.
 
@@ -1466,11 +1491,12 @@ Every file has `"schema": 1`. Each schema lives next to the code that writes it.
   - It mints a separate 32-byte session ID, kept in memory, and answers 303 to `/`, which drops the token from the address bar.
   - The cookie is `Set-Cookie: patchit_session_<port>=<id>; HttpOnly; SameSite=Strict; Path=/`. Cookies aren't kept apart by port, so the port in the name keeps two copies of patchit (say npx and Docker) from overwriting each other's session.
   - A wrong token gets a plain 403 page: "Open the link patchit printed when it started."
-  - The token can be used again while patchit runs, for a second browser. Each use mints a new session.
+  - The token can be used again while patchit runs, for a second browser. Each use mints a new session; at most 32 are kept **(default)**, and the oldest goes first.
+  - Up to 8 values of patchit's cookie name are checked in one `Cookie` header, so cookies another local port sets with the same name can't lock the user out (THREAT_MODEL T5.6).
 - **Every `/api` route needs a valid session cookie.** Without it: 401 `no_session`.
 - **Static files** (the SPA) are served without a session. They hold no data.
 - Sessions end when patchit stops. A restart prints a new token.
-- **No CORS headers at all.** `OPTIONS` requests get 405 with no `Access-Control-*` headers.
+- **No CORS headers at all.** `OPTIONS`, and any method other than GET, HEAD, POST, PUT, PATCH and DELETE, get 405 right after the Host check, with no `Access-Control-*` headers; any that a route sets by mistake are removed.
 - This works like Jupyter's token, which is "on by default" ([Jupyter security](https://github.com/jupyter-server/jupyter_server/blob/main/docs/source/operators/security.rst)), and it also keeps out other users and processes on the machine.
 
 ### 13.6 CSP and headers
@@ -1489,7 +1515,8 @@ Cross-Origin-Resource-Policy: same-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
 ```
 
-- `/api` responses also send `Cache-Control: no-store`. Hashed static assets are `immutable`, and `index.html` is `no-cache`.
+- `/api` responses also send `Cache-Control: no-store`. Hashed static assets (`/assets/*`) are `immutable`, other files at the root (`index.html` among them) `no-cache`, and anything else `no-store`.
+- **Static files:** `web/dist` is read into memory at start-up (regular files only, links skipped, at most 2,000 files and 64 MiB), so a rebuild needs a restart. An unknown path answers 404 JSON unless the request accepts `text/html`, which gets the SPA. A method other than GET or HEAD outside `/api` is 405. Without `web/dist`, `/` answers 404 "The web app isn't built…".
 - **No inline scripts or styles.** A component that needs one is a change to this section, not an exception in code.
 - **The SPA renders repository, advisory and AI text as text nodes only.** No `dangerouslySetInnerHTML`, and no Markdown rendering. Links from advisories are shown only for `https:` URLs, with `rel="noreferrer noopener"`.
 
@@ -1508,7 +1535,8 @@ The API can set a key, delete it, and say whether one is set and where from (§1
 - Logs go to stdout: the start-up line with the URL and token (once, by design), then errors.
 - **Request lines** log the method, the path without its query string, the status and the duration.
 - **Never logged:** bodies, query strings, headers, keys, tokens, GitHub's redirect links, AI payloads.
-- **Control characters,** including ANSI escapes, are stripped from anything logged that came from the repository (paths, names), so a file name can't rewrite the terminal.
+- **Control characters,** including ANSI escapes, are stripped from anything logged that came from the repository (paths, names), so a file name can't rewrite the terminal. They're stripped before secrets are matched, part by part, so neither an escape nor a split secret slips through.
+- **Internal errors** log the error's name, its message and at most 6 stack frames, scrubbed the same way.
 
 ### 13.10 LAN mode (not in v0.1)
 
@@ -1518,16 +1546,20 @@ The API can set a key, delete it, and say whether one is set and where from (§1
 
 ## 14. Daily refresh and re-scans
 
-`server/src/daily/`. It runs at start-up if the last run (`state/daily.json`) was more than 24 hours ago, then every 24 hours while patchit runs. Turned off with `daily.enabled`.
+`server/src/daily/`. It runs at start-up if the last run (`state/daily.json`) is missing, at least 24 hours old, or in the future (the clock went back), then 24 hours after the last run started, while patchit runs. Turned off with `daily.enabled`.
 
-1. **Refresh threat data** (§7). Ranks and rank-change notes update at once, for every repository, including uploads (§3.5).
-2. **Re-scan saved repositories** that have `dailyRescan` on (the default for GitHub and local folders; uploads can't be re-scanned):
+1. **Refresh threat data** (§7), forced. Ranks and rank-change notes update at once, for every repository, including uploads (§3.5).
+2. **Re-scan saved repositories** that have `dailyRescan` on (the default for GitHub and local folders; uploads are created with it off and can't be re-scanned), oldest first:
    - one at a time, through the normal queue, with `trigger: "daily"` and no history;
-   - offline OSV mode refreshes its databases as part of these scans (§5.5).
-3. **New findings** are flagged against the baseline and the last scan (§3.8). The Repositories screen shows "n new since yesterday".
+   - each waits for an empty queue, so the user's own scans go first, and is polled every 5 seconds;
+   - a scan still unfinished after the queue was found idle twice, or after 6 hours **(default)**, is recorded as failed ("didn't finish"); a `scan_in_progress` refusal is tried twice more;
+   - offline OSV mode refreshes its databases as part of these scans (§5.5); there's no separate step.
+   - A failure in step 1 never stops the re-scans.
+3. **New findings** are flagged against the baseline and the last scan (§3.8). The Repositories screen shows "n new since yesterday", worked out from the scans (`counts.newSinceLast`), not stored.
 4. **The AI pass** runs after each re-scan, as after any scan (§10.7). Unchanged units aren't explained again.
 
-- The result (`lastRunAt`, `nextRunAt`, per repository ok or failed) goes in `state/daily.json`.
+- The result (`lastRunAt`, `nextRunAt`, and per repository `ok`, `scanId` and `error`) goes in `state/daily.json`. A skipped repository is `ok: false` with the error code `reupload_required` or `github_not_connected`. Errors hold patchit's fixed texts or the scan's own scrubbed error, never what a dependency threw. A run that was stopped writes nothing.
+- **The timer:** one timer, waking at least hourly, so a run after sleep is late by at most an hour. It's armed again only when a run ends, and `daily.enabled` is checked when it fires. `POST /api/daily/run` runs at once, even while the job is off.
 - If the machine sleeps, the run happens late. Nothing runs while patchit is stopped.
 - There are no notifications in v0.1. A generic outgoing hook is for later.
 
@@ -1578,7 +1610,7 @@ Server and web are built from this section in parallel. Every route here follows
 - **Times:** ISO 8601 in UTC with `Z`. Dates: `YYYY-MM-DD`.
 - **Success:** 200 with a body, 201 for a created resource, 202 for started work, 204 with no body.
 - **No pagination** in v0.1. Lists are complete; the data is local and small.
-- **Every request body and query** is validated with the shared zod schema (§16.3). Unknown fields are refused (`strict`).
+- **Every request body and query** is validated with the shared zod schema (§16.3). Unknown fields are refused (`strict`). A route with no query refuses any query string, and a query key given twice is 400. Path parameters (IDs) are checked the same way.
 - **Caps this section doesn't give** (the lengths of IDs, labels, versions and texts) are named constants in the shared schemas. Path fields there count characters; the server checks §6.5's UTF-8 bytes itself.
 
 ### 16.2 Errors
@@ -1588,7 +1620,7 @@ Server and web are built from this section in parallel. Every route here follows
 ```
 
 - **`message`** never contains a key, token, secret, GitHub redirect link or provider response body.
-- **`details`,** for `invalid_request`, lists `{ path, problem }` per issue, without the values sent. For `already_exists` it is `[{ repoId }]`, the repository that's already saved. Otherwise it's `[]`.
+- **`details`,** for `invalid_request`, lists `{ path, problem }` per issue, without the values sent: `path` is the field (`params.repoId`, `query.scan`, or the body's own path) and `problem` a fixed text per kind of issue, at most 100 issues. For `already_exists` it is `[{ repoId }]`, the repository that's already saved. Otherwise it's `[]`.
 
 | Status | Codes |
 |---|---|
@@ -1665,7 +1697,7 @@ type LaneStatus = {
 type AiPassStatus = {
   state: AiPassState; provider: ProviderId | null; model: string | null
   done: number; total: number; declined: number; failed: number
-  remaining: number                                     // units still queued
+  remaining: number                                     // units not handled yet, past the cap too
   pausedUntil: string | null; firstUnitId: string | null  // for awaiting_consent
   error: ApiErrorBody | null                            // why the pass failed
 }
@@ -1776,7 +1808,7 @@ type UnitView = {
 | `POST /api/github/device` | `{}` | 201 `{ flowId, userCode, verificationUri, expiresAt, intervalSeconds }` |
 | `GET /api/github/device/:flowId` | | `{ state: "pending" \| "connected" \| "expired" \| "denied" \| "cancelled" \| "failed", expiresAt, login, error }` |
 | `DELETE /api/github/device/:flowId` | | 204 |
-| `POST /api/github/pat` | `{ token }` | `{ login, warning }`: `warning` is the classic-token warning (§11.4), or `null` |
+| `POST /api/github/pat` | `{ token }` | `{ login, warning }`: `warning` is the classic-token warning (§11.4) for a `ghp_` or `gho_` token, or `null` |
 | `DELETE /api/github` | | 204: disconnects (§11.4) |
 | `GET /api/github/repos` | | `{ installations: [{ id, account: { login, type }, repositorySelection: "all" \| "selected", manageUrl }], repos: [{ owner, name, fullName, private, defaultBranch, installationId, repoId }], truncated }` |
 
@@ -1800,7 +1832,8 @@ type UnitView = {
 | `PATCH /api/repos/:repoId` | `{ dailyRescan?, label?, ref? }` | `{ repo: RepoSummary }` |
 | `DELETE /api/repos/:repoId` | | 204: "Forget this repo" (§12.6) |
 
-- **`POST`** returns `already_exists` (409, with the existing `repoId` in `details`) for the same GitHub repository or real path.
+- **`POST`** returns `already_exists` (409, with the existing `repoId` in `details`) for the same GitHub repository or real path, compared case-insensitively on Windows and macOS. A GitHub repository is saved with GitHub's casing, and with its `installationId` from the app's listing.
+- **`DELETE`** cancels the repository's queued or running scan first (§12.6).
 - **Local paths:** `invalid_path` when the path doesn't exist, isn't a folder, or is outside `localRoots`.
 - Uploaded repositories are created by `POST /api/uploads/:uploadId/finish`.
 
@@ -1830,18 +1863,19 @@ type UnitView = {
 | `GET /api/scans/:scanId` | | `{ scan: ScanDetail }` |
 | `POST /api/scans/:scanId/cancel` | `{}` | 202 |
 | `GET /api/scans/:scanId/events` | | SSE (§16.10) |
-| `POST /api/scans/:scanId/ai/resume` | `{ extraUnits: number }` (0 to 1,000) | 202 |
+| `POST /api/scans/:scanId/ai/resume` | `{ extraUnits: number }` (0 to 1,000): raises the cap in steps of 50; 0 only resumes | 202 |
 | `POST /api/scans/:scanId/ai/stop` | `{}` | 202 |
 
 - **`POST .../scans`:**
   - `scan_in_progress` (409) when the repository already has a queued or running scan;
   - `reupload_required` (409) for an upload repository;
+  - `github_not_connected` (409) for a GitHub repository while GitHub isn't connected, checked when the scan is queued, so no failed scan is recorded;
   - `invalid_state` (422) for `history: true` without git, or on an upload.
 - **Cancelling** a scan that's already finished answers 422 `invalid_state`.
 
 ### 16.10 Scan events (SSE)
 
-`GET /api/scans/:scanId/events` answers `Content-Type: text/event-stream`, `Cache-Control: no-store`. Each event has an increasing `id:`. On reconnect (`Last-Event-ID`), the server starts again with `snapshot`, so no replay is needed.
+`GET /api/scans/:scanId/events` answers `Content-Type: text/event-stream`, `Cache-Control: no-store`. Each event has an increasing `id:`, from one counter per server run. On reconnect (`Last-Event-ID`), the server starts again with `snapshot`, so no replay is needed. A queued scan's snapshot has no lanes and no threat data yet.
 
 | Event | Data |
 |---|---|
@@ -1850,7 +1884,7 @@ type UnitView = {
 | `source.progress` | `{ phase: "download" \| "extract" \| "clone" \| "stage" \| "upload", bytes, entries, totalBytes: number \| null }` |
 | `lane.status` | `LaneStatus` |
 | `ai.progress` | `AiPassStatus & { currentUnitId: string \| null }` |
-| `scan.done` | `{ status: ScanStatus, counts: ScanSummary["counts"] }` |
+| `scan.done` | `{ status: ScanStatus, counts: ScanSummary["counts"] }`: clients fetch `GET /api/scans/:scanId` after it for the rest (data dates, notes) |
 | `stream.end` | `{}`, sent last, just before the server closes the stream |
 
 - A comment line (`: ping`) every 15 seconds keeps the connection open.
@@ -1874,10 +1908,10 @@ type UnitView = {
 - **`FindingDetail`** is `FindingView` plus:
   - `advisories`: full records, cleaned;
   - `evidence`:
-    - packages: `{ lockfiles: string[] }`;
+    - packages: `{ lockfiles: string[] }`, the finding's own `location.path`;
     - secrets: `{ redactedMatch }`;
     - workflows: `{ locations: [{ path, line, endLine, annotation }], docsUrl }`, where `docsUrl` is `https://docs.zizmor.sh/audits/#<ruleId>`, built from the rule ID rather than taken from zizmor's output;
-  - `excerpt`: `{ path, startLine, endLine, text }` or `null`, redacted (§10.4);
+  - `excerpt`: `{ path, startLine, endLine, text }` or `null`, redacted (§10.4): the stored range that holds the finding's line, with every secret line of that file replaced again when it's read;
   - `history`: the last 50 `{ scanId, at, observed }`;
   - `unit`: `UnitView` (with no fingerprints when the finding isn't open), and `explanation`: `Explanation` or `null`.
 - **Advisory records** are `{ id, aliases, summary, details, published, modified, references: [{ type, url }], severity: [{ type, score }] }`. `published` and `modified` may be `null`. Any reference URL text is kept; only `https:` ones are shown as links (§13.6).
@@ -1886,6 +1920,7 @@ type UnitView = {
   - `justification` is required for `not_affected` and must be `null` otherwise;
   - `expiry.kind: "fix_available"` only on package findings without a fix.
   - Each failure is 400 `invalid_request` with the field in `details`.
+  - `fromAiSuggestion: true` needs a current AI suggestion on every finding named, else 422 `invalid_state`.
 - **Resolutions** are allowed only on `not_observed` findings. Otherwise 422 `invalid_state`.
 
 ### 16.12 Prompts
@@ -1948,7 +1983,8 @@ type Settings = {
 }
 ```
 
-- **Changing `ai.provider`** sets `model` to that provider's suggestion (or `null`) and `baseUrl` to its default.
+- **Changing `ai.provider`** sets `model` to that provider's suggestion (or `null`) and `baseUrl` to its default for the run mode.
+- **Changing `github.clientId`** signs out a GitHub App sign-in (§11.4) and clears `github.login`. `usingOwnApp` is worked out from `clientId`.
 - **`baseUrl`** is checked with §10.1's rules, else 400 `invalid_request`. While `PATCHIT_OPENAI_COMPATIBLE_BASE_URL` is set, a change for that provider is 409 `key_managed_externally` (§11.1).
 - **`PATCH`** takes any part of each group (a deep partial). In `github` it takes only `clientId` and `appSlug`.
 - **Read-only fields** (`github.login`, `github.usingOwnApp`) are refused in a `PATCH` with 400 `invalid_request`.
@@ -1966,7 +2002,7 @@ type Settings = {
 - **`GET`** reports `set: false` with a non-null `source` when the stored key can't be used: set for another address, a corrupt entry, or an env key with no `PATCHIT_OPENAI_COMPATIBLE_BASE_URL`.
 - **`PUT`:** `key_store_unavailable` (503) when there's no writable backend; `key_managed_externally` (409) when an env variable or secret file already provides the key; `invalid_request` (400) for a value that breaks §11.3's rules or doesn't fit the keychain.
 - **`PUT /api/keys/openai-compatible`** stores the key with the current `ai.baseUrl` (§10.1); with no URL set, 409 `provider_not_configured`. While `PATCHIT_OPENAI_COMPATIBLE_BASE_URL` is set, a key for any other address is 409 `provider_not_configured` too. `GET` reports it as `set: false` while the URL differs.
-- **`DELETE`:** `key_managed_externally` (409) when the key comes from an env variable or secret file.
+- **`DELETE`:** `key_managed_externally` (409) when the key comes from an env variable or secret file. `DELETE /api/keys/github` disconnects GitHub, like `DELETE /api/github`, and clears the login.
 - **`PUT /api/keys/github`** is refused (400): GitHub tokens come only from the device flow or `POST /api/github/pat`.
 
 ### 16.16 Doctor, threat data and the daily job
@@ -1996,11 +2032,12 @@ type Doctor = {
   dataDir: string
   keyStore: { backend: "keychain" | "env_and_memory"; available: boolean; message: string | null }
   corruptFiles: { path: string; movedTo: string | null; at: string }[]
+  newerFiles: { path: string; schema: number }[]  // written by a newer patchit (§12.5)
 }
 ```
 
-- `POST /api/doctor/install` answers 422 `invalid_state` in Docker: the image's scanners are fixed.
-- `corruptFiles[].path` is relative to the data folder.
+- `POST /api/doctor/install` answers 422 `invalid_state` in Docker: the image's scanners are fixed. A reinstall while a scan is queued or running answers 409 `scan_in_progress`.
+- `corruptFiles[].path` and `newerFiles[].path` are relative to the data folder.
 
 ### 16.17 Export and statistics
 
@@ -2043,9 +2080,9 @@ Checked on 2026-11-21 against the provider's docs and a live request (a `HEAD`, 
 | Host | Purpose | What for | Checked |
 |---|---|---|---|
 | `github.com` | `github-oauth`, `scanner-download`, git | Device flow (`/login/device/code`, `/login/oauth/access_token`); scanner releases (`/<repo>/releases/download/…`); history clones | Docs; live |
-| `api.github.com` | `github-api`, `github-tarball` | `GET /user`, installations, repositories, commits (`/commits/{ref}`), tarball links | Docs; live (302 to `codeload.github.com`) |
+| `api.github.com` | `github-api`, `github-tarball` | `GET /user`, installations, repositories, commits (`/commits/{ref}`), tarball links; for the maintainer's pin tool (§4.7), release lists and a release by tag | Docs; live (302 to `codeload.github.com`) |
 | `codeload.github.com` | `github-tarball` | Tarball downloads (redirect target only) | Live |
-| `release-assets.githubusercontent.com` | `scanner-download` | Scanner release assets (redirect target only) | Live, for OSV-Scanner and zizmor assets |
+| `release-assets.githubusercontent.com` | `scanner-download` | Scanner release assets (redirect target only); for the pin tool, its verifiers and the checksum, bundle and provenance files | Live, for OSV-Scanner and zizmor assets |
 | `www.cisa.gov` | `threat-kev` | KEV JSON | Catalogue page; live |
 | `epss.empiricalsecurity.com` | `threat-epss` | EPSS CSV (302 to the dated file on the same host) | FIRST's data page; live |
 | `api.osv.dev` | `osv-query` | Fix-target checks, `POST /v1/query` (§9.5) | Live |
@@ -2087,6 +2124,8 @@ These don't go through patchit's client. The flags keep them to this list.
 | Betterleaks | none | Validation is off; no `--validation` |
 | zizmor | none | `--offline` |
 | git | `github.com` | History clones of GitHub repositories only |
+| cosign, slsa-verifier | `tuf-repo-cdn.sigstore.dev` | The maintainer's pin tool only (§4.7), never patchit itself |
+| gh | `api.github.com`, the Sigstore TUF host | The maintainer's pin tool only (§4.7). Observed; that it contacts nothing else is unverified |
 
 ### 17.4 Links the UI shows (never fetched by patchit)
 
@@ -2097,7 +2136,7 @@ These don't go through patchit's client. The flags keep them to this list.
 ### 17.5 Not confirmed
 
 - `host.docker.internal` on Linux Docker (§17.2).
-- Whether Node's `fetch` uses `HTTP_PROXY` when patchit's own environment sets `NODE_USE_ENV_PROXY=1`. If it does, a proxy would see the plain-http Ollama traffic (THREAT_MODEL T4.6).
+- Whether Node's `fetch` uses `HTTP_PROXY` when patchit's own environment sets `NODE_USE_ENV_PROXY=1`. If it does, a proxy would see the plain-http Ollama traffic (THREAT_MODEL T4.6). patchit prints a warning at start-up when `NODE_USE_ENV_PROXY` is set, or `--use-env-proxy` is in `NODE_OPTIONS` or Node's own flags.
 - That OSV-Scanner in online mode contacts nothing but `api.osv.dev` (from its docs, not traced).
 - That zizmor's audit anchors on docs.zizmor.sh match its rule IDs (a link only).
 

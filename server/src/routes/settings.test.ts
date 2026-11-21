@@ -3,6 +3,7 @@ import { afterEach, describe, test } from "node:test";
 import { keysResponse } from "@patchit/core/api/keys";
 import { settings as settingsSchema } from "@patchit/core/api/settings";
 import { type Api, openApi } from "../../test/fixtures/api/harness.ts";
+import { credentialUrl, fakeSecret } from "../../test/fixtures/secrets.ts";
 import { errorCode } from "../http/test-app.ts";
 
 let api: Api;
@@ -10,7 +11,7 @@ afterEach(async () => {
   await api?.close();
 });
 
-const KEY = "sk-ant-api03-planted-value-0123456789";
+const KEY = fakeSecret("sk-ant", "-api03-planted-value-0123456789");
 
 async function settings() {
   return settingsSchema.parse(await (await api.call("GET", "/api/settings")).json());
@@ -124,7 +125,7 @@ describe("settings", () => {
     for (const baseUrl of [
       "http://192.168.1.5:11434/v1/",
       "http://host.docker.internal:11434/v1/",
-      "https://user:pw@example.com/v1/",
+      credentialUrl("https", "user", "pw", "example.com/v1/"),
     ]) {
       const res = await api.call("PATCH", "/api/settings", { ai: { baseUrl } });
       assert.equal(await errorCode(res), "invalid_request", baseUrl);

@@ -66,6 +66,7 @@ export function freshPass(
 
 export const sentOf = (s: PassState): number => s.explained + s.declined + s.failed;
 
+// DESIGN.md §16.4: every status, events included, says why the pass stopped and what's left
 export function passStatus(s: PassState): AiPassStatus {
   return {
     state: s.state,
@@ -75,8 +76,10 @@ export function passStatus(s: PassState): AiPassStatus {
     total: Math.min(s.queue.length, s.limit + s.skipped),
     declined: s.declined,
     failed: s.failed,
+    remaining: remainingOf(s),
     pausedUntil: s.pausedUntil,
     firstUnitId: s.firstUnitId,
+    error: s.error,
   };
 }
 

@@ -1,4 +1,4 @@
-import { type PassState, passStatus, remainingOf } from "@patchit/core/ai/pass/state";
+import { type PassState, passStatus } from "@patchit/core/ai/pass/state";
 import type { Explanation } from "@patchit/core/api/ai";
 import type { FindingCounts } from "@patchit/core/api/common";
 import type { UnitView } from "@patchit/core/api/findings";
@@ -12,7 +12,7 @@ import type { RepoData, ScanRead } from "./reads.ts";
 
 // DESIGN.md §16.4: the pass's own status, with why it stopped and what's left
 export function aiStatusOf(state: PassState): AiPassStatus {
-  return { ...passStatus(state), error: state.error, remaining: remainingOf(state) };
+  return passStatus(state);
 }
 
 export function countsOf(read: ScanRead | null): FindingCounts | null {

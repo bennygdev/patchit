@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { repo } from "../../test/fixtures/github/fake-github.ts";
 import { assertNoSecrets, harness } from "../../test/fixtures/github/fakes.ts";
+import { fakeSecret } from "../../test/fixtures/secrets.ts";
 import { patResponse } from "../api/github.ts";
 import { apiErrorCode } from "./failures.ts";
 import { CLASSIC_TOKEN_WARNING, connectWithPat } from "./pat.ts";
 import { parseStoredToken } from "./token.ts";
 
-const PAT = "github_pat_11DDDDDDD0abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const PAT = fakeSecret(
+  "github_pat",
+  "_11DDDDDDD0abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+);
 
 function setup() {
   const h = harness();
@@ -35,7 +39,7 @@ test("a PAT is checked with GET /user and the repository list, then stored", asy
 
 test("a classic token is accepted with a warning; the warning never holds the token", async () => {
   const { h, connect } = setup();
-  const classic = "ghp_0123456789abcdefghijklmnopqrstuvwxyzAB";
+  const classic = fakeSecret("ghp", "_0123456789abcdefghijklmnopqrstuvwxyzAB");
   h.github.addPat(classic);
   const result = await connect(classic);
   assert.deepEqual(result, { ok: true, login: "sam-lee", warning: CLASSIC_TOKEN_WARNING });

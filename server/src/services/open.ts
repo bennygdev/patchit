@@ -164,7 +164,6 @@ async function compose(o: ServiceOptions, store: Store): Promise<Services> {
   });
   const recovered = await scans.recover();
   if (recovered > 0) o.log(`${recovered} scans stopped by the last shutdown were marked failed.`);
-  await wiring.restoreAll();
   const uploads = createUploads({ tmpRoot: o.tmpRoot, now, newId });
   const daily = createDailyJob({
     store,
@@ -174,7 +173,6 @@ async function compose(o: ServiceOptions, store: Store): Promise<Services> {
     now: date,
     ...(o.dailyTimers === undefined ? {} : { timers: o.dailyTimers }),
   });
-  await daily.start();
 
   const services: Services = {
     version: o.version,
@@ -200,6 +198,11 @@ async function compose(o: ServiceOptions, store: Store): Promise<Services> {
     daily,
     reads,
     log: o.log,
+    // Once the server listens, so a start that fails on its port sends nothing anywhere
+    async start() {
+      await wiring.restoreAll();
+      await daily.start();
+    },
     async close() {
       await daily.stop();
       await scans.close();

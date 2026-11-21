@@ -32,8 +32,10 @@ describe("the automatic pass", () => {
       total: 3,
       declined: 0,
       failed: 0,
+      remaining: 0,
       pausedUntil: null,
       firstUnitId: null,
+      error: null,
     });
     assert.deepEqual(
       s.fake.seen.map((x) => unitOf(x.body)),

@@ -8,6 +8,7 @@ import {
   type Workspace,
   workspace,
 } from "../../test/fixtures/scan/fakes.ts";
+import { fakeSecret } from "../../test/fixtures/secrets.ts";
 import { listTree } from "../../test/fixtures/source/sandbox.ts";
 import { githubTarball } from "../../test/fixtures/source/tar.ts";
 import { batch } from "../../test/fixtures/source/uploads.ts";
@@ -17,7 +18,7 @@ import { runScan } from "./run-scan.ts";
 import type { GithubPort, ScanRequest } from "./types.ts";
 
 const SHA = "4f1c2b9e8d7a6c5b4a39281706f5e4d3c2b1a090";
-const TOKEN = "ghu_faketokenfaketokenfaketoken0001";
+const TOKEN = fakeSecret("ghu", "_faketokenfaketokenfaketoken0001");
 
 let ws: Workspace;
 afterEach(async () => {

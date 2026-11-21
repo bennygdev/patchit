@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { explanationExample, ids } from "../../test/fixtures/api.ts";
+import { credentialUrl } from "../../test/fixtures/secrets.ts";
 import {
   AI_SUMMARY_MAX,
   consentRequest,
@@ -64,7 +65,7 @@ test("providers and consent use the known IDs", () => {
   assert.equal(consentRequest.safeParse(ftp).success, false);
   const creds = {
     provider: "openai-compatible",
-    baseUrl: "https://u:p@x.test",
+    baseUrl: credentialUrl("https", "u", "p", "x.test"),
     trainsOnInput: true,
   };
   assert.equal(consentRequest.safeParse(creds).success, false);

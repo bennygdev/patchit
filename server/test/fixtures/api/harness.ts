@@ -115,6 +115,7 @@ export async function openApi(o: ApiOptions = {}): Promise<Api> {
   });
   if (!opened.ok) throw new Error(opened.message);
   const s = opened.services;
+  await s.start();
   const app = await testApp({ routes: composeRoutes(s) });
   const cookie = await app.login();
   const call = (method: string, path: string, body?: unknown) => {

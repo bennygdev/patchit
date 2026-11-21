@@ -7,6 +7,9 @@ import { readFileLines } from "./read-lines.ts";
 import type { StoredExcerpt } from "./result.ts";
 
 export const EXCERPT_SPAN_MAX = 60;
+// DESIGN.md §10.4: Betterleaks reads this far past each window (default), so a private key
+// that crosses the window's edge is whole when it's checked; only the window is stored
+export const REDACT_CONTEXT_LINES = 100;
 
 type Located = Pick<ReportedFinding, "fingerprint" | "kind" | "lanes" | "location" | "secret">;
 
@@ -50,7 +53,10 @@ export async function computeExcerpts(
   const files: ExcerptFile[] = [];
   for (const [path, list] of windows) {
     const lines = new Set<number>();
-    for (const w of list) for (let n = w.start; n <= w.end; n++) lines.add(n);
+    for (const w of list) {
+      const from = Math.max(1, w.start - REDACT_CONTEXT_LINES);
+      for (let n = from; n <= w.end + REDACT_CONTEXT_LINES; n++) lines.add(n);
+    }
     const read = await readFileLines(deps.scanRoot, path, lines);
     if (deps.signal?.aborted) return { ok: false, error: "cancelled" };
     files.push(prepareFile(path, list, read));

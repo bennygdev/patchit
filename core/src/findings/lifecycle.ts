@@ -2,6 +2,7 @@ import { type Lane, type LaneState, lane as laneSchema } from "../api/common.ts"
 import { sortCodePoints } from "./fingerprint.ts";
 import { createMatchIndex } from "./match.ts";
 import type { ReportedFinding, StoredFinding } from "./schema.ts";
+import { secretSeverity } from "./severity.ts";
 import { compareTimes, timeOf } from "./time.ts";
 
 export type LaneStates = Partial<Record<Lane, LaneState>>;
@@ -50,7 +51,12 @@ function combine(
   }
   if (base.kind === "secret" && a.kind === "secret" && b.kind === "secret") {
     const commits = union(a.secret.commits, b.secret.commits);
-    return { ...base, ...shared, secret: { ...base.secret, commits } };
+    // DESIGN.md §3.4: untracked now but committed before ranks as a secret in history
+    const severity =
+      base.secret.tracked === "untracked" && commits.length > 0
+        ? secretSeverity("history")
+        : base.severity;
+    return { ...base, ...shared, severity, secret: { ...base.secret, commits } };
   }
   return { ...base, ...shared };
 }

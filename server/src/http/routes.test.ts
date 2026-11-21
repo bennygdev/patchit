@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, test } from "node:test";
 import { errorResponse } from "@patchit/core/api/errors";
 import { Hono } from "hono";
+import { fakeSecret } from "../../test/fixtures/secrets.ts";
 import { BODY_LIMITS } from "./body.ts";
 import { mountRoutes, noParams, noQuery, readRoute } from "./routes.ts";
 import { errorCode, JSON_HEADERS, testApp } from "./test-app.ts";
@@ -65,7 +66,7 @@ describe("request bodies", () => {
   }
 
   test("lists each field's problem without echoing what was sent", async () => {
-    const secret = "sk-ant-api03-planted-value-0123456789";
+    const secret = fakeSecret("sk-ant", "-api03-planted-value-0123456789");
     const res = await post("/api/test/echo", JSON.stringify({ text: secret, [secret]: 1 }));
     const text = await res.text();
     assert.ok(!text.includes(secret), "the sent value and key never come back");

@@ -11,6 +11,7 @@ import {
 } from "../../test/fixtures/ai/providers.ts";
 import { harness } from "../../test/fixtures/ai/service.ts";
 import { ANTHROPIC_KEY, aiSettings, consentFor, scenario } from "../../test/fixtures/ai/units.ts";
+import { fakeSecret } from "../../test/fixtures/secrets.ts";
 import { ANTHROPIC_EFFORT, ANTHROPIC_MAX_TOKENS } from "./anthropic.ts";
 import { OUTPUT_JSON_SCHEMA } from "./output.ts";
 import { SYSTEM_PROMPT } from "./system-prompt.ts";
@@ -67,7 +68,7 @@ describe("the Anthropic adapter", () => {
   test("sends only its own headers, whatever the environment says", async () => {
     const saved = { ...process.env };
     Object.assign(process.env, {
-      ANTHROPIC_API_KEY: "sk-ant-from-another-tool",
+      ANTHROPIC_API_KEY: fakeSecret("sk-ant", "-from-another-tool"),
       ANTHROPIC_BASE_URL: "https://evil.example",
       ANTHROPIC_CUSTOM_HEADERS: "X-Leak: from-env",
       ANTHROPIC_LOG: "debug",

@@ -66,7 +66,7 @@ export function fakeGithub(): FakeGithub {
       if (url.host !== "api.github.com") return json(404, { message: "Not Found" });
       // A PAT the test pasted is accepted when it starts like one; a "bad" one is refused
       const known =
-        issued.has(token) || (/^(ghp|github_pat)_/.test(token) && !token.includes("bad"));
+        issued.has(token) || (/^(ghp|gho|github_pat)_/.test(token) && !token.includes("bad"));
       if (!known) return json(401, { message: "Bad credentials" });
       const path = url.pathname;
       if (path === "/user") return json(200, { login: LOGIN, id: 7 });

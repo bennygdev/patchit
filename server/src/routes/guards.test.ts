@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { pkg, secret } from "../../test/fixtures/api/findings.ts";
 import { type Api, addLocal, openApi, scanAndWait } from "../../test/fixtures/api/harness.ts";
+import { fakeSecret } from "../../test/fixtures/secrets.ts";
 import { errorCode, JSON_HEADERS } from "../http/test-app.ts";
 
 let api: Api;
@@ -86,7 +87,10 @@ describe("every API group inherits the server's rules (DESIGN.md §13)", () => {
 
 describe("keys and tokens never leave in a response or a log line", () => {
   test("across every read, after setting keys, a PAT and a device-flow sign-in", async () => {
-    const planted = ["sk-ant-api03-planted-sweep-1234567890", "sk-compat-planted-sweep-0987654321"];
+    const planted = [
+      fakeSecret("sk-ant", "-api03-planted-sweep-1234567890"),
+      fakeSecret("sk-compat", "-planted-sweep-0987654321"),
+    ];
     const pat = `github_pat_${"p".repeat(40)}`;
     api = await openApi({ files: { "src/config.ts": "a\nb\nconst apiKey = 1;\n" } });
     api.lanes.osv = [pkg()];

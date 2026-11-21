@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CLIENT_ID, repo } from "../../test/fixtures/github/fake-github.ts";
 import { assertNoSecrets, harness, START, signedIn } from "../../test/fixtures/github/fakes.ts";
+import { fakeSecret } from "../../test/fixtures/secrets.ts";
 import { REFRESH_MARGIN_MS } from "./auth.ts";
 import { apiErrorCode } from "./failures.ts";
 import { parseStoredToken } from "./token.ts";
@@ -146,7 +147,10 @@ test("a refused refresh never deletes a sign-in that happened meanwhile", async 
   const h = harness();
   await signedIn(h);
   h.clock.ms = START + ACCESS_LIFE + 1000;
-  const newer = JSON.stringify({ kind: "pat", accessToken: "github_pat_11NEWER0abcdefghijklmnop" });
+  const newer = JSON.stringify({
+    kind: "pat",
+    accessToken: fakeSecret("github_pat", "_11NEWER0abcdefghijklmnop"),
+  });
   h.github.refreshReply = () => {
     h.store.value = newer;
     return badRefresh();
@@ -180,13 +184,13 @@ test("the connection reads the store only, and never holds a token", async () =>
 
 test("a bare token from PATCHIT_GITHUB_TOKEN is used as a PAT, or an app token by its prefix", async () => {
   const h = harness();
-  h.store.value = " github_pat_11AAAAAAA0abcdefghijklmnopqrstuvwxyz \n";
+  h.store.value = ` ${fakeSecret("github_pat", "_11AAAAAAA0abcdefghijklmnopqrstuvwxyz")} \n`;
   assert.deepEqual(await h.auth.accessToken(), {
     ok: true,
-    token: "github_pat_11AAAAAAA0abcdefghijklmnopqrstuvwxyz",
+    token: fakeSecret("github_pat", "_11AAAAAAA0abcdefghijklmnopqrstuvwxyz"),
     kind: "pat",
   });
-  h.store.value = "ghu_16C7e42F292c6912E7710c838347Ae178B4a";
+  h.store.value = fakeSecret("ghu", "_16C7e42F292c6912E7710c838347Ae178B4a");
   const app = await h.auth.accessToken();
   assert.equal(app.ok && app.kind, "app");
   h.store.value = "Bearer x";
@@ -196,10 +200,13 @@ test("a bare token from PATCHIT_GITHUB_TOKEN is used as a PAT, or an app token b
 
 test("a PAT that GitHub rejects isn't refreshed", async () => {
   const h = harness();
-  h.github.addPat("github_pat_11BBBBBBB0abcdefghijklmnopqrstuvwxyz");
+  h.github.addPat(fakeSecret("github_pat", "_11BBBBBBB0abcdefghijklmnopqrstuvwxyz"));
   h.github.patRepos = [repo("sam-lee", "notes")];
-  assert.equal((await h.auth.savePat("github_pat_11BBBBBBB0abcdefghijklmnopqrstuvwxyz")).ok, true);
-  h.github.revoke("github_pat_11BBBBBBB0abcdefghijklmnopqrstuvwxyz");
+  assert.equal(
+    (await h.auth.savePat(fakeSecret("github_pat", "_11BBBBBBB0abcdefghijklmnopqrstuvwxyz"))).ok,
+    true,
+  );
+  h.github.revoke(fakeSecret("github_pat", "_11BBBBBBB0abcdefghijklmnopqrstuvwxyz"));
   const listed = await h.client.listRepos();
   assert.equal(listed.ok ? null : listed.code, "token_rejected");
   assert.equal(listed.ok ? null : apiErrorCode(listed), "invalid_token");
@@ -209,8 +216,8 @@ test("a PAT that GitHub rejects isn't refreshed", async () => {
 test("key store failures are typed, and their details never quote the token", async () => {
   const h = harness();
   const grant = {
-    accessToken: "ghu_AAAAbbbbCCCCdddd1111",
-    refreshToken: "ghr_EEEEffffGGGGhhhh2222",
+    accessToken: fakeSecret("ghu", "_AAAAbbbbCCCCdddd1111"),
+    refreshToken: fakeSecret("ghr", "_EEEEffffGGGGhhhh2222"),
   };
   h.store.throwOnSet = (value) => new Error(`Credential Manager refused ${value}`);
   const thrown = await h.auth.saveGrant(grant);
