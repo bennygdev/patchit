@@ -14,9 +14,11 @@ export type ApiMutation<V, T> = UseMutationResult<T, ApiError, V>;
 export function useApiMutation<V, T>(
   run: (vars: V) => Promise<ApiResult<T>>,
   touches: (vars: V, data: T) => readonly QueryKey[],
+  options: { gcTime?: number } = {},
 ): ApiMutation<V, T> {
   const queryClient = useQueryClient();
   return useMutation<T, ApiError, V>({
+    ...options,
     mutationFn: (vars) => load(() => run(vars)),
     onSuccess: async (data, vars) => {
       await Promise.all(

@@ -1,131 +1,156 @@
+import type { DailyStatus } from "@patchit/core/api/doctor";
 import type { RepoSummary } from "@patchit/core/api/repos";
 import type { Settings } from "@patchit/core/api/settings";
-import { useId, useState } from "react";
-import { useForgetRepo, usePatchRepo } from "@/api/mutations-sources";
+import { useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, MinusCircle, XCircle } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { usePatchSettings, useRunDaily } from "@/api/mutations-system";
-import { useDaily, useRepos, useStats } from "@/api/queries";
-import { Failure, Section } from "@/components/bits";
-import { ExportMenu } from "@/components/export-menu";
+import { useDaily, useRepos } from "@/api/queries";
+import { queryKeys } from "@/api/query-keys";
+import { Blankslate, Failure, Section } from "@/components/bits";
+import { LineSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { formatDateTime } from "@/lib/format";
+import { href } from "@/lib/nav";
+import { dailyOutcome, dailyPoll } from "@/screens/settings/logic";
+import { RepoLine } from "@/screens/settings/repo-line";
 
-function RepoLine({ repo }: { repo: RepoSummary }) {
-  const id = useId();
-  const [confirm, setConfirm] = useState(false);
-  const stats = useStats(repo.id).data;
-  const patch = usePatchRepo();
-  const forget = useForgetRepo();
-  const failure = (patch.error ?? forget.error)?.failure ?? null;
-  const median = stats?.timeToFix.medianDays;
+const OUTCOME = {
+  scanned: { icon: CheckCircle2, tone: "text-success", text: "Scanned" },
+  skipped: { icon: MinusCircle, tone: "text-muted-foreground", text: "Skipped" },
+  failed: { icon: XCircle, tone: "text-destructive", text: "Failed" },
+} as const;
+
+// The last daily run per repository: scanned, skipped with the reason, or failed (DESIGN.md §14)
+function DailyResults({ daily, repos }: { daily: DailyStatus; repos: RepoSummary[] }) {
+  const results = daily.lastResult.flatMap((r) => {
+    const repo = repos.find((x) => x.id === r.repoId);
+    return repo ? [{ r, repo }] : [];
+  });
+  if (results.length === 0) return null;
   return (
-    <li className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center">
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{repo.label}</p>
-        <p className="text-xs text-muted-foreground">
-          {repo.kind === "upload"
-            ? "Uploaded: pick the folder again to re-scan"
-            : (repo.local?.path ??
-              `GitHub, branch ${repo.github?.ref ?? repo.github?.defaultBranch}`)}
-          {median != null && ` · median time to fix ${median} days`}
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        {repo.kind !== "upload" && (
-          <label className="flex items-center gap-2 text-sm" htmlFor={id}>
-            <Switch
-              id={id}
-              checked={repo.dailyRescan}
-              onCheckedChange={(dailyRescan) =>
-                patch.mutate({ repoId: repo.id, body: { dailyRescan } })
-              }
-            />
-            Daily
-          </label>
-        )}
-        <ExportMenu repoId={repo.id} />
-        <Button variant="ghost" className="text-destructive" onClick={() => setConfirm(true)}>
-          Forget
-        </Button>
-      </div>
-      <Dialog open={confirm} onOpenChange={setConfirm}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Forget {repo.label}?</DialogTitle>
-            <DialogDescription>
-              This deletes its scans, ignores, baseline and AI explanations from this computer. It
-              can't be undone. Your keys and GitHub connection stay.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirm(false)}>
-              Keep it
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={forget.isPending}
-              onClick={() => forget.mutate(repo.id, { onSuccess: () => setConfirm(false) })}
-            >
-              Forget this repository
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      {failure && <Failure failure={failure} />}
-    </li>
+    <ul className="flex flex-col gap-1.5 text-sm">
+      {results.map(({ r, repo }) => {
+        const outcome = OUTCOME[dailyOutcome(r)];
+        const Icon = outcome.icon;
+        return (
+          <li key={r.repoId} className="flex items-start gap-2">
+            <Icon className={`mt-0.5 size-4 shrink-0 ${outcome.tone}`} aria-hidden />
+            <span className="min-w-0 break-words">
+              <span className="font-medium">{repo.label}</span>: {outcome.text}
+              {r.error && <span className="text-muted-foreground">. {r.error.message}</span>}
+              {r.ok && r.scanId && (
+                <>
+                  {" · "}
+                  <a
+                    className="text-primary underline-offset-4 hover:underline"
+                    href={href({ name: "scan", scanId: r.scanId })}
+                  >
+                    See the scan
+                  </a>
+                </>
+              )}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
-// Settings: saved repositories, the daily re-scan, and export (DESIGN.md §14, §15)
-export function ReposSchedule({ settings }: { settings: Settings }) {
+function DailyJob({ settings, repos }: { settings: Settings; repos: RepoSummary[] }) {
   const id = useId();
-  const repos = useRepos().data;
-  const daily = useDaily().data;
+  const [runSince, setRunSince] = useState<number | null>(null);
+  // Polls only while a run is going, or just after Run now
+  const daily = useDaily((q) => dailyPoll(q.state.data, runSince, Date.now()));
   const patch = usePatchSettings();
   const run = useRunDaily();
+  const d = daily.data;
   const failure = (patch.error ?? run.error)?.failure ?? null;
+  const running = d?.running ?? false;
+  const queryClient = useQueryClient();
+  const wasRunning = useRef(false);
+  // A finished run brings new scans, so the lists and statistics are read again
+  useEffect(() => {
+    if (wasRunning.current && !running) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.repos });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.scans });
+    }
+    wasRunning.current = running;
+  }, [running, queryClient]);
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border p-3">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <Label htmlFor={`${id}-daily`}>Daily refresh and re-scan</Label>
+          <p className="text-xs text-muted-foreground">
+            {d?.lastRunAt ? `Last run ${formatDateTime(d.lastRunAt)}. ` : "Not run yet. "}
+            {settings.daily.enabled && d?.nextRunAt
+              ? `Next ${formatDateTime(d.nextRunAt)}, while patchit is running.`
+              : settings.daily.enabled
+                ? ""
+                : "Off: threat data and scans update only when you ask."}
+          </p>
+        </div>
+        <Switch
+          id={`${id}-daily`}
+          checked={settings.daily.enabled}
+          onCheckedChange={(enabled) => patch.mutate({ daily: { enabled } })}
+        />
+      </div>
+      {daily.isError ? (
+        <QueryFailure
+          failure={daily.error.failure}
+          what="the daily job"
+          onRetry={() => daily.refetch()}
+        />
+      ) : d ? (
+        <DailyResults daily={d} repos={repos} />
+      ) : (
+        <LineSkeleton what="the daily job" />
+      )}
+      <Button
+        variant="outline"
+        className="self-start"
+        onClick={() => run.mutate(undefined, { onSuccess: () => setRunSince(Date.now()) })}
+        disabled={run.isPending || running}
+      >
+        {running ? "Running…" : "Run it now"}
+      </Button>
+      {failure && <Failure failure={failure} />}
+    </div>
+  );
+}
+
+// Saved repositories, the daily job, statistics and export (DESIGN.md §12.7, §14, §15)
+export function ReposSchedule({ settings }: { settings: Settings }) {
+  const repos = useRepos();
+  const list = repos.data?.repos ?? [];
   return (
     <Section id="repos" title="Saved repositories and schedule">
       <div className="flex flex-col gap-4">
-        <div className="flex items-start justify-between gap-3 rounded-lg border p-3">
-          <div>
-            <Label htmlFor={`${id}-daily`}>Daily refresh and re-scan</Label>
-            <p className="text-xs text-muted-foreground">
-              {daily?.lastRunAt ? `Last run ${formatDateTime(daily.lastRunAt)}. ` : ""}
-              {settings.daily.enabled && daily?.nextRunAt
-                ? `Next ${formatDateTime(daily.nextRunAt)}, while patchit is running.`
-                : "Off: threat data and scans update only when you ask."}
-            </p>
-          </div>
-          <Switch
-            id={`${id}-daily`}
-            checked={settings.daily.enabled}
-            onCheckedChange={(enabled) => patch.mutate({ daily: { enabled } })}
+        <DailyJob settings={settings} repos={list} />
+        {repos.isError ? (
+          <QueryFailure
+            failure={repos.error.failure}
+            what="saved repositories"
+            onRetry={() => repos.refetch()}
           />
-        </div>
-        <Button
-          variant="outline"
-          className="self-start"
-          onClick={() => run.mutate()}
-          disabled={run.isPending}
-        >
-          Run it now
-        </Button>
-        {failure && <Failure failure={failure} />}
-        <ul className="divide-y">
-          {(repos?.repos ?? []).map((repo) => (
-            <RepoLine key={repo.id} repo={repo} />
-          ))}
-        </ul>
+        ) : repos.isPending ? (
+          <LineSkeleton what="saved repositories" />
+        ) : list.length === 0 ? (
+          <Blankslate title="No saved repositories">
+            Scan a folder or a GitHub repository and it shows up here.
+          </Blankslate>
+        ) : (
+          <ul className="divide-y">
+            {list.map((repo) => (
+              <RepoLine key={repo.id} repo={repo} />
+            ))}
+          </ul>
+        )}
       </div>
     </Section>
   );

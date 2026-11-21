@@ -10,16 +10,17 @@ export function usePatchSettings() {
   const api = useApi();
   return useApiMutation(
     (body: SettingsPatch) => api.patchSettings(body),
-    () => [k.settings, k.ai, k.apiKeys, k.doctor],
+    () => [k.settings, k.ai, k.apiKeys, k.doctor, k.daily],
   );
 }
 
-// DESIGN.md §11.3: keys are write-only; the value is passed straight through, never stored
+// DESIGN.md §11.3: keys are write-only; gcTime 0 drops the mutation (and the value) once reset
 export function useSetKey() {
   const api = useApi();
   return useApiMutation(
     ({ name, value }: { name: SettableKeyName; value: string }) => api.setKey(name, value),
     () => [k.apiKeys, k.ai],
+    { gcTime: 0 },
   );
 }
 

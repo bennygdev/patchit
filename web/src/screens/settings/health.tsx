@@ -1,42 +1,69 @@
 import type { Doctor } from "@patchit/core/api/doctor";
 import type { Settings } from "@patchit/core/api/settings";
-import { CheckCircle2, XCircle } from "lucide-react";
-import { useId } from "react";
-import { useInstallScanners, usePatchSettings, useRefreshThreatData } from "@/api/mutations-system";
+import { AlertTriangle } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useDoctor } from "@/api/queries";
-import { Failure, Field, Section } from "@/components/bits";
+import { Field, Section } from "@/components/bits";
 import { LineSkeleton, QueryFailure } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { ago, formatDate } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
+import { doctorPoll, REFRESH_WAIT_MS, waitingForRefresh } from "@/screens/settings/logic";
+import { ScannerList } from "@/screens/settings/scanner-list";
+import { ThreatData } from "@/screens/settings/threat-data";
 
-const scannerName = { "osv-scanner": "OSV-Scanner", betterleaks: "Betterleaks", zizmor: "zizmor" };
-const scannerState: Record<Doctor["scanners"][number]["state"], string> = {
-  ok: "Verified",
-  not_installed: "Not installed",
-  installing: "Installing…",
-  not_available: "No build for this platform",
-  changed: "Changed on disk: reinstall",
-  failed: "Install failed",
-};
-const threatState = {
-  fresh: "Fresh",
-  stale: "Out of date",
-  missing: "Not downloaded",
-  error: "Failed",
-};
+// DESIGN.md §12.5: unreadable files are moved aside, newer ones left alone; both are said plainly
+function FileProblems({ doctor }: { doctor: Doctor }) {
+  const newer = doctor.newerFiles ?? [];
+  if (doctor.corruptFiles.length === 0 && newer.length === 0) return null;
+  return (
+    <div className="flex gap-2 rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm">
+      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+      <ul className="flex min-w-0 flex-col gap-1 break-words">
+        {doctor.corruptFiles.map((c) => (
+          <li key={`${c.path}-${c.at}`}>
+            <span className="font-mono text-xs">{c.path}</span> couldn't be read (
+            {formatDateTime(c.at)})
+            {c.movedTo ? (
+              <>
+                ; it was moved to <span className="font-mono text-xs">{c.movedTo}</span>
+              </>
+            ) : (
+              "; it will be moved aside before patchit writes there"
+            )}
+            .
+          </li>
+        ))}
+        {newer.map((n) => (
+          <li key={n.path}>
+            <span className="font-mono text-xs">{n.path}</span> was written by a newer patchit
+            (schema {n.schema}). This version leaves it alone; update patchit to use it.
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
-// Settings: scanner health (doctor), database ages, and the offline switch (DESIGN.md §16.16)
+function keyStoreText(doctor: Doctor): string {
+  const { keyStore, mode } = doctor;
+  if (keyStore.backend === "keychain") {
+    return keyStore.available ? "This computer's keychain" : "No working keychain";
+  }
+  return mode === "docker"
+    ? "Environment variables, Docker secrets and memory (lost when the container stops)"
+    : "Environment variables and memory";
+}
+
+// Settings: scanner health (doctor), threat data, the data folder and the key store (§16.16)
 export function Health({ settings }: { settings: Settings }) {
-  const id = useId();
-  const doctor = useDoctor();
-  const refresh = useRefreshThreatData();
-  const install = useInstallScanners();
-  const patch = usePatchSettings();
-  const failure = (refresh.error ?? install.error ?? patch.error)?.failure ?? null;
+  const [refreshSince, setRefreshSince] = useState<number | null>(null);
+  const doctor = useDoctor((q) => doctorPoll(q.state.data, refreshSince, Date.now()));
   const d = doctor.data;
+  // A refresh that never lands stops showing as running after the wait
+  useEffect(() => {
+    if (refreshSince === null) return;
+    const timer = setTimeout(() => setRefreshSince(null), REFRESH_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [refreshSince]);
   if (doctor.isError) {
     return (
       <Section id="health" title="Scanners and data">
@@ -55,8 +82,6 @@ export function Health({ settings }: { settings: Settings }) {
       </Section>
     );
   }
-  const { kev, epss } = d.threat;
-
   return (
     <Section
       id="health"
@@ -64,106 +89,25 @@ export function Health({ settings }: { settings: Settings }) {
       description={`patchit ${d.version} · ${d.platform} · ${d.mode}`}
     >
       <div className="flex flex-col gap-5">
-        <ul className="divide-y rounded-lg border">
-          {d.scanners.map((s) => (
-            <li key={s.tool} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-              {s.state === "ok" ? (
-                <CheckCircle2 className="size-4 text-success" />
-              ) : (
-                <XCircle className="size-4 text-destructive" />
-              )}
-              <span className="flex-1 font-medium">{scannerName[s.tool]}</span>
-              <span className="font-mono text-xs text-muted-foreground">{s.version}</span>
-              <Badge variant={s.state === "ok" ? "secondary" : "destructive"}>
-                {scannerState[s.state]}
-              </Badge>
-            </li>
-          ))}
-          <li className="flex items-center gap-3 px-3 py-2.5 text-sm">
-            {d.git.found ? (
-              <CheckCircle2 className="size-4 text-success" />
-            ) : (
-              <XCircle className="size-4 text-muted-foreground" />
-            )}
-            <span className="flex-1 font-medium">git</span>
-            <span className="font-mono text-xs text-muted-foreground">
-              {d.git.version ?? "not found"}
-            </span>
-            <Badge variant="secondary">{d.git.found ? "Found" : "History scans off"}</Badge>
-          </li>
-        </ul>
-        <p className="text-xs text-muted-foreground">
-          Each scanner is a pinned release, checked by SHA-256 before every run.
-        </p>
-
-        <dl className="grid gap-3 sm:grid-cols-3">
-          <Field label={`CISA KEV · ${threatState[kev.state]}`}>
-            {kev.fetchedAt
-              ? `Catalogue ${kev.catalogVersion}, fetched ${ago(kev.fetchedAt)}`
-              : "None yet"}
-            {kev.error && <span className="block text-destructive">{kev.error}</span>}
-          </Field>
-          <Field label={`EPSS · ${threatState[epss.state]}`}>
-            {epss.scoreDate
-              ? `Scores of ${formatDate(epss.scoreDate)}, fetched ${epss.fetchedAt ? ago(epss.fetchedAt) : ""}`
-              : "None yet"}
-            {epss.error && <span className="block text-destructive">{epss.error}</span>}
-          </Field>
-          <Field label="OSV offline database">
-            {d.threat.osvOffline.downloadedAt
-              ? `Downloaded ${ago(d.threat.osvOffline.downloadedAt)}`
-              : "Not downloaded"}
-          </Field>
-        </dl>
-
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => refresh.mutate()}>
-            Refresh KEV and EPSS now
-          </Button>
-          {d.mode === "npx" && (
-            <Button variant="outline" onClick={() => install.mutate({ reinstall: true })}>
-              Reinstall scanners
-            </Button>
-          )}
-        </div>
-
-        {failure && <Failure failure={failure} />}
-
-        <div className="flex items-start justify-between gap-3 rounded-lg border p-3">
-          <div>
-            <Label htmlFor={`${id}-offline`}>Offline OSV mode</Label>
-            <p className="text-xs text-muted-foreground">
-              {settings.osv.mode === "online"
-                ? "Online: package names and versions, private ones included, go to OSV.dev during scans."
-                : "Offline: nothing about your project leaves this computer. Downloads about 210 MB a day for a JavaScript project."}
-            </p>
-          </div>
-          <Switch
-            id={`${id}-offline`}
-            checked={settings.osv.mode === "offline"}
-            onCheckedChange={(on) => patch.mutate({ osv: { mode: on ? "offline" : "online" } })}
-          />
-        </div>
-
+        <ScannerList doctor={d} />
+        <ThreatData
+          doctor={d}
+          settings={settings}
+          refreshing={waitingForRefresh(d, refreshSince, Date.now())}
+          onRefreshed={setRefreshSince}
+        />
         <dl className="grid gap-3 sm:grid-cols-2">
           <Field label="Data folder">
             <span className="font-mono text-xs break-all">{d.dataDir}</span>
           </Field>
           <Field label="Keys kept in">
-            {d.keyStore.backend === "keychain"
-              ? "This computer's keychain"
-              : "Environment variables and memory"}
+            {keyStoreText(d)}
+            {d.keyStore.message && (
+              <span className="block text-muted-foreground">{d.keyStore.message}</span>
+            )}
           </Field>
         </dl>
-        {d.corruptFiles.length > 0 && (
-          <ul className="text-sm text-destructive">
-            {d.corruptFiles.map((c) => (
-              <li key={c.path}>
-                {c.path} couldn't be read{c.movedTo ? `; moved to ${c.movedTo}` : ""}
-              </li>
-            ))}
-          </ul>
-        )}
+        <FileProblems doctor={d} />
       </div>
     </Section>
   );

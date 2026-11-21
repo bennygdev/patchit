@@ -1,3 +1,4 @@
+import type { DailyStatus, Doctor } from "@patchit/core/api/doctor";
 import type { DeviceFlowStatus } from "@patchit/core/api/github";
 import type { ScanSummary } from "@patchit/core/api/scans";
 import {
@@ -163,12 +164,13 @@ export function useApiKeys() {
   return useApiQuery(queryKeys.apiKeys, () => api.listKeys());
 }
 
-export function useDoctor() {
+// Settings polls while scanners install or threat data refreshes in the background
+export function useDoctor(refetchInterval: Extra<Doctor>["refetchInterval"] = false) {
   const api = useApi();
-  return useApiQuery(queryKeys.doctor, () => api.getDoctor());
+  return useApiQuery(queryKeys.doctor, () => api.getDoctor(), { refetchInterval });
 }
 
-export function useDaily() {
+export function useDaily(refetchInterval: Extra<DailyStatus>["refetchInterval"] = false) {
   const api = useApi();
-  return useApiQuery(queryKeys.daily, () => api.getDaily());
+  return useApiQuery(queryKeys.daily, () => api.getDaily(), { refetchInterval });
 }

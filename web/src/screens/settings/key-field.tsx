@@ -1,18 +1,22 @@
+import type { Doctor } from "@patchit/core/api/doctor";
 import type { KeyStatus, SettableKeyName } from "@patchit/core/api/keys";
 import { CheckCircle2, KeyRound } from "lucide-react";
 import { useId, useState } from "react";
+import type { ApiFailure } from "@/api/client";
 import { useDeleteKey, useSetKey } from "@/api/mutations-system";
 import { Failure } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+// DESIGN.md §11.1: where a key set outside patchit lives
 const envName: Record<SettableKeyName, string> = {
   anthropic: "PATCHIT_ANTHROPIC_API_KEY",
   openai: "PATCHIT_OPENAI_API_KEY",
   gemini: "PATCHIT_GEMINI_API_KEY",
   "openai-compatible": "PATCHIT_OPENAI_COMPATIBLE_API_KEY",
 };
+const secretFile = (name: SettableKeyName) => `/run/secrets/${envName[name].toLowerCase()}`;
 
 const sourceText = {
   keychain: "in this computer's keychain",
@@ -21,50 +25,80 @@ const sourceText = {
   secret_file: "from a Docker secret",
 } as const;
 
+function keptIn(keyStore: Doctor["keyStore"] | null, name: SettableKeyName): string {
+  if (keyStore?.backend === "env_and_memory") {
+    return `Kept in memory only, so it's lost when patchit stops. To keep it, set ${envName[name]} or a Docker secret. Never shown again.`;
+  }
+  return "Kept in your keychain, never in patchit's files, and never shown again.";
+}
+
+function KeySet({
+  name,
+  status,
+  onReplace,
+}: {
+  name: SettableKeyName;
+  status: KeyStatus;
+  onReplace: () => void;
+}) {
+  const deleteKey = useDeleteKey();
+  const external = status.source === "env" || status.source === "secret_file" || !status.writable;
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="flex flex-wrap items-center gap-2 text-sm">
+        <CheckCircle2 className="size-4 text-success" />
+        Key is set{status.source ? `, ${sourceText[status.source]}` : ""}
+        <span className="font-mono text-muted-foreground" aria-hidden>
+          ••••••••
+        </span>
+      </p>
+      {external ? (
+        <p className="text-xs break-words text-muted-foreground">
+          Managed outside patchit: set by{" "}
+          <code className="font-mono">
+            {status.source === "secret_file" ? secretFile(name) : envName[name]}
+          </code>
+          . Change or remove it there.
+        </p>
+      ) : (
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={onReplace}>
+            Replace
+          </Button>
+          <Button
+            variant="outline"
+            disabled={deleteKey.isPending}
+            onClick={() => deleteKey.mutate(name)}
+          >
+            Delete
+          </Button>
+        </div>
+      )}
+      {deleteKey.error && <Failure failure={deleteKey.error.failure} />}
+    </div>
+  );
+}
+
 // Keys are write-only (DESIGN.md §11.3): the field sends the value once, then forgets it
 export function KeyField({
   name,
   status,
+  keyStore,
+  optional = false,
 }: {
   name: SettableKeyName;
   status: KeyStatus | undefined;
+  keyStore: Doctor["keyStore"] | null;
+  optional?: boolean;
 }) {
   const id = useId();
   const [value, setValue] = useState("");
   const [replacing, setReplacing] = useState(false);
+  const [failure, setFailure] = useState<ApiFailure | null>(null);
   const setKey = useSetKey();
-  const deleteKey = useDeleteKey();
-  const failure = (setKey.error ?? deleteKey.error)?.failure ?? null;
-  const done = { onSuccess: () => setReplacing(false) };
 
   if (status?.set && !replacing) {
-    const external = status.source === "env" || status.source === "secret_file";
-    return (
-      <div className="flex flex-col gap-2">
-        <p className="flex flex-wrap items-center gap-2 text-sm">
-          <CheckCircle2 className="size-4 text-success" />
-          Key is set{status.source ? `, ${sourceText[status.source]}` : ""}
-          <span className="font-mono text-muted-foreground" aria-hidden>
-            ••••••••
-          </span>
-        </p>
-        {external ? (
-          <p className="text-xs text-muted-foreground">
-            Set by <code className="font-mono">{envName[name]}</code>. Change or remove it there.
-          </p>
-        ) : (
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setReplacing(true)}>
-              Replace
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => deleteKey.mutate(name, done)}>
-              Delete
-            </Button>
-          </div>
-        )}
-        {failure && <Failure failure={failure} />}
-      </div>
-    );
+    return <KeySet name={name} status={status} onReplace={() => setReplacing(true)} />;
   }
 
   return (
@@ -73,14 +107,25 @@ export function KeyField({
       onSubmit={(e) => {
         e.preventDefault();
         const trimmed = value.trim();
-        // The field is cleared at once, so the key isn't left in the page
+        // The field is cleared at once and the mutation reset after, so the key isn't kept
         setValue("");
-        if (trimmed) setKey.mutate({ name, value: trimmed }, done);
+        if (!trimmed) return;
+        setKey.mutate(
+          { name, value: trimmed },
+          {
+            onSuccess: () => {
+              setFailure(null);
+              setReplacing(false);
+            },
+            onError: (error) => setFailure(error.failure),
+            onSettled: () => setKey.reset(),
+          },
+        );
       }}
     >
       <Label htmlFor={id} className="flex items-center gap-1.5">
         <KeyRound className="size-4" />
-        API key
+        {optional ? "API key (optional)" : "API key"}
       </Label>
       <div className="flex gap-2">
         <Input
@@ -89,6 +134,7 @@ export function KeyField({
           value={value}
           onChange={(e) => setValue(e.target.value)}
           autoComplete="off"
+          spellCheck={false}
           placeholder="Paste the key"
         />
         <Button type="submit" disabled={!value.trim() || setKey.isPending}>
@@ -100,9 +146,10 @@ export function KeyField({
           </Button>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">
-        Kept in your keychain, never in patchit's files, and never shown again.
-      </p>
+      <p className="text-xs text-muted-foreground">{keptIn(keyStore, name)}</p>
+      {keyStore && !keyStore.available && keyStore.message && (
+        <p className="text-xs text-destructive">{keyStore.message}</p>
+      )}
       {failure && <Failure failure={failure} />}
     </form>
   );

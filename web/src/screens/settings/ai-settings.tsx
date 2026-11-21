@@ -1,18 +1,18 @@
+import type { ProviderInfo } from "@patchit/core/api/ai";
 import type { ProviderId } from "@patchit/core/api/common";
 import type { Settings } from "@patchit/core/api/settings";
 import { AlertTriangle } from "lucide-react";
 import { useId } from "react";
-import { useRevokeConsent } from "@/api/mutations-results";
 import { usePatchSettings } from "@/api/mutations-system";
-import { useApiKeys, useModels, useProviders } from "@/api/queries";
+import { useApiKeys, useDoctor, useProviders } from "@/api/queries";
 import { Failure, OutLink, Section } from "@/components/bits";
 import { Choice } from "@/components/choice";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { LineSkeleton, QueryFailure } from "@/components/states";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { formatDate } from "@/lib/format";
+import { AiEndpoint } from "@/screens/settings/ai-endpoint";
+import { AiSending } from "@/screens/settings/ai-sending";
 import { KeyField } from "@/screens/settings/key-field";
+import { ModelFields } from "@/screens/settings/model-fields";
 
 function DataUse() {
   return (
@@ -28,23 +28,35 @@ function DataUse() {
   );
 }
 
+// The chosen provider's data terms, from the server's providers list (DESIGN.md §10.1)
+function ProviderTerms({ info }: { info: ProviderInfo }) {
+  return (
+    <div className="rounded-lg border p-3 text-sm">
+      <p className="break-words">{info.notice}</p>
+      {info.termsUrl && (
+        <p className="mt-1">
+          <OutLink href={info.termsUrl}>{info.name}'s data terms</OutLink>
+        </p>
+      )}
+    </div>
+  );
+}
+
 // Settings, AI: nothing is picked until you pick it, so nothing can be sent (DESIGN.md §10.6)
 export function AiSettings({ settings }: { settings: Settings }) {
   const id = useId();
-  const providers = useProviders().data;
+  const providers = useProviders();
   const keys = useApiKeys().data;
-  const models = useModels(settings.ai.provider);
+  const keyStore = useDoctor().data?.keyStore ?? null;
   const patch = usePatchSettings();
-  const revoke = useRevokeConsent();
-  const failure = (patch.error ?? revoke.error)?.failure ?? null;
-
   const { ai } = settings;
-  const info = providers?.providers.find((p) => p.id === ai.provider);
+  const list = providers.data?.providers ?? [];
+  const info = list.find((p) => p.id === ai.provider);
   const keyName = info?.keyName ?? null;
-  const modelList = models.data?.models ?? [];
   const trains =
     (ai.provider === "gemini" && ai.geminiTier === "free") ||
     (ai.provider === "openai-compatible" && ai.customTrainsOnInput);
+  const send = (body: Parameters<typeof patch.mutate>[0]) => patch.mutate(body);
 
   return (
     <Section
@@ -53,92 +65,35 @@ export function AiSettings({ settings }: { settings: Settings }) {
       description="Optional. Uses your own key with the provider you choose."
     >
       <div className="flex flex-col gap-5">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-provider`}>Provider</Label>
-          <Choice<ProviderId>
-            id={`${id}-provider`}
-            label="AI provider"
-            value={ai.provider}
-            placeholder="Choose a provider"
-            options={(providers?.providers ?? []).map((p) => ({ value: p.id, label: p.name }))}
-            onChange={(provider) => patch.mutate({ ai: { provider } })}
+        {providers.isError ? (
+          <QueryFailure
+            failure={providers.error.failure}
+            what="the AI providers"
+            onRetry={() => providers.refetch()}
           />
-        </div>
-
-        {info && (
-          <div className="rounded-lg border p-3 text-sm">
-            <p>{info.notice}</p>
-            {info.termsUrl && (
-              <p className="mt-1">
-                <OutLink href={info.termsUrl}>{info.name}'s data terms</OutLink>
-              </p>
-            )}
-          </div>
-        )}
-
-        {ai.provider === "gemini" && (
+        ) : providers.isPending ? (
+          <LineSkeleton what="the AI providers" />
+        ) : (
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-tier`}>Your Gemini key's tier</Label>
-            <Choice
-              id={`${id}-tier`}
-              label="Gemini tier"
-              value={ai.geminiTier}
-              options={[
-                { value: "free", label: "Free tier: Google may train on what's sent" },
-                { value: "paid", label: "Paid tier: no training" },
-              ]}
-              onChange={(geminiTier) => patch.mutate({ ai: { geminiTier } })}
+            <Label htmlFor={`${id}-provider`}>Provider</Label>
+            <Choice<ProviderId>
+              id={`${id}-provider`}
+              label="AI provider"
+              value={ai.provider}
+              placeholder="Choose a provider"
+              options={list.map((p) => ({ value: p.id, label: p.name }))}
+              onChange={(provider) => send({ ai: { provider } })}
             />
-            <p className="text-xs text-muted-foreground">
-              patchit can't tell from the key, so it assumes free.
-            </p>
-          </div>
-        )}
-
-        {(ai.provider === "ollama" || ai.provider === "openai-compatible") && (
-          <form
-            className="flex flex-col gap-1.5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const value = new FormData(e.currentTarget).get("baseUrl");
-              if (typeof value === "string" && value.trim())
-                patch.mutate({ ai: { baseUrl: value.trim() } });
-            }}
-          >
-            <Label htmlFor={`${id}-url`}>Server URL</Label>
-            <div className="flex gap-2">
-              <Input
-                id={`${id}-url`}
-                name="baseUrl"
-                defaultValue={ai.baseUrl ?? ""}
-                className="font-mono"
-                spellCheck={false}
-              />
-              <Button type="submit" variant="outline">
-                Save
-              </Button>
-            </div>
-            {ai.provider === "openai-compatible" && (
+            {!ai.provider && (
               <p className="text-xs text-muted-foreground">
-                The key is tied to this URL: change the URL and you'll be asked for the key again.
+                Until you choose one, patchit sends nothing to any AI.
               </p>
             )}
-          </form>
-        )}
-
-        {ai.provider === "openai-compatible" && (
-          <div className="flex items-center justify-between gap-3">
-            <Label htmlFor={`${id}-trains`}>This server may train on what's sent</Label>
-            <Switch
-              id={`${id}-trains`}
-              checked={ai.customTrainsOnInput}
-              onCheckedChange={(customTrainsOnInput) =>
-                patch.mutate({ ai: { customTrainsOnInput } })
-              }
-            />
           </div>
         )}
 
+        {info && <ProviderTerms info={info} />}
+        <AiEndpoint ai={ai} patch={send} />
         {trains && (
           <p className="flex gap-2 rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
@@ -146,71 +101,19 @@ export function AiSettings({ settings }: { settings: Settings }) {
             no paths, no code.
           </p>
         )}
-
-        {keyName && <KeyField name={keyName} status={keys?.keys.find((k) => k.name === keyName)} />}
-
-        {ai.provider && (
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-model`}>Model</Label>
-            {modelList.length > 0 ? (
-              <Choice
-                id={`${id}-model`}
-                label="Model"
-                value={ai.model}
-                placeholder="Choose a model"
-                options={modelList.map((m) => ({ value: m.id, label: m.name }))}
-                onChange={(model) => patch.mutate({ ai: { model } })}
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {models.error ? models.error.failure.error.message : "Loading models…"}
-              </p>
-            )}
-          </div>
-        )}
-
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <Label htmlFor={`${id}-auto`}>Explain automatically</Label>
-            <p className="text-xs text-muted-foreground">
-              After each scan, explain up to {ai.maxUnitsPerScan} units of fix, highest rank first.
-            </p>
-          </div>
-          <Switch
-            id={`${id}-auto`}
-            checked={ai.autoExplain}
-            onCheckedChange={(autoExplain) => patch.mutate({ ai: { autoExplain } })}
+        {keyName && (
+          <KeyField
+            key={keyName}
+            name={keyName}
+            status={keys?.keys.find((k) => k.name === keyName)}
+            keyStore={keyStore}
+            optional={info?.needsKey === false}
           />
-        </div>
-
-        <div className="flex flex-col gap-2">
-          {ai.consents.length > 0 ? (
-            <ul className="text-sm text-muted-foreground">
-              {ai.consents.map((c) => (
-                <li key={`${c.provider}-${c.baseUrl}-${c.trainsOnInput}`}>
-                  You agreed to send to{" "}
-                  {providers?.providers.find((p) => p.id === c.provider)?.name ?? c.provider} (
-                  {c.baseUrl}) on {formatDate(c.grantedAt)}.
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              patchit will show you what it sends before the first time.
-            </p>
-          )}
-          <Button
-            variant="outline"
-            className="self-start"
-            disabled={ai.consents.length === 0}
-            onClick={() => revoke.mutate()}
-          >
-            Ask again before sending
-          </Button>
-        </div>
-
+        )}
+        {ai.provider && <ModelFields ai={ai} patch={send} />}
+        <AiSending ai={ai} providers={list} patch={send} />
+        {patch.error && <Failure failure={patch.error.failure} />}
         <DataUse />
-        {failure && <Failure failure={failure} />}
       </div>
     </Section>
   );
