@@ -1,0 +1,56 @@
+import type { InstallRequest } from "@patchit/core/api/doctor";
+import type { SettableKeyName } from "@patchit/core/api/keys";
+import type { SettingsPatch } from "@patchit/core/api/settings";
+import { useApiAction, useApiMutation } from "./mutation.ts";
+import { useApi } from "./provider.tsx";
+import { queryKeys as k } from "./query-keys.ts";
+
+// A provider or URL change moves the model list, the key status and the consent key
+export function usePatchSettings() {
+  const api = useApi();
+  return useApiMutation(
+    (body: SettingsPatch) => api.patchSettings(body),
+    () => [k.settings, k.ai, k.apiKeys, k.doctor],
+  );
+}
+
+// DESIGN.md §11.3: keys are write-only; the value is passed straight through, never stored
+export function useSetKey() {
+  const api = useApi();
+  return useApiMutation(
+    ({ name, value }: { name: SettableKeyName; value: string }) => api.setKey(name, value),
+    () => [k.apiKeys, k.ai],
+  );
+}
+
+export function useDeleteKey() {
+  const api = useApi();
+  return useApiMutation(
+    (name: SettableKeyName) => api.deleteKey(name),
+    () => [k.apiKeys, k.ai],
+  );
+}
+
+export function useInstallScanners() {
+  const api = useApi();
+  return useApiMutation(
+    (body: InstallRequest) => api.installScanners(body),
+    () => [k.doctor],
+  );
+}
+
+export function useRefreshThreatData() {
+  const api = useApi();
+  return useApiAction(
+    () => api.refreshThreatData(),
+    () => [k.doctor],
+  );
+}
+
+export function useRunDaily() {
+  const api = useApi();
+  return useApiAction(
+    () => api.runDaily(),
+    () => [k.daily, k.repos, k.scans, k.doctor],
+  );
+}

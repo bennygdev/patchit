@@ -1,11 +1,12 @@
 import type { LaneAction } from "@patchit/core/api/scans";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { ApiFailure, Done } from "@/api/client";
-import { setScenario } from "@/api/fake/scenario";
-import { useApi } from "@/api/provider";
-import { ErrorText, Failure, Loading, PageHeader, Section } from "@/components/bits";
+import { useCancelScan, useResumeAi, useStartScan, useStopAi } from "@/api/mutations-sources";
+import { usePatchSettings } from "@/api/mutations-system";
+import { usePrototype } from "@/api/provider";
+import { type Progress, useScanStream } from "@/api/use-scan-stream";
+import { ErrorText, Failure, PageHeader, Section } from "@/components/bits";
 import { ScanStatusText } from "@/components/signals";
+import { PageSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { bytes, formatDateTime } from "@/lib/format";
 import { go } from "@/lib/use-route";
@@ -13,7 +14,6 @@ import { ConsentDialog } from "@/screens/ai/consent-dialog";
 import { AiPassRow } from "@/screens/results/ai-pass-row";
 import { LaneRow } from "@/screens/results/lane-row";
 import { DataDates, RepoConfigs, Skipped } from "@/screens/results/scan-facts";
-import { type Progress, useScanStream } from "@/screens/results/use-scan-stream";
 
 const phaseText = {
   download: "Downloading",
@@ -37,37 +37,41 @@ function SourceLine({ progress }: { progress: Progress }) {
 
 // Screen 3: a row per lane plus the AI pass, live
 export function ScanRun({ scanId }: { scanId: string }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
-  const { scan, progress, open, reopen } = useScanStream(scanId);
+  const prototype = usePrototype();
+  const { scan, progress, state, reopen } = useScanStream(scanId);
   const [consentOpen, setConsentOpen] = useState(false);
-  const [failure, setFailure] = useState<ApiFailure | null>(null);
+  const cancel = useCancelScan();
+  const stopAi = useStopAi();
+  const resumeAi = useResumeAi();
+  const start = useStartScan();
+  const patchSettings = usePatchSettings();
+  const failure =
+    [cancel, stopAi, resumeAi, start, patchSettings].find((m) => m.error)?.error?.failure ?? null;
 
-  const act = useMutation({
-    mutationFn: (call: () => Promise<Done>) => call(),
-    onSuccess: (result) => {
-      if (!result.ok) setFailure(result.failure);
-      else reopen();
-      void queryClient.invalidateQueries();
-    },
-  });
-  const rescan = useMutation({
-    mutationFn: () =>
-      scan ? api.startScan(scan.repoId, { history: false, trigger: "user" }) : Promise.reject(),
-    onSuccess: (result) => {
-      if (!result.ok) return setFailure(result.failure);
-      go({ name: "scan", scanId: result.data.scanId });
-    },
-  });
-
-  if (!scan) return <Loading what="the scan" />;
+  if (!scan) {
+    if (state.kind === "failed") {
+      return (
+        <>
+          <PageHeader title="Scan" />
+          <QueryFailure failure={state.failure} what="this scan" onRetry={reopen} />
+        </>
+      );
+    }
+    return <PageSkeleton what="the scan" />;
+  }
   const running = scan.status === "queued" || scan.status === "running";
+  const rescan = () =>
+    start.mutate(
+      { repoId: scan.repoId, body: { history: false, trigger: "user" } },
+      { onSuccess: ({ scanId: next }) => go({ name: "scan", scanId: next }) },
+    );
+  const afterward = { onSuccess: reopen };
 
-  // In the prototype, a lane's action fixes the cause and scans again
+  // A lane's action fixes its cause, then scans again; the prototype makes that next scan clean
   const laneAction = (action: LaneAction) => {
-    if (action === "switch_online") void api.patchSettings({ osv: { mode: "online" } });
-    setScenario({ scan: "clean" });
-    rescan.mutate();
+    if (action === "switch_online") patchSettings.mutate({ osv: { mode: "online" } });
+    prototype?.fixLane();
+    rescan();
   };
 
   return (
@@ -91,7 +95,7 @@ export function ScanRun({ scanId }: { scanId: string }) {
         actions={
           <>
             {running && (
-              <Button variant="outline" onClick={() => act.mutate(() => api.cancelScan(scan.id))}>
+              <Button variant="outline" onClick={() => cancel.mutate(scan.id, afterward)}>
                 Cancel scan
               </Button>
             )}
@@ -103,7 +107,7 @@ export function ScanRun({ scanId }: { scanId: string }) {
               </Button>
             )}
             {(scan.status === "failed" || scan.status === "cancelled") && (
-              <Button onClick={() => rescan.mutate()}>Scan again</Button>
+              <Button onClick={rescan}>Scan again</Button>
             )}
           </>
         }
@@ -123,13 +127,16 @@ export function ScanRun({ scanId }: { scanId: string }) {
               <AiPassRow
                 ai={scan.ai}
                 onReview={() => setConsentOpen(true)}
-                onStop={() => act.mutate(() => api.stopAi(scan.id))}
-                onResume={() => act.mutate(() => api.resumeAi(scan.id, 50))}
+                onStop={() => stopAi.mutate(scan.id, afterward)}
+                onResume={() => resumeAi.mutate({ scanId: scan.id, extraUnits: 50 }, afterward)}
               />
             )}
           </ul>
           {failure && <Failure failure={failure} />}
-          {!open && running && <p className="text-sm text-muted-foreground">Reconnecting…</p>}
+          {state.kind === "reconnecting" && running && (
+            <p className="text-sm text-muted-foreground">Reconnecting…</p>
+          )}
+          {state.kind === "failed" && <Failure failure={state.failure} />}
         </Section>
         <DataDates data={scan.data} />
         <RepoConfigs configs={scan.repoConfigs} />

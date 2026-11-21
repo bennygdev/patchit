@@ -1,9 +1,11 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Play, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
-import { dataOf, useApi } from "@/api/provider";
-import { Blankslate, Loading, PageHeader } from "@/components/bits";
+import { useSetBaseline } from "@/api/mutations-results";
+import { useStartScan } from "@/api/mutations-sources";
+import { useFindings, useRepo } from "@/api/queries";
+import { Blankslate, Failure, PageHeader } from "@/components/bits";
 import { ExportMenu } from "@/components/export-menu";
+import { PageSkeleton, QueryFailure } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -45,40 +47,62 @@ const emptyText: Record<Tab, string> = {
 
 // Screen 4: every finding of the latest scan, ranked, in four tabs
 export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint: string | null }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
-  const list = useQuery({
-    queryKey: ["findings", repoId],
-    queryFn: () => api.listFindings(repoId, "latest"),
-  });
-  const repo = dataOf(
-    useQuery({ queryKey: ["repo", repoId], queryFn: () => api.getRepo(repoId) }).data,
-  )?.repo;
+  const list = useFindings(repoId);
+  const repoQuery = useRepo(repoId);
+  const repo = repoQuery.data?.repo;
+  const startScan = useStartScan();
+  const setBaseline = useSetBaseline();
   const [tab, setTab] = useState<Tab>("open");
   const [filters, setFilters] = useState<Filters>(noFilters);
   const [grouping, setGrouping] = useState<Grouping>("ranked");
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const data = dataOf(list.data);
+  const data = list.data;
   const shown = useMemo(
     () => (data ? inTab(data.findings, tab, filters) : []),
     [data, tab, filters],
   );
   const groups = useMemo(() => group(shown, data?.units ?? [], grouping), [shown, data, grouping]);
 
-  if (!list.data) return <Loading what="findings" />;
-  if (!list.data.ok) {
+  const scanNow = () =>
+    startScan.mutate(
+      { repoId, body: { history: false, trigger: "user" } },
+      { onSuccess: ({ scanId }) => go({ name: "scan", scanId }) },
+    );
+
+  if (list.isPending || repoQuery.isPending) return <PageSkeleton what="findings" rows={5} />;
+  if (repo && repo.lastScan === null) {
     return (
-      <Blankslate
-        title="No results yet"
-        action={<Button onClick={() => go({ name: "repos" })}>Back to repositories</Button>}
-      >
-        {list.data.failure.error.message}
-      </Blankslate>
+      <>
+        <PageHeader title={repo.label} />
+        <Blankslate
+          title="Not scanned yet"
+          action={
+            repo.kind === "upload" ? undefined : (
+              <Button onClick={scanNow} disabled={startScan.isPending}>
+                <Play />
+                Scan now
+              </Button>
+            )
+          }
+        >
+          Scan it to see what patchit finds.
+        </Blankslate>
+        {startScan.error && <Failure failure={startScan.error.failure} />}
+      </>
+    );
+  }
+  if (list.isError) {
+    return (
+      <>
+        <PageHeader title={repo?.label ?? "Findings"} />
+        <QueryFailure failure={list.error.failure} what="findings" onRetry={() => list.refetch()} />
+      </>
     );
   }
   if (!data) return null;
 
+  const actionError = startScan.error ?? setBaseline.error;
   const counts = tabCounts(data.findings);
   const sinceLabel = data.baseline?.isFirstScan ? "since first scan" : "since the baseline";
   const filtered = activeFilterCount(filters) > 0;
@@ -109,14 +133,9 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
             >
               Scan details
             </Button>
-            <ExportMenu repoId={repoId} label={repo?.label ?? data.scan.source.label} />
+            <ExportMenu repoId={repoId} />
             {repo?.kind !== "upload" && (
-              <Button
-                onClick={async () => {
-                  const r = await api.startScan(repoId, { history: false, trigger: "user" });
-                  if (r.ok) go({ name: "scan", scanId: r.data.scanId });
-                }}
-              >
+              <Button onClick={scanNow} disabled={startScan.isPending}>
                 <Play />
                 Scan now
               </Button>
@@ -159,15 +178,18 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
             variant="link"
             size="xs"
             className="h-auto p-0"
-            onClick={async () => {
-              await api.setBaseline(repoId, data.scan.id);
-              void queryClient.invalidateQueries();
-            }}
+            onClick={() => setBaseline.mutate({ repoId, scanId: data.scan.id })}
           >
             Count from this scan instead
           </Button>
         )}
       </p>
+
+      {actionError && (
+        <div className="mb-3">
+          <Failure failure={actionError.failure} />
+        </div>
+      )}
 
       <FindingsToolbar
         filters={filters}

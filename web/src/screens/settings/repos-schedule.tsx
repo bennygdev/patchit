@@ -1,10 +1,10 @@
 import type { RepoSummary } from "@patchit/core/api/repos";
 import type { Settings } from "@patchit/core/api/settings";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import type { Done } from "@/api/client";
-import { dataOf, useApi } from "@/api/provider";
-import { Section } from "@/components/bits";
+import { useForgetRepo, usePatchRepo } from "@/api/mutations-sources";
+import { usePatchSettings, useRunDaily } from "@/api/mutations-system";
+import { useDaily, useRepos, useStats } from "@/api/queries";
+import { Failure, Section } from "@/components/bits";
 import { ExportMenu } from "@/components/export-menu";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,13 +19,13 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { formatDateTime } from "@/lib/format";
 
-function RepoLine({ repo, act }: { repo: RepoSummary; act: (call: () => Promise<Done>) => void }) {
-  const api = useApi();
+function RepoLine({ repo }: { repo: RepoSummary }) {
   const id = useId();
   const [confirm, setConfirm] = useState(false);
-  const stats = dataOf(
-    useQuery({ queryKey: ["stats", repo.id], queryFn: () => api.getStats(repo.id) }).data,
-  );
+  const stats = useStats(repo.id).data;
+  const patch = usePatchRepo();
+  const forget = useForgetRepo();
+  const failure = (patch.error ?? forget.error)?.failure ?? null;
   const median = stats?.timeToFix.medianDays;
   return (
     <li className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center">
@@ -46,16 +46,13 @@ function RepoLine({ repo, act }: { repo: RepoSummary; act: (call: () => Promise<
               id={id}
               checked={repo.dailyRescan}
               onCheckedChange={(dailyRescan) =>
-                act(async () => {
-                  const r = await api.patchRepo(repo.id, { dailyRescan });
-                  return r.ok ? { ok: true, data: null } : r;
-                })
+                patch.mutate({ repoId: repo.id, body: { dailyRescan } })
               }
             />
             Daily
           </label>
         )}
-        <ExportMenu repoId={repo.id} label={repo.label} />
+        <ExportMenu repoId={repo.id} />
         <Button variant="ghost" className="text-destructive" onClick={() => setConfirm(true)}>
           Forget
         </Button>
@@ -73,27 +70,29 @@ function RepoLine({ repo, act }: { repo: RepoSummary; act: (call: () => Promise<
             <Button variant="outline" onClick={() => setConfirm(false)}>
               Keep it
             </Button>
-            <Button variant="destructive" onClick={() => act(() => api.forgetRepo(repo.id))}>
+            <Button
+              variant="destructive"
+              disabled={forget.isPending}
+              onClick={() => forget.mutate(repo.id, { onSuccess: () => setConfirm(false) })}
+            >
               Forget this repository
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {failure && <Failure failure={failure} />}
     </li>
   );
 }
 
 // Settings: saved repositories, the daily re-scan, and export (DESIGN.md §14, §15)
 export function ReposSchedule({ settings }: { settings: Settings }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
   const id = useId();
-  const repos = dataOf(useQuery({ queryKey: ["repos"], queryFn: () => api.listRepos() }).data);
-  const daily = dataOf(useQuery({ queryKey: ["daily"], queryFn: () => api.getDaily() }).data);
-  const act = useMutation({
-    mutationFn: (call: () => Promise<Done | unknown>) => call(),
-    onSuccess: () => void queryClient.invalidateQueries(),
-  });
+  const repos = useRepos().data;
+  const daily = useDaily().data;
+  const patch = usePatchSettings();
+  const run = useRunDaily();
+  const failure = (patch.error ?? run.error)?.failure ?? null;
   return (
     <Section id="repos" title="Saved repositories and schedule">
       <div className="flex flex-col gap-4">
@@ -110,21 +109,21 @@ export function ReposSchedule({ settings }: { settings: Settings }) {
           <Switch
             id={`${id}-daily`}
             checked={settings.daily.enabled}
-            onCheckedChange={(enabled) =>
-              act.mutate(() => api.patchSettings({ daily: { enabled } }))
-            }
+            onCheckedChange={(enabled) => patch.mutate({ daily: { enabled } })}
           />
         </div>
         <Button
           variant="outline"
           className="self-start"
-          onClick={() => act.mutate(() => api.runDaily())}
+          onClick={() => run.mutate()}
+          disabled={run.isPending}
         >
           Run it now
         </Button>
+        {failure && <Failure failure={failure} />}
         <ul className="divide-y">
           {(repos?.repos ?? []).map((repo) => (
-            <RepoLine key={repo.id} repo={repo} act={(call) => act.mutate(call)} />
+            <RepoLine key={repo.id} repo={repo} />
           ))}
         </ul>
       </div>

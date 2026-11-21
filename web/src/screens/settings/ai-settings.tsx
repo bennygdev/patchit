@@ -1,10 +1,10 @@
 import type { ProviderId } from "@patchit/core/api/common";
-import type { Settings, SettingsPatch } from "@patchit/core/api/settings";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Settings } from "@patchit/core/api/settings";
 import { AlertTriangle } from "lucide-react";
-import { useId, useState } from "react";
-import type { ApiFailure } from "@/api/client";
-import { dataOf, useApi } from "@/api/provider";
+import { useId } from "react";
+import { useRevokeConsent } from "@/api/mutations-results";
+import { usePatchSettings } from "@/api/mutations-system";
+import { useApiKeys, useModels, useProviders } from "@/api/queries";
 import { Failure, OutLink, Section } from "@/components/bits";
 import { Choice } from "@/components/choice";
 import { Button } from "@/components/ui/button";
@@ -30,36 +30,18 @@ function DataUse() {
 
 // Settings, AI: nothing is picked until you pick it, so nothing can be sent (DESIGN.md §10.6)
 export function AiSettings({ settings }: { settings: Settings }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
   const id = useId();
-  const [failure, setFailure] = useState<ApiFailure | null>(null);
-  const providers = dataOf(
-    useQuery({ queryKey: ["providers"], queryFn: () => api.listProviders() }).data,
-  );
-  const keys = dataOf(useQuery({ queryKey: ["keys"], queryFn: () => api.listKeys() }).data);
-  const models = useQuery({
-    queryKey: ["models", settings.ai.provider, keys],
-    queryFn: () => api.listModels(),
-    enabled: settings.ai.provider !== null,
-  });
-  const patch = useMutation({
-    mutationFn: (body: SettingsPatch) => api.patchSettings(body),
-    onSuccess: (result) => {
-      if (!result.ok) return setFailure(result.failure);
-      setFailure(null);
-      void queryClient.invalidateQueries();
-    },
-  });
-  const revoke = useMutation({
-    mutationFn: () => api.revokeConsent(),
-    onSuccess: () => void queryClient.invalidateQueries(),
-  });
+  const providers = useProviders().data;
+  const keys = useApiKeys().data;
+  const models = useModels(settings.ai.provider);
+  const patch = usePatchSettings();
+  const revoke = useRevokeConsent();
+  const failure = (patch.error ?? revoke.error)?.failure ?? null;
 
   const { ai } = settings;
   const info = providers?.providers.find((p) => p.id === ai.provider);
   const keyName = info?.keyName ?? null;
-  const modelList = dataOf(models.data)?.models ?? [];
+  const modelList = models.data?.models ?? [];
   const trains =
     (ai.provider === "gemini" && ai.geminiTier === "free") ||
     (ai.provider === "openai-compatible" && ai.customTrainsOnInput);
@@ -181,9 +163,7 @@ export function AiSettings({ settings }: { settings: Settings }) {
               />
             ) : (
               <p className="text-sm text-muted-foreground">
-                {models.data && !models.data.ok
-                  ? models.data.failure.error.message
-                  : "Loading models…"}
+                {models.error ? models.error.failure.error.message : "Loading models…"}
               </p>
             )}
           </div>

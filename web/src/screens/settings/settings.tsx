@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
-import { dataOf, useApi } from "@/api/provider";
-import { Failure, Loading, OutLink, PageHeader, Section } from "@/components/bits";
+import { useDisconnectGithub } from "@/api/mutations-sources";
+import { useGithub, useSettings } from "@/api/queries";
+import { Failure, OutLink, PageHeader, Section } from "@/components/bits";
+import { PageSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import { go } from "@/lib/use-route";
@@ -10,13 +11,16 @@ import { Health } from "@/screens/settings/health";
 import { ReposSchedule } from "@/screens/settings/repos-schedule";
 
 function GithubSettings() {
-  const api = useApi();
-  const queryClient = useQueryClient();
-  const github = dataOf(useQuery({ queryKey: ["github"], queryFn: () => api.getGithub() }).data);
-  const disconnect = useMutation({
-    mutationFn: () => api.disconnectGithub(),
-    onSuccess: () => void queryClient.invalidateQueries(),
-  });
+  const query = useGithub();
+  const disconnect = useDisconnectGithub();
+  const github = query.data;
+  if (query.isError) {
+    return (
+      <Section id="github" title="GitHub">
+        <QueryFailure failure={query.error.failure} what="the GitHub connection" />
+      </Section>
+    );
+  }
   if (!github) return null;
   return (
     <Section id="github" title="GitHub">
@@ -42,6 +46,7 @@ function GithubSettings() {
               Disconnect
             </Button>
           </div>
+          {disconnect.error && <Failure failure={disconnect.error.failure} />}
           <p className="text-xs text-muted-foreground">
             Disconnect deletes the token here. To revoke it at GitHub too, use{" "}
             <OutLink href={github.revokeUrl}>GitHub's authorised apps</OutLink>.
@@ -56,11 +61,21 @@ function GithubSettings() {
 
 // Screen 6: AI, scanner health and data, saved repositories and schedule, GitHub
 export function Settings() {
-  const api = useApi();
-  const settings = useQuery({ queryKey: ["settings"], queryFn: () => api.getSettings() });
-  if (!settings.data) return <Loading what="settings" />;
-  if (!settings.data.ok) return <Failure failure={settings.data.failure} />;
-  const value = settings.data.data;
+  const settings = useSettings();
+  if (settings.isPending) return <PageSkeleton what="settings" rows={4} />;
+  if (settings.isError) {
+    return (
+      <>
+        <PageHeader title="Settings" />
+        <QueryFailure
+          failure={settings.error.failure}
+          what="settings"
+          onRetry={() => settings.refetch()}
+        />
+      </>
+    );
+  }
+  const value = settings.data;
   return (
     <>
       <PageHeader

@@ -1,8 +1,7 @@
-import type { ScanSummary } from "@patchit/core/api/scans";
-import { useQuery } from "@tanstack/react-query";
-import { useApi } from "@/api/provider";
-import { Blankslate, Failure, Loading, PageHeader } from "@/components/bits";
+import { useAllScans } from "@/api/queries";
+import { Blankslate, PageHeader } from "@/components/bits";
 import { ScanStatusText } from "@/components/signals";
+import { PageSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import { href } from "@/lib/nav";
@@ -12,23 +11,18 @@ const triggerText = { user: "You", verify: "Rescan to verify", daily: "Daily" } 
 
 // Every scan of every saved repository, newest first: the scan history
 export function ScanList() {
-  const api = useApi();
-  const scans = useQuery({
-    queryKey: ["scans", "all"],
-    queryFn: async () => {
-      const repos = await api.listRepos();
-      if (!repos.ok) return repos;
-      const lists = await Promise.all(repos.data.repos.map((r) => api.listScans(r.id)));
-      const all: ScanSummary[] = lists.flatMap((l) => (l.ok ? l.data.scans : []));
-      all.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-      return { ok: true as const, data: all };
-    },
-    refetchInterval: 3000,
-  });
+  const scans = useAllScans(3000);
 
-  if (!scans.data) return <Loading what="scans" />;
-  if (!scans.data.ok) return <Failure failure={scans.data.failure} />;
-  const list = scans.data.data;
+  if (scans.isPending) return <PageSkeleton what="scans" />;
+  if (scans.isError) {
+    return (
+      <>
+        <PageHeader title="Scans" />
+        <QueryFailure failure={scans.error.failure} what="scans" onRetry={() => scans.refetch()} />
+      </>
+    );
+  }
+  const list = scans.data;
 
   return (
     <>

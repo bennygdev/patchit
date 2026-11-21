@@ -1,9 +1,7 @@
 import type { KeyStatus, SettableKeyName } from "@patchit/core/api/keys";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, KeyRound } from "lucide-react";
 import { useId, useState } from "react";
-import type { ApiFailure, Done } from "@/api/client";
-import { useApi } from "@/api/provider";
+import { useDeleteKey, useSetKey } from "@/api/mutations-system";
 import { Failure } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,22 +29,13 @@ export function KeyField({
   name: SettableKeyName;
   status: KeyStatus | undefined;
 }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
   const id = useId();
   const [value, setValue] = useState("");
   const [replacing, setReplacing] = useState(false);
-  const [failure, setFailure] = useState<ApiFailure | null>(null);
-  const run = useMutation({
-    mutationFn: (call: () => Promise<Done>) => call(),
-    onSuccess: (result) => {
-      setValue("");
-      if (!result.ok) return setFailure(result.failure);
-      setFailure(null);
-      setReplacing(false);
-      void queryClient.invalidateQueries();
-    },
-  });
+  const setKey = useSetKey();
+  const deleteKey = useDeleteKey();
+  const failure = (setKey.error ?? deleteKey.error)?.failure ?? null;
+  const done = { onSuccess: () => setReplacing(false) };
 
   if (status?.set && !replacing) {
     const external = status.source === "env" || status.source === "secret_file";
@@ -68,11 +57,7 @@ export function KeyField({
             <Button variant="outline" size="sm" onClick={() => setReplacing(true)}>
               Replace
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => run.mutate(() => api.deleteKey(name))}
-            >
+            <Button variant="outline" size="sm" onClick={() => deleteKey.mutate(name, done)}>
               Delete
             </Button>
           </div>
@@ -88,7 +73,9 @@ export function KeyField({
       onSubmit={(e) => {
         e.preventDefault();
         const trimmed = value.trim();
-        if (trimmed) run.mutate(() => api.setKey(name, trimmed));
+        // The field is cleared at once, so the key isn't left in the page
+        setValue("");
+        if (trimmed) setKey.mutate({ name, value: trimmed }, done);
       }}
     >
       <Label htmlFor={id} className="flex items-center gap-1.5">
@@ -104,7 +91,7 @@ export function KeyField({
           autoComplete="off"
           placeholder="Paste the key"
         />
-        <Button type="submit" disabled={!value.trim() || run.isPending}>
+        <Button type="submit" disabled={!value.trim() || setKey.isPending}>
           Set
         </Button>
         {replacing && (

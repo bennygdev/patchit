@@ -1,13 +1,10 @@
 import type { DeviceFlowStart, DeviceFlowStatus } from "@patchit/core/api/github";
-import { useQuery } from "@tanstack/react-query";
 import { Ban, Clock, ExternalLink, Loader2, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useApi } from "@/api/provider";
+import { useDeviceFlow } from "@/api/queries";
 import { CopyButton } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { countdown } from "@/lib/format";
-
-const POLL_MS = 2000;
 
 const ended: Record<
   Exclude<DeviceFlowStatus["state"], "pending" | "connected">,
@@ -57,16 +54,8 @@ export function DeviceCode({
   onRestart: () => void;
   onConnected: () => void;
 }) {
-  const api = useApi();
-  const status = useQuery({
-    queryKey: ["device", flow.flowId],
-    queryFn: () => api.getDeviceFlow(flow.flowId),
-    refetchInterval: (query) => {
-      const data = query.state.data;
-      return data?.ok && data.data.state !== "pending" ? false : POLL_MS;
-    },
-  });
-  const state = status.data?.ok ? status.data.data : null;
+  const status = useDeviceFlow(flow.flowId);
+  const state = status.data ?? null;
   const pending = !state || state.state === "pending";
   const now = useNow(pending);
   const left = new Date(flow.expiresAt).getTime() - now;

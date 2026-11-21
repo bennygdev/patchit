@@ -1,6 +1,6 @@
 import { Download } from "lucide-react";
-import { useState } from "react";
-import { useApi } from "@/api/provider";
+import { useExportFile } from "@/api/mutations-sources";
+import { Failure } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -9,27 +9,27 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const slug = (label: string) =>
-  label
-    .replace(/[^A-Za-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .toLowerCase();
+function save(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
-// JSON and SARIF files (DESIGN.md §15); the prototype names the file it would download
-export function ExportMenu({ repoId, label }: { repoId: string; label: string }) {
-  const api = useApi();
-  const [note, setNote] = useState<string | null>(null);
-  const pick = (format: "json" | "sarif") => {
-    const url = api.exportUrl(repoId, { format, scan: "latest" });
-    const date = new Date().toISOString().slice(0, 10);
-    setNote(
-      `Prototype: patchit would download patchit-${slug(label)}-${date}.${format} from ${url}`,
+// JSON and SARIF files (DESIGN.md §15), fetched first so a failure shows here, not as a file
+export function ExportMenu({ repoId }: { repoId: string }) {
+  const exportFile = useExportFile();
+  const pick = (format: "json" | "sarif") =>
+    exportFile.mutate(
+      { repoId, query: { format, scan: "latest" } },
+      { onSuccess: ({ name, blob }) => save(name, blob) },
     );
-  };
   return (
     <div className="flex flex-col items-end gap-1">
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="outline" />}>
+        <DropdownMenuTrigger render={<Button variant="outline" disabled={exportFile.isPending} />}>
           <Download />
           Export
         </DropdownMenuTrigger>
@@ -42,8 +42,10 @@ export function ExportMenu({ repoId, label }: { repoId: string; label: string })
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {note && (
-        <p className="max-w-xs text-right text-xs break-all text-muted-foreground">{note}</p>
+      {exportFile.error && (
+        <div className="max-w-xs text-right">
+          <Failure failure={exportFile.error.failure} />
+        </div>
       )}
     </div>
   );

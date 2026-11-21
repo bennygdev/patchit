@@ -1,9 +1,9 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
-import type { ApiFailure } from "@/api/client";
-import { dataOf, useApi } from "@/api/provider";
-import { CodeBlock, Failure, Field, Loading, OutLink } from "@/components/bits";
+import { useGrantConsent } from "@/api/mutations-results";
+import { usePreview, useProviders } from "@/api/queries";
+import { CodeBlock, Failure, Field, OutLink } from "@/components/bits";
+import { LineSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,29 +28,26 @@ export function ConsentDialog({
   onOpenChange: (open: boolean) => void;
   onAgreed: () => void;
 }) {
-  const api = useApi();
-  const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [showSystem, setShowSystem] = useState(false);
-  const preview = useQuery({
-    queryKey: ["preview", repoId, unitId],
-    queryFn: () => api.previewAi({ repoId, unitId }),
-    enabled: open,
-  });
-  const providers = useQuery({ queryKey: ["providers"], queryFn: () => api.listProviders() });
-  const agree = useMutation({
-    mutationFn: async () => {
-      if (!preview.data?.ok) return null;
-      const { provider, baseUrl, trainsOnInput } = preview.data.data;
-      return api.grantConsent({ provider, baseUrl, trainsOnInput });
-    },
-    onSuccess: (result) => {
-      if (result && !result.ok) return setFailure(result.failure);
-      onOpenChange(false);
-      onAgreed();
-    },
-  });
-  const data = preview.data?.ok ? preview.data.data : null;
-  const info = dataOf(providers.data)?.providers.find((p) => p.id === data?.provider);
+  const preview = usePreview(repoId, unitId, open);
+  const providers = useProviders();
+  const grant = useGrantConsent();
+  const data = preview.data ?? null;
+  const info = providers.data?.providers.find((p) => p.id === data?.provider);
+  // The consent key is exactly what the preview showed (DESIGN.md §10.6)
+  const agree = () => {
+    if (!data) return;
+    const { provider, baseUrl, trainsOnInput } = data;
+    grant.mutate(
+      { provider, baseUrl, trainsOnInput },
+      {
+        onSuccess: () => {
+          onOpenChange(false);
+          onAgreed();
+        },
+      },
+    );
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -62,8 +59,14 @@ export function ConsentDialog({
             are built the same way.
           </DialogDescription>
         </DialogHeader>
-        {!preview.data && <Loading what="the preview" />}
-        {preview.data && !preview.data.ok && <Failure failure={preview.data.failure} />}
+        {preview.isPending && <LineSkeleton what="the preview" />}
+        {preview.isError && (
+          <QueryFailure
+            failure={preview.error.failure}
+            what="the preview"
+            onRetry={() => preview.refetch()}
+          />
+        )}
         {data && (
           <div className="flex min-w-0 flex-col gap-4">
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -108,14 +111,14 @@ export function ConsentDialog({
               </Button>
               {showSystem && <CodeBlock text={data.system} label="The system prompt" />}
             </div>
-            {failure && <Failure failure={failure} />}
+            {grant.error && <Failure failure={grant.error.failure} />}
           </div>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Not now
           </Button>
-          <Button onClick={() => agree.mutate()} disabled={!data || agree.isPending}>
+          <Button onClick={agree} disabled={!data || grant.isPending}>
             Agree and send
           </Button>
         </DialogFooter>

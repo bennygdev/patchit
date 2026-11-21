@@ -20,7 +20,7 @@ type SourceMethods = Pick<
   | "patchRepo"
   | "forgetRepo"
   | "getStats"
-  | "exportUrl"
+  | "exportFile"
   | "uploadFolder"
   | "getGithub"
   | "startDeviceFlow"
@@ -127,14 +127,27 @@ export function sourcesApi(ctx: FakeContext, startScan: ApiClient["startScan"]):
       return ctx.reply({ points: [], timeToFix: { medianDays: null, count: 0 } });
     },
 
-    exportUrl: (repoId, query) =>
-      `/api/repos/${encodeURIComponent(repoId)}/export?format=${query.format}&scan=${encodeURIComponent(query.scan)}`,
+    // A small stand-in file, so the prototype downloads something it can name
+    exportFile(repoId, query) {
+      const repo = store.repos.find((r) => r.id === repoId);
+      if (!repo) return ctx.fail(404, "not_found", "That repository isn't saved.");
+      const date = new Date().toISOString().slice(0, 10);
+      const slug = repo.label
+        .replace(/[^A-Za-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .toLowerCase();
+      const text = JSON.stringify({ prototype: true, format: query.format, repo: repo.label });
+      const blob = new Blob([text], { type: "application/json" });
+      return ctx.reply({ name: `patchit-${slug}-${date}.${query.format}`, blob });
+    },
 
     // Batches as DESIGN.md §6.2 sends them; the fake only counts
-    async uploadFolder(label, files, onProgress) {
+    async uploadFolder({ label, files }, onProgress) {
       for (let sent = 0; sent < files.length; sent += 40) {
         await new Promise((resolve) => setTimeout(resolve, ctx.options.tickMs));
-        onProgress(Math.min(files.length, sent + 40));
+        const sentFiles = Math.min(files.length, sent + 40);
+        const sentBytes = files.slice(0, sentFiles).reduce((sum, f) => sum + f.bytes, 0);
+        onProgress({ sentFiles, sentBytes, skipped: [] });
       }
       const repo = newRepo({ kind: "upload", label, github: null, local: null });
       store.repos.push(repo);

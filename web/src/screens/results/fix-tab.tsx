@@ -1,10 +1,9 @@
 import type { FindingDetail, Target } from "@patchit/core/api/findings";
-import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Download, RotateCw } from "lucide-react";
-import { useState } from "react";
-import type { ApiFailure } from "@/api/client";
-import { useApi } from "@/api/provider";
-import { CodeBlock, CopyButton, Failure, Loading } from "@/components/bits";
+import { useStartScan } from "@/api/mutations-sources";
+import { usePrompt } from "@/api/queries";
+import { CodeBlock, CopyButton, Failure } from "@/components/bits";
+import { LineSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { plural } from "@/lib/format";
 import { go } from "@/lib/use-route";
@@ -75,21 +74,14 @@ function download(name: string, text: string) {
 
 // Finding detail, Fix tab: the unit's target, its prompt, and Rescan to verify
 export function FixTab({ f, repoId }: { f: FindingDetail; repoId: string }) {
-  const api = useApi();
-  const [failure, setFailure] = useState<ApiFailure | null>(null);
   const open = f.unit.rank !== null;
-  const prompt = useQuery({
-    queryKey: ["prompt", repoId, f.unit.unitId],
-    queryFn: () => api.getPrompt(repoId, f.unit.unitId),
-    enabled: open,
-  });
-  const verify = useMutation({
-    mutationFn: () => api.startScan(repoId, { history: false, trigger: "verify" }),
-    onSuccess: (result) => {
-      if (!result.ok) return setFailure(result.failure);
-      go({ name: "scan", scanId: result.data.scanId });
-    },
-  });
+  const prompt = usePrompt(repoId, f.unit.unitId, open);
+  const verify = useStartScan();
+  const rescan = () =>
+    verify.mutate(
+      { repoId, body: { history: false, trigger: "verify" } },
+      { onSuccess: ({ scanId }) => go({ name: "scan", scanId }) },
+    );
 
   if (!open) {
     return (
@@ -123,17 +115,24 @@ export function FixTab({ f, repoId }: { f: FindingDetail; repoId: string }) {
       </div>
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">Fix prompt for your coding agent</h3>
-        {!prompt.data && <Loading what="the prompt" />}
-        {prompt.data && !prompt.data.ok && <Failure failure={prompt.data.failure} />}
-        {prompt.data?.ok && (
+        {prompt.isPending && <LineSkeleton what="the prompt" />}
+        {prompt.isError && (
+          <QueryFailure
+            failure={prompt.error.failure}
+            what="the prompt"
+            onRetry={() => prompt.refetch()}
+          />
+        )}
+        {prompt.data && (
           <>
             <div className="flex flex-wrap gap-2">
-              <CopyButton text={prompt.data.data.markdown} label="Copy prompt" variant="default" />
+              <CopyButton text={prompt.data.markdown} label="Copy prompt" variant="default" />
               <Button
                 variant="outline"
                 onClick={() => {
-                  if (prompt.data?.ok)
-                    download(`patchit-fix-${f.unit.unitId}.md`, prompt.data.data.markdown);
+                  if (prompt.data) {
+                    download(`patchit-fix-${f.unit.unitId}.md`, prompt.data.markdown);
+                  }
                 }}
               >
                 <Download />
@@ -144,19 +143,19 @@ export function FixTab({ f, repoId }: { f: FindingDetail; repoId: string }) {
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
               {PROMPT_CAVEAT}
             </p>
-            <CodeBlock text={prompt.data.data.markdown} label="The fix prompt" />
+            <CodeBlock text={prompt.data.markdown} label="The fix prompt" />
           </>
         )}
       </div>
       <div className="flex flex-col items-start gap-1">
-        <Button variant="outline" onClick={() => verify.mutate()} disabled={verify.isPending}>
+        <Button variant="outline" onClick={rescan} disabled={verify.isPending}>
           <RotateCw />
           Rescan to verify
         </Button>
         <p className="text-xs text-muted-foreground">
           After your agent's change. For GitHub repositories, push the change first.
         </p>
-        {failure && <Failure failure={failure} />}
+        {verify.error && <Failure failure={verify.error.failure} />}
       </div>
     </div>
   );

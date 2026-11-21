@@ -1,7 +1,9 @@
 import { cn } from "cn";
 import { FolderGit2, History, type LucideIcon, Moon, Settings, Sun } from "lucide-react";
 import type { ReactNode } from "react";
-import { PrototypePanel } from "@/components/prototype-panel";
+import { useConnection, usePrototype } from "@/api/provider";
+import { useAppInfo } from "@/api/queries";
+import { OfflineBanner, SessionExpired } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { href, type Route, type Section, sectionOf } from "@/lib/nav";
 import { type Theme, useTheme } from "@/lib/theme";
@@ -37,10 +39,22 @@ function ThemeButton({ theme, toggle }: { theme: Theme; toggle: () => void }) {
   );
 }
 
+function Version() {
+  const app = useAppInfo().data;
+  if (!app) return null;
+  return (
+    <p className="text-xs text-muted-foreground">
+      patchit {app.version} · {app.mode}
+    </p>
+  );
+}
+
 // A sidebar on wide screens, and a top bar with a bottom tab bar below 768 px
 export function AppShell({ route, children }: { route: Route; children: ReactNode }) {
   const current = sectionOf(route);
   const [theme, toggle] = useTheme();
+  const connection = useConnection();
+  const Panel = usePrototype()?.Panel;
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[15rem_1fr]">
       <aside className="sticky top-0 hidden h-dvh flex-col gap-6 border-r bg-sidebar p-4 md:flex">
@@ -61,22 +75,28 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
             </a>
           ))}
         </nav>
-        <div className="mt-auto flex items-center justify-between">
-          <PrototypePanel />
-          <ThemeButton theme={theme} toggle={toggle} />
+        <div className="mt-auto flex flex-col gap-3">
+          <Version />
+          <div className="flex items-center justify-between">
+            {Panel ? <Panel /> : <span />}
+            <ThemeButton theme={theme} toggle={toggle} />
+          </div>
         </div>
       </aside>
 
       <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-background/95 px-4 py-2 backdrop-blur md:hidden">
         <Wordmark />
         <div className="flex items-center gap-1">
-          <PrototypePanel />
+          {Panel && <Panel />}
           <ThemeButton theme={theme} toggle={toggle} />
         </div>
       </header>
 
       <main className="min-w-0 px-4 pt-5 pb-24 md:px-8 md:pt-8 md:pb-12">
-        <div className="mx-auto max-w-5xl">{children}</div>
+        <div className="mx-auto max-w-5xl">
+          {connection === "unreachable" && <OfflineBanner />}
+          {connection === "no_session" ? <SessionExpired /> : children}
+        </div>
       </main>
 
       <nav

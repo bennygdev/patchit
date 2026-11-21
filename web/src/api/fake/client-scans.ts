@@ -207,19 +207,33 @@ export function scansApi(ctx: FakeContext): { api: ScanMethods; resumeWaiting():
       return ctx.done();
     },
 
-    watchScan(scanId, listener) {
+    watchScan(scanId, listener, onState = () => {}) {
       const detail = store.details.get(scanId);
       const entry = live.get(scanId);
       let closed = false;
+      const relay = (event: ScanEvent) => {
+        listener(event);
+        if (event.event === "stream.end") onState({ kind: "ended" });
+      };
       queueMicrotask(() => {
-        if (closed || !detail) return;
-        listener({ event: "snapshot", data: structuredClone(detail) });
-        if (entry?.open) entry.listeners.add(listener);
-        else listener({ event: "stream.end", data: {} });
+        if (closed) return;
+        if (!detail) {
+          const error = {
+            code: "not_found" as const,
+            message: "There's no scan with that ID.",
+            details: [],
+          };
+          onState({ kind: "failed", failure: { status: 404, error } });
+          return;
+        }
+        onState({ kind: "live" });
+        relay({ event: "snapshot", data: structuredClone(detail) });
+        if (entry?.open) entry.listeners.add(relay);
+        else relay({ event: "stream.end", data: {} });
       });
       return () => {
         closed = true;
-        entry?.listeners.delete(listener);
+        entry?.listeners.delete(relay);
       };
     },
 

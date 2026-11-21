@@ -58,10 +58,6 @@ export function Failure({ failure }: { failure: ApiFailure }) {
   return <ErrorText message={failure.error.message} />;
 }
 
-export function Loading({ what }: { what: string }) {
-  return <p className="py-8 text-center text-sm text-muted-foreground">Loading {what}…</p>;
-}
-
 // Links leave only to https pages, with no referrer (DESIGN.md §13.6)
 export function OutLink({ href, children }: { href: string; children: ReactNode }) {
   if (!href.startsWith("https://")) return <span>{children}</span>;

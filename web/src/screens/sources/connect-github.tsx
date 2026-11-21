@@ -1,10 +1,12 @@
 import type { DeviceFlowStart } from "@patchit/core/api/github";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
 import { useCallback, useState } from "react";
-import type { ApiFailure } from "@/api/client";
-import { useApi } from "@/api/provider";
-import { Failure, Loading, OutLink, PageHeader, Section } from "@/components/bits";
+import { useCancelDeviceFlow, useConnectPat, useStartDeviceFlow } from "@/api/mutations-sources";
+import { useGithub } from "@/api/queries";
+import { queryKeys } from "@/api/query-keys";
+import { Failure, OutLink, PageHeader, Section } from "@/components/bits";
+import { PageSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,23 +15,16 @@ import { GithubRepos } from "@/screens/sources/github-repos";
 
 // A fine-grained token is the fallback; the value is sent once and not kept here
 function PatForm({ onConnected }: { onConnected: () => void }) {
-  const api = useApi();
   const [token, setToken] = useState("");
-  const [failure, setFailure] = useState<ApiFailure | null>(null);
-  const connect = useMutation({
-    mutationFn: (value: string) => api.connectPat(value),
-    onSuccess: (result) => {
-      setToken("");
-      if (!result.ok) return setFailure(result.failure);
-      onConnected();
-    },
-  });
+  const connect = useConnectPat();
   return (
     <form
       className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (token.trim()) connect.mutate(token.trim());
+        const value = token.trim();
+        setToken("");
+        if (value) connect.mutate(value, { onSuccess: onConnected });
       }}
     >
       <Label htmlFor="pat">Fine-grained personal access token</Label>
@@ -49,41 +44,45 @@ function PatForm({ onConnected }: { onConnected: () => void }) {
       <p className="text-xs text-muted-foreground">
         Give it Contents: read on the repositories you want scanned, and nothing else.
       </p>
-      {failure && <Failure failure={failure} />}
+      {connect.error && <Failure failure={connect.error.failure} />}
     </form>
   );
 }
 
 // Screen 2: GitHub's device flow, then the repository list
 export function ConnectGithub() {
-  const api = useApi();
   const queryClient = useQueryClient();
-  const github = useQuery({ queryKey: ["github"], queryFn: () => api.getGithub() });
+  const github = useGithub();
   const [flow, setFlow] = useState<DeviceFlowStart | null>(null);
-  const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [showPat, setShowPat] = useState(false);
-
-  const start = useMutation({
-    mutationFn: () => api.startDeviceFlow(),
-    onSuccess: (result) => {
-      if (!result.ok) return setFailure(result.failure);
-      setFailure(null);
-      setFlow(result.data);
-    },
-  });
-  const cancel = async () => {
-    if (flow) await api.cancelDeviceFlow(flow.flowId);
-    void queryClient.invalidateQueries({ queryKey: ["device"] });
+  const start = useStartDeviceFlow();
+  const cancelFlow = useCancelDeviceFlow();
+  const restart = () => start.mutate(undefined, { onSuccess: setFlow });
+  const cancel = () => {
+    if (flow) cancelFlow.mutate(flow.flowId);
   };
   // Keep the code on screen until the connection shows, so nothing flickers back
   const connected = useCallback(async () => {
-    await queryClient.invalidateQueries();
+    await queryClient.invalidateQueries({ queryKey: queryKeys.github });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.settings });
     setFlow(null);
   }, [queryClient]);
 
-  if (!github.data) return <Loading what="GitHub" />;
-  if (!github.data.ok) return <Failure failure={github.data.failure} />;
-  const status = github.data.data;
+  if (github.isPending) return <PageSkeleton what="GitHub" rows={2} />;
+  if (github.isError) {
+    return (
+      <>
+        <PageHeader title="Connect GitHub" />
+        <QueryFailure
+          failure={github.error.failure}
+          what="GitHub"
+          onRetry={() => github.refetch()}
+        />
+      </>
+    );
+  }
+  const status = github.data;
+  const failure = start.error?.failure ?? cancelFlow.error?.failure ?? null;
 
   return (
     <>
@@ -107,7 +106,7 @@ export function ConnectGithub() {
                 key={flow.flowId}
                 flow={flow}
                 onCancel={cancel}
-                onRestart={() => start.mutate()}
+                onRestart={restart}
                 onConnected={connected}
               />
             ) : (
@@ -115,7 +114,7 @@ export function ConnectGithub() {
                 <p className="text-sm text-muted-foreground">
                   GitHub shows you which permissions the app gets before you agree.
                 </p>
-                <Button onClick={() => start.mutate()} disabled={start.isPending}>
+                <Button onClick={restart} disabled={start.isPending}>
                   Get a code
                 </Button>
               </div>

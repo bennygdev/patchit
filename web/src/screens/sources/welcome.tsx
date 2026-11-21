@@ -1,8 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderGit2, FolderOpen, ShieldCheck } from "lucide-react";
 import { useState } from "react";
-import type { ApiFailure } from "@/api/client";
-import { dataOf, useApi } from "@/api/provider";
+import { useAddAndScan } from "@/api/mutations-sources";
+import { useAppInfo, useGithub } from "@/api/queries";
 import { Failure, PageHeader } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,28 +11,18 @@ import { go } from "@/lib/use-route";
 import { FolderUpload } from "@/screens/sources/folder-upload";
 
 function LocalPath() {
-  const api = useApi();
-  const queryClient = useQueryClient();
   const [path, setPath] = useState("");
-  const [failure, setFailure] = useState<ApiFailure | null>(null);
-  const add = useMutation({
-    mutationFn: async () => {
-      const created = await api.createRepo({ kind: "local", path: path.trim() });
-      if (!created.ok) return created;
-      return api.startScan(created.data.repo.id, { history: false, trigger: "user" });
-    },
-    onSuccess: (result) => {
-      if (!result.ok) return setFailure(result.failure);
-      void queryClient.invalidateQueries();
-      go({ name: "scan", scanId: result.data.scanId });
-    },
-  });
+  const add = useAddAndScan();
   return (
     <form
       className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (path.trim()) add.mutate();
+        if (!path.trim()) return;
+        add.mutate(
+          { kind: "local", path: path.trim() },
+          { onSuccess: ({ scanId }) => go({ name: "scan", scanId }) },
+        );
       }}
     >
       <Label htmlFor="local-path">Or type a folder path</Label>
@@ -54,16 +43,15 @@ function LocalPath() {
       <p className="text-xs text-muted-foreground">
         Scanned in place. patchit never writes into the folder.
       </p>
-      {failure && <Failure failure={failure} />}
+      {add.error && <Failure failure={add.error.failure} />}
     </form>
   );
 }
 
 // Screen 1: two ways in, and no account needed for the first
 export function Welcome({ firstRun = false }: { firstRun?: boolean }) {
-  const api = useApi();
-  const app = dataOf(useQuery({ queryKey: ["app"], queryFn: () => api.getApp() }).data);
-  const github = dataOf(useQuery({ queryKey: ["github"], queryFn: () => api.getGithub() }).data);
+  const app = useAppInfo().data;
+  const github = useGithub().data;
 
   return (
     <>

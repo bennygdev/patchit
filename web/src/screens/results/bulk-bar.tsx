@@ -1,8 +1,6 @@
 import type { FindingView } from "@patchit/core/api/findings";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { ApiFailure } from "@/api/client";
-import { useApi } from "@/api/provider";
+import { useBatchPrompts, useResolve } from "@/api/mutations-results";
 import { CopyButton, Failure } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,29 +29,20 @@ export function BulkBar({
   scope: string;
   onClear: () => void;
 }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
   const [ignoreOpen, setIgnoreOpen] = useState(false);
   const [prompt, setPrompt] = useState<string | null>(null);
-  const [failure, setFailure] = useState<ApiFailure | null>(null);
   const fingerprints = selected.map((f) => f.fingerprint);
   const unitIds = [...new Set(selected.filter((f) => f.rank !== null).map((f) => f.unitId))];
 
-  const copyPrompts = useMutation({
-    mutationFn: () => api.batchPrompts(repoId, { unitIds }),
-    onSuccess: (result) => {
-      if (!result.ok) return setFailure(result.failure);
-      setPrompt(result.data.parts.map((p) => p.markdown).join("\n\n"));
-    },
-  });
-  const resolve = useMutation({
-    mutationFn: () => api.resolve(repoId, fingerprints),
-    onSuccess: (result) => {
-      if (!result.ok) return setFailure(result.failure);
-      onClear();
-      void queryClient.invalidateQueries();
-    },
-  });
+  const batch = useBatchPrompts();
+  const resolve = useResolve();
+  const failure = (batch.error ?? resolve.error)?.failure ?? null;
+  const copyPrompts = () =>
+    batch.mutate(
+      { repoId, body: { unitIds } },
+      { onSuccess: (data) => setPrompt(data.parts.map((p) => p.markdown).join("\n\n")) },
+    );
+  const markResolved = () => resolve.mutate({ repoId, fingerprints }, { onSuccess: onClear });
 
   if (selected.length === 0) return null;
   const allowFixAvailable = selected.every((f) => f.package !== null && !f.package.fixAvailable);
@@ -67,7 +56,7 @@ export function BulkBar({
             Ignore {plural(selected.length, "finding")}
           </Button>
           {unitIds.length > 0 && (
-            <Button variant="outline" onClick={() => copyPrompts.mutate()}>
+            <Button variant="outline" onClick={copyPrompts}>
               Fix prompts for {plural(unitIds.length, "unit")}
             </Button>
           )}
@@ -76,7 +65,7 @@ export function BulkBar({
       {tab === "fixed" && (
         <Button
           variant="outline"
-          onClick={() => resolve.mutate()}
+          onClick={markResolved}
           disabled={!selected.every((f) => f.lifecycle === "not_observed")}
         >
           Mark {plural(selected.length, "finding")} resolved

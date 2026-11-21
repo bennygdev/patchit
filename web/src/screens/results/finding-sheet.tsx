@@ -1,11 +1,16 @@
 import type { FindingDetail } from "@patchit/core/api/findings";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { EyeOff, Sparkles } from "lucide-react";
 import { useState } from "react";
-import type { Done } from "@/api/client";
-import { useApi } from "@/api/provider";
-import { Failure, Loading, OutLink, UntrustedText } from "@/components/bits";
+import {
+  useDeleteIgnore,
+  useDismissSuggestion,
+  useResolve,
+  useUnresolve,
+} from "@/api/mutations-results";
+import { useFinding } from "@/api/queries";
+import { Failure, OutLink, UntrustedText } from "@/components/bits";
 import { NewChip } from "@/components/signals";
+import { LineSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -26,16 +31,8 @@ function osvLink(id: string) {
     : null;
 }
 
-function IgnoreRecord({
-  f,
-  repoId,
-  act,
-}: {
-  f: FindingDetail;
-  repoId: string;
-  act: (call: () => Promise<Done>) => void;
-}) {
-  const api = useApi();
+function IgnoreRecord({ f, repoId }: { f: FindingDetail; repoId: string }) {
+  const remove = useDeleteIgnore();
   const ignore = f.ignore;
   if (!ignore) return null;
   const until =
@@ -61,10 +58,12 @@ function IgnoreRecord({
         variant="outline"
         size="sm"
         className="mt-2"
-        onClick={() => act(() => api.deleteIgnore(repoId, ignore.id))}
+        onClick={() => remove.mutate({ repoId, ignoreId: ignore.id })}
+        disabled={remove.isPending}
       >
         Remove ignore
       </Button>
+      {remove.error && <Failure failure={remove.error.failure} />}
     </div>
   );
 }
@@ -81,24 +80,31 @@ export function FindingSheet({
   sinceLabel: string;
   onClose: () => void;
 }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
   const [ignoring, setIgnoring] = useState<"none" | "manual" | "ai">("none");
-  const detail = useQuery({
-    queryKey: ["finding", repoId, fingerprint],
-    queryFn: () => api.getFinding(repoId, fingerprint),
-  });
-  const act = useMutation({
-    mutationFn: (call: () => Promise<Done>) => call(),
-    onSuccess: () => void queryClient.invalidateQueries(),
-  });
-  const f = detail.data?.ok ? detail.data.data.finding : null;
+  const detail = useFinding(repoId, fingerprint);
+  const dismiss = useDismissSuggestion();
+  const resolve = useResolve();
+  const unresolve = useUnresolve();
+  const actionError = dismiss.error ?? resolve.error ?? unresolve.error;
+  const f = detail.data?.finding ?? null;
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-        {!detail.data && <Loading what="the finding" />}
-        {detail.data && !detail.data.ok && <Failure failure={detail.data.failure} />}
+        {detail.isPending && (
+          <div className="p-4">
+            <LineSkeleton what="the finding" />
+          </div>
+        )}
+        {detail.isError && (
+          <div className="p-4 pr-12">
+            <QueryFailure
+              failure={detail.error.failure}
+              what="this finding"
+              onRetry={() => detail.refetch()}
+            />
+          </div>
+        )}
         {f && (
           <>
             <SheetHeader className="pr-10">
@@ -151,14 +157,15 @@ export function FindingSheet({
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => act.mutate(() => api.dismissSuggestion(repoId, f.fingerprint))}
+                      onClick={() => dismiss.mutate({ repoId, fingerprint: f.fingerprint })}
                     >
                       Dismiss
                     </Button>
                   </div>
                 </div>
               )}
-              <IgnoreRecord f={f} repoId={repoId} act={(call) => act.mutate(call)} />
+              <IgnoreRecord f={f} repoId={repoId} />
+              {actionError && <Failure failure={actionError.failure} />}
               {f.suppressedInCode && (
                 <p className="rounded-lg border bg-muted/40 p-3 text-sm">
                   Suppressed in code by{" "}
@@ -176,12 +183,7 @@ export function FindingSheet({
                     size="sm"
                     variant="outline"
                     className="mt-2"
-                    onClick={() =>
-                      act.mutate(async () => {
-                        const r = await api.resolve(repoId, [f.fingerprint]);
-                        return r.ok ? { ok: true, data: null } : r;
-                      })
-                    }
+                    onClick={() => resolve.mutate({ repoId, fingerprints: [f.fingerprint] })}
                   >
                     Mark resolved
                   </Button>
@@ -192,7 +194,7 @@ export function FindingSheet({
                   size="sm"
                   variant="outline"
                   className="self-start"
-                  onClick={() => act.mutate(() => api.unresolve(repoId, f.fingerprint))}
+                  onClick={() => unresolve.mutate({ repoId, fingerprint: f.fingerprint })}
                 >
                   Undo resolved
                 </Button>

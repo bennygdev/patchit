@@ -1,30 +1,20 @@
 import type { GithubRepo } from "@patchit/core/api/github";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
-import { useState } from "react";
-import type { ApiFailure } from "@/api/client";
-import { dataOf, useApi } from "@/api/provider";
-import { Failure, Loading, OutLink } from "@/components/bits";
+import { useAddAndScan } from "@/api/mutations-sources";
+import { useGithub, useGithubRepos } from "@/api/queries";
+import { Failure, OutLink } from "@/components/bits";
+import { LineSkeleton, QueryFailure } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { go } from "@/lib/use-route";
 
 function RepoRow({ repo }: { repo: GithubRepo }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
-  const [failure, setFailure] = useState<ApiFailure | null>(null);
-  const add = useMutation({
-    mutationFn: async () => {
-      const created = await api.createRepo({ kind: "github", owner: repo.owner, name: repo.name });
-      if (!created.ok) return created;
-      return api.startScan(created.data.repo.id, { history: false, trigger: "user" });
-    },
-    onSuccess: (result) => {
-      if (!result.ok) return setFailure(result.failure);
-      void queryClient.invalidateQueries();
-      go({ name: "scan", scanId: result.data.scanId });
-    },
-  });
+  const add = useAddAndScan();
+  const save = () =>
+    add.mutate(
+      { kind: "github", owner: repo.owner, name: repo.name },
+      { onSuccess: ({ scanId }) => go({ name: "scan", scanId }) },
+    );
   return (
     <li className="flex flex-wrap items-center gap-3 py-3">
       <div className="min-w-0 flex-1">
@@ -42,23 +32,30 @@ function RepoRow({ repo }: { repo: GithubRepo }) {
           Open
         </Button>
       ) : (
-        <Button onClick={() => add.mutate()} disabled={add.isPending}>
+        <Button onClick={save} disabled={add.isPending}>
           Save and scan
         </Button>
       )}
-      {failure && <Failure failure={failure} />}
+      {add.error && <Failure failure={add.error.failure} />}
     </li>
   );
 }
 
 // After sign-in: the repositories both you and the app's installation can reach
 export function GithubRepos() {
-  const api = useApi();
-  const list = useQuery({ queryKey: ["github-repos"], queryFn: () => api.listGithubRepos() });
-  const github = dataOf(useQuery({ queryKey: ["github"], queryFn: () => api.getGithub() }).data);
-  if (!list.data) return <Loading what="repositories" />;
-  if (!list.data.ok) return <Failure failure={list.data.failure} />;
-  const { installations, repos, truncated } = list.data.data;
+  const list = useGithubRepos();
+  const github = useGithub().data;
+  if (list.isPending) return <LineSkeleton what="repositories" />;
+  if (list.isError) {
+    return (
+      <QueryFailure
+        failure={list.error.failure}
+        what="your GitHub repositories"
+        onRetry={() => list.refetch()}
+      />
+    );
+  }
+  const { installations, repos, truncated } = list.data;
 
   return (
     <div className="flex flex-col gap-4">

@@ -1,11 +1,10 @@
 import type { RepoSummary } from "@patchit/core/api/repos";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderGit2, FolderOpen, Play, Plus, Upload } from "lucide-react";
-import { useState } from "react";
-import type { ApiFailure } from "@/api/client";
-import { useApi } from "@/api/provider";
-import { Failure, Loading, PageHeader } from "@/components/bits";
+import { useStartScan } from "@/api/mutations-sources";
+import { useRepos } from "@/api/queries";
+import { Failure, PageHeader } from "@/components/bits";
 import { NewChip, ScanStatusText } from "@/components/signals";
+import { PageSkeleton, QueryFailure } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ago } from "@/lib/format";
@@ -17,17 +16,12 @@ const kindIcon = { github: FolderGit2, local: FolderOpen, upload: Upload } as co
 const kindText = { github: "GitHub", local: "Local folder", upload: "Uploaded folder" } as const;
 
 function RepoCard({ repo }: { repo: RepoSummary }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
-  const [failure, setFailure] = useState<ApiFailure | null>(null);
-  const scan = useMutation({
-    mutationFn: () => api.startScan(repo.id, { history: false, trigger: "user" }),
-    onSuccess: (result) => {
-      if (!result.ok) return setFailure(result.failure);
-      void queryClient.invalidateQueries();
-      go({ name: "scan", scanId: result.data.scanId });
-    },
-  });
+  const scan = useStartScan();
+  const scanNow = () =>
+    scan.mutate(
+      { repoId: repo.id, body: { history: false, trigger: "user" } },
+      { onSuccess: ({ scanId }) => go({ name: "scan", scanId }) },
+    );
   const Icon = kindIcon[repo.kind];
   const counts = repo.counts;
   const last = repo.lastScan;
@@ -73,25 +67,35 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
             Pick the folder again
           </Button>
         ) : (
-          <Button variant="outline" onClick={() => scan.mutate()} disabled={scan.isPending}>
+          <Button variant="outline" onClick={scanNow} disabled={scan.isPending}>
             <Play />
             Scan now
           </Button>
         )}
       </div>
-      {failure && <Failure failure={failure} />}
+      {scan.error && <Failure failure={scan.error.failure} />}
     </li>
   );
 }
 
 // Screen 1's home: saved repositories, or Welcome when there are none
 export function Repos() {
-  const api = useApi();
-  const repos = useQuery({ queryKey: ["repos"], queryFn: () => api.listRepos() });
+  const repos = useRepos();
 
-  if (!repos.data) return <Loading what="repositories" />;
-  if (!repos.data.ok) return <Failure failure={repos.data.failure} />;
-  if (repos.data.data.repos.length === 0) return <Welcome firstRun />;
+  if (repos.isPending) return <PageSkeleton what="repositories" />;
+  if (repos.isError) {
+    return (
+      <>
+        <PageHeader title="Repositories" />
+        <QueryFailure
+          failure={repos.error.failure}
+          what="repositories"
+          onRetry={() => repos.refetch()}
+        />
+      </>
+    );
+  }
+  if (repos.data.repos.length === 0) return <Welcome firstRun />;
 
   return (
     <>
@@ -106,7 +110,7 @@ export function Repos() {
         }
       />
       <ul className="flex flex-col gap-3">
-        {repos.data.data.repos.map((repo) => (
+        {repos.data.repos.map((repo) => (
           <RepoCard key={repo.id} repo={repo} />
         ))}
       </ul>

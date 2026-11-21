@@ -1,11 +1,11 @@
 import type { Doctor } from "@patchit/core/api/doctor";
 import type { Settings } from "@patchit/core/api/settings";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { useId } from "react";
-import type { Done } from "@/api/client";
-import { dataOf, useApi } from "@/api/provider";
-import { Field, Loading, Section } from "@/components/bits";
+import { useInstallScanners, usePatchSettings, useRefreshThreatData } from "@/api/mutations-system";
+import { useDoctor } from "@/api/queries";
+import { Failure, Field, Section } from "@/components/bits";
+import { LineSkeleton, QueryFailure } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -30,16 +30,31 @@ const threatState = {
 
 // Settings: scanner health (doctor), database ages, and the offline switch (DESIGN.md §16.16)
 export function Health({ settings }: { settings: Settings }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
   const id = useId();
-  const doctor = useQuery({ queryKey: ["doctor"], queryFn: () => api.getDoctor() });
-  const run = useMutation({
-    mutationFn: (call: () => Promise<Done | unknown>) => call(),
-    onSuccess: () => void queryClient.invalidateQueries(),
-  });
-  const d = dataOf(doctor.data);
-  if (!d) return <Loading what="scanner health" />;
+  const doctor = useDoctor();
+  const refresh = useRefreshThreatData();
+  const install = useInstallScanners();
+  const patch = usePatchSettings();
+  const failure = (refresh.error ?? install.error ?? patch.error)?.failure ?? null;
+  const d = doctor.data;
+  if (doctor.isError) {
+    return (
+      <Section id="health" title="Scanners and data">
+        <QueryFailure
+          failure={doctor.error.failure}
+          what="scanner health"
+          onRetry={() => doctor.refetch()}
+        />
+      </Section>
+    );
+  }
+  if (!d) {
+    return (
+      <Section id="health" title="Scanners and data">
+        <LineSkeleton what="scanner health" />
+      </Section>
+    );
+  }
   const { kev, epss } = d.threat;
 
   return (
@@ -102,18 +117,17 @@ export function Health({ settings }: { settings: Settings }) {
         </dl>
 
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => run.mutate(() => api.refreshThreatData())}>
+          <Button variant="outline" onClick={() => refresh.mutate()}>
             Refresh KEV and EPSS now
           </Button>
           {d.mode === "npx" && (
-            <Button
-              variant="outline"
-              onClick={() => run.mutate(() => api.installScanners({ reinstall: true }))}
-            >
+            <Button variant="outline" onClick={() => install.mutate({ reinstall: true })}>
               Reinstall scanners
             </Button>
           )}
         </div>
+
+        {failure && <Failure failure={failure} />}
 
         <div className="flex items-start justify-between gap-3 rounded-lg border p-3">
           <div>
@@ -127,9 +141,7 @@ export function Health({ settings }: { settings: Settings }) {
           <Switch
             id={`${id}-offline`}
             checked={settings.osv.mode === "offline"}
-            onCheckedChange={(on) =>
-              run.mutate(() => api.patchSettings({ osv: { mode: on ? "offline" : "online" } }))
-            }
+            onCheckedChange={(on) => patch.mutate({ osv: { mode: on ? "offline" : "online" } })}
           />
         </div>
 

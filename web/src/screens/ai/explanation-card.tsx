@@ -1,10 +1,9 @@
 import type { Explanation, Exploitability } from "@patchit/core/api/ai";
 import type { FindingView, UnitView } from "@patchit/core/api/findings";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Sparkles } from "lucide-react";
 import { useState } from "react";
-import type { ApiFailure } from "@/api/client";
-import { useApi } from "@/api/provider";
+import { useExplain } from "@/api/mutations-results";
+import { useExplanation } from "@/api/queries";
 import { CodeBlock, ErrorText, Failure, UntrustedText } from "@/components/bits";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,22 +19,17 @@ const exploitText: Record<Exploitability, string> = {
 };
 
 function WhatWasSent({ repoId, unitId }: { repoId: string; unitId: string }) {
-  const api = useApi();
   const [open, setOpen] = useState(false);
-  const sent = useQuery({
-    queryKey: ["explanation", repoId, unitId],
-    queryFn: () => api.getExplanation(repoId, unitId),
-    enabled: open,
-  });
+  const sent = useExplanation(repoId, unitId, open);
   return (
     <div>
       <Button variant="ghost" size="sm" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         {open ? "Hide what was sent" : "What was sent"}
       </Button>
-      {open && sent.data?.ok && (
-        <CodeBlock text={sent.data.data.sentPayload} label="The payload that was sent" />
+      {open && sent.data && (
+        <CodeBlock text={sent.data.sentPayload} label="The payload that was sent" />
       )}
-      {open && sent.data && !sent.data.ok && <Failure failure={sent.data.failure} />}
+      {open && sent.error && <Failure failure={sent.error.failure} />}
     </div>
   );
 }
@@ -52,29 +46,19 @@ export function ExplanationCard({
   explanation: Explanation | null;
   finding: FindingView;
 }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
   const [consentOpen, setConsentOpen] = useState(false);
-  const [failure, setFailure] = useState<ApiFailure | null>(null);
-  const explain = useMutation({
-    mutationFn: () =>
-      api.explain({ repoId, unitId: unit.unitId, regenerate: explanation !== null }),
-    onSuccess: (result) => {
-      if (!result.ok) {
-        if (result.failure.error.code === "consent_required") return setConsentOpen(true);
-        return setFailure(result.failure);
-      }
-      setFailure(null);
-      void queryClient.invalidateQueries();
-    },
-  });
-  const start = async () => {
-    setFailure(null);
-    const preview = await api.previewAi({ repoId, unitId: unit.unitId });
-    if (!preview.ok) return setFailure(preview.failure);
-    if (preview.data.consentNeeded) return setConsentOpen(true);
-    explain.mutate();
-  };
+  const explain = useExplain(repoId, unit.unitId);
+  const failure = explain.error?.failure ?? null;
+  const run = (checkFirst: boolean) =>
+    explain.mutate(
+      { regenerate: explanation !== null, checkFirst },
+      {
+        onSuccess: (outcome) => {
+          if (outcome.kind === "consent_needed") setConsentOpen(true);
+        },
+      },
+    );
+  const start = () => run(true);
 
   const mine = explanation?.output?.findings.find((f) => f.fingerprint === finding.fingerprint);
   const label = explanation ? `${explanation.provider} · ${explanation.model}` : null;
@@ -161,7 +145,7 @@ export function ExplanationCard({
         unitId={unit.unitId}
         open={consentOpen}
         onOpenChange={setConsentOpen}
-        onAgreed={() => explain.mutate()}
+        onAgreed={() => run(false)}
       />
     </section>
   );

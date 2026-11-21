@@ -1,19 +1,30 @@
-import { createContext, type ReactNode, useContext } from "react";
-import type { ApiClient, ApiResult } from "./client.ts";
+import { createContext, type ReactNode, useContext, useSyncExternalStore } from "react";
+import type { ApiClient } from "./client.ts";
+import type { ConnectionState } from "./connection.ts";
+import type { ApiSetup, PrototypeKit } from "./setup.ts";
 
-const ApiContext = createContext<ApiClient | null>(null);
+const ApiContext = createContext<ApiSetup | null>(null);
 
-export function ApiProvider({ client, children }: { client: ApiClient; children: ReactNode }) {
-  return <ApiContext.Provider value={client}>{children}</ApiContext.Provider>;
+export function ApiProvider({ setup, children }: { setup: ApiSetup; children: ReactNode }) {
+  return <ApiContext.Provider value={setup}>{children}</ApiContext.Provider>;
+}
+
+function useSetup(): ApiSetup {
+  const setup = useContext(ApiContext);
+  if (!setup) throw new Error("useApi needs an ApiProvider above it");
+  return setup;
 }
 
 export function useApi(): ApiClient {
-  const client = useContext(ApiContext);
-  if (!client) throw new Error("useApi needs an ApiProvider above it");
-  return client;
+  return useSetup().client;
 }
 
-// Query data is the result itself, so a screen handles a failure as plain data
-export function dataOf<T>(result: ApiResult<T> | undefined): T | undefined {
-  return result?.ok ? result.data : undefined;
+export function useConnection(): ConnectionState {
+  const { connection } = useSetup();
+  return useSyncExternalStore(connection.subscribe, connection.get);
+}
+
+// null outside the prototype: screens show prototype-only pieces only when it's there
+export function usePrototype(): PrototypeKit | null {
+  return useSetup().prototype;
 }

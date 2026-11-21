@@ -4,10 +4,8 @@ import {
   type VexJustification,
   vexJustification,
 } from "@patchit/core/api/findings";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import type { ApiFailure } from "@/api/client";
-import { useApi } from "@/api/provider";
+import { useCreateIgnores } from "@/api/mutations-results";
 import { ErrorText, Failure } from "@/components/bits";
 import { Choice } from "@/components/choice";
 import { Button } from "@/components/ui/button";
@@ -66,8 +64,6 @@ export function IgnoreForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
   const id = useId();
   const [reason, setReason] = useState<IgnoreReason>(
     fromAiSuggestion ? "false_positive" : "tolerable_risk",
@@ -77,17 +73,9 @@ export function IgnoreForm({
   const [expiry, setExpiry] = useState<ExpiryKind>("none");
   const [date, setDate] = useState("");
   const [problems, setProblems] = useState<Record<string, string>>({});
-  const [failure, setFailure] = useState<ApiFailure | null>(null);
   const needsComment = reason === "not_affected" || reason === "false_positive";
 
-  const save = useMutation({
-    mutationFn: (body: Parameters<typeof api.createIgnores>[1]) => api.createIgnores(repoId, body),
-    onSuccess: (result) => {
-      if (!result.ok) return setFailure(result.failure);
-      void queryClient.invalidateQueries();
-      onDone();
-    },
-  });
+  const save = useCreateIgnores();
 
   const submit = () => {
     const parsed = createIgnoresRequest.safeParse({
@@ -120,7 +108,7 @@ export function IgnoreForm({
       return;
     }
     setProblems({});
-    save.mutate(parsed.data);
+    save.mutate({ repoId, body: parsed.data }, { onSuccess: onDone });
   };
 
   return (
@@ -224,7 +212,7 @@ export function IgnoreForm({
         It comes back by itself if it lapses, or if the finding becomes malicious or known
         exploited.
       </p>
-      {failure && <Failure failure={failure} />}
+      {save.error && <Failure failure={save.error.failure} />}
       <div className="flex gap-2">
         <Button type="submit" disabled={save.isPending}>
           Ignore {fingerprints.length === 1 ? "finding" : plural(fingerprints.length, "finding")}
