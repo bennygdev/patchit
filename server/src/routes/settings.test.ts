@@ -52,7 +52,9 @@ describe("keys", () => {
   });
 
   test("the compatible key needs its address; env keys can't be changed here", async () => {
-    api = await openApi({ env: { PATCHIT_OPENAI_API_KEY: "sk-env-planted-000111" } });
+    api = await openApi({
+      env: { PATCHIT_OPENAI_API_KEY: fakeSecret("sk-env", "-planted-000111") },
+    });
     const noUrl = await api.call("PUT", "/api/keys/openai-compatible", { value: "sk-c" });
     assert.equal(await errorCode(noUrl), "provider_not_configured");
     await api.call("PATCH", "/api/settings", { ai: { provider: "openai-compatible" } });
