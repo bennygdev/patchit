@@ -1,0 +1,24 @@
+# DESIGN.md §2.2: the documented docker run, as Compose. Start with: docker compose up
+services:
+  patchit:
+    # The digest comes from the release notes. Local build: docker build -t patchit:local .
+    image: ghcr.io/bennygdev/patchit@sha256:${PATCHIT_DIGEST:?Set PATCHIT_DIGEST to the image digest from the release notes}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # DESIGN.md §13.2: the host port must match the container's (PATCHIT_PORT, 7824 by default)
+    ports:
+      - "127.0.0.1:7824:7824"
+    volumes:
+      - patchit-data:/data
+      # A folder to scan, read-only; patchit can scan only folders under /src
+      # - ./my-project:/src:ro
+    # DESIGN.md §11.2: keys as Docker secrets, read from /run/secrets/<name>
+    # secrets: [patchit_anthropic_api_key]
+
+volumes:
+  patchit-data:
+
+# secrets:
+#   patchit_anthropic_api_key:
+#     file: ./anthropic-api-key.txt

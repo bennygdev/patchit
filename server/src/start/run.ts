@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { mkdir } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import os from "node:os";
 import { join } from "node:path";
@@ -113,6 +114,8 @@ export async function runPatchit(entry: Entry): Promise<number> {
   if (warning !== null) write(warning);
 
   const tmp = os.tmpdir();
+  // DESIGN.md §6.7: Docker's TMPDIR is /data/tmp, which a fresh bind-mounted /data lacks
+  if (options.mode === "docker") await mkdir(tmp, { recursive: true, mode: 0o700 }).catch(() => {});
   const uid = process.getuid?.() ?? null;
   const swept = await sweepTempFolders({ root: tmp, now: Date.now(), uid });
   if (swept.failed > 0) {

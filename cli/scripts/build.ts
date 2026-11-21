@@ -57,6 +57,23 @@ async function bundleServer(version: string): Promise<string[]> {
   return output.flatMap((item) => (item.type === "chunk" ? item.moduleIds : []));
 }
 
+// Docker builds only: the image's scanner installer, outside the package's files (DESIGN.md §18.4)
+async function bundleDockerInstaller(version: string): Promise<void> {
+  const bundle = await rolldown({
+    input: path.join(CLI, "scripts", "docker-scanners.ts"),
+    platform: "node",
+    cwd: CLI,
+    transform: { define: { PATCHIT_PACKAGE_VERSION: JSON.stringify(version) } },
+  });
+  await bundle.write({
+    file: path.join(DIST, "docker", "install-scanners.mjs"),
+    format: "esm",
+    sourcemap: false,
+    codeSplitting: false,
+  });
+  await bundle.close();
+}
+
 // The SPA, built again here so the notices list exactly the modules that ship
 async function bundleWeb(): Promise<string[]> {
   const ids: string[] = [];
@@ -105,6 +122,7 @@ async function main(): Promise<void> {
   await mkdir(DIST, { recursive: true });
   const serverIds = await bundleServer(manifest.version);
   const webIds = await bundleWeb();
+  await bundleDockerInstaller(manifest.version);
   // The fake API client is for vite --mode fake only; it must never ship
   const fake = webIds.filter((id) => id.replaceAll("\\", "/").includes("/src/api/fake/"));
   if (fake.length > 0) fail(["the web build includes the fake API client"]);
