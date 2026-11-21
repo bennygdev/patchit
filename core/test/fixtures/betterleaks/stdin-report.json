@@ -1,0 +1,27 @@
+[
+  {
+    "RuleID": "github-pat",
+    "Description": "Uncovered a GitHub Personal Access Token, potentially leading to unauthorized repository access and sensitive content exposure.",
+    "StartLine": 2,
+    "EndLine": 2,
+    "StartColumn": 11,
+    "EndColumn": 50,
+    "Match": "REDACTED",
+    "Secret": "REDACTED",
+    "Attributes": {
+      "confidence": "high",
+      "path": "",
+      "resource": "fs.content"
+    },
+    "Tags": [],
+    "Fingerprint": ":github-pat:2",
+    "File": "",
+    "SymlinkFile": "",
+    "Commit": "",
+    "Entropy": 4.953056,
+    "Author": "",
+    "Email": "",
+    "Date": "",
+    "Message": ""
+  }
+]
