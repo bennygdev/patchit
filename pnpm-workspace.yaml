@@ -1,0 +1,14 @@
+packages:
+  - core
+  - server
+  - web
+
+# Supply-chain guardrails: releases 7 days old, no trust downgrades, no off-registry subdeps
+minimumReleaseAge: 10080
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
+saveExact: true
+
+# No dependency runs an install script; fsevents (vite's macOS watcher) ships its binary prebuilt
+allowBuilds:
+  fsevents: false

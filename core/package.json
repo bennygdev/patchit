@@ -1,0 +1,19 @@
+{
+  "name": "@patchit/core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.8.0",
+    "@napi-rs/keyring": "2.1.2",
+    "openai": "7.57.0",
+    "tar": "7.5.23",
+    "zod": "4.6.7"
+  }
+}
