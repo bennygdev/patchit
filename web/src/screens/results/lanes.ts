@@ -18,6 +18,11 @@ export function shownLanes(scan: Pick<ScanDetail, "status" | "lanes" | "source">
   });
 }
 
+// The "never 0 findings" note shows only beside a lane that failed or wasn't checked
+export function failureNoteShown(rows: readonly LaneRowData[]): boolean {
+  return rows.some((r) => r.status?.state === "failed" || r.status?.state === "not_checked");
+}
+
 // DESIGN.md §5.7: files a scanner skipped without saying which
 export function unnamedText(count: number, scanner: string): string {
   const files = count === 1 ? "1 more file" : `${count} more files`;

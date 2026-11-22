@@ -1,6 +1,7 @@
 import type { Explanation } from "@patchit/core/api/ai";
 import type { SourceKind } from "@patchit/core/api/common";
 import type { FindingView, Target, UnitView } from "@patchit/core/api/findings";
+import { bareVersion } from "@patchit/core/findings/format";
 // DESIGN.md §9.3: the real prompt's own fixed text, so fake prompts can't drift from it
 import { REPORT_BLOCK as REPORT, RULES_BLOCK as RULES } from "@patchit/core/prompts/rules";
 import { findingExtras } from "./details.ts";
@@ -17,7 +18,7 @@ function findingLine(f: FindingView, i: number): string {
   return [
     `${i + 1}. ${f.ids.join(", ")}: ${f.title}. Severity ${sev}. KEV: ${kev}.`,
     `   EPSS: ${epss}. Fix: ${fix}.`,
-    `   Found by ${f.scanner.name} ${f.scanner.version} in ${f.location.path}${line}.`,
+    `   Found by ${f.scanner.name} ${bareVersion(f.scanner.version)} in ${f.location.path}${line}.`,
   ].join("\n");
 }
 

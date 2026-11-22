@@ -213,8 +213,13 @@ export function finishedDetail(summary: ScanSummary): ScanDetail {
         ]
       : [],
     repoConfigsCount: isCheckout ? 2 : 0,
-    skipped: isCheckout ? [{ path: "docs/latest", reason: "symlink" }] : [],
-    skippedCount: isCheckout ? 1 : 0,
+    skipped: isCheckout
+      ? [
+          { path: ".git", reason: "default_skip" },
+          { path: "docs/latest", reason: "symlink" },
+        ]
+      : [],
+    skippedCount: isCheckout ? 2 : 0,
     notes: [],
     ai: {
       state: summary.id === scanIds.checkoutLatest ? "stopped" : isCheckout ? "done" : "off",

@@ -1,8 +1,9 @@
 import type { ScanStatus } from "@patchit/core/api/common";
 import type { ScanDetail } from "@patchit/core/api/scans";
-import { Field, Section, UntrustedText } from "@/components/bits";
+import { Field, HeaderSection, UntrustedText } from "@/components/bits";
 import { Badge } from "@/components/ui/badge";
 import { formatDate, formatDateTime, plural } from "@/lib/format";
+import { shownSkips } from "@/screens/results/skips";
 
 const scannerName = { "osv-scanner": "OSV-Scanner", betterleaks: "Betterleaks", zizmor: "zizmor" };
 const skipText = {
@@ -31,7 +32,7 @@ export function DataDates({ data, status }: { data: ScanDetail["data"]; status: 
   const pending = status === "queued" || status === "running";
   const missing = pending ? "Known when the scan finishes" : "Not available";
   return (
-    <Section title="Data used">
+    <HeaderSection title="Data used">
       <dl className="grid gap-3 sm:grid-cols-3">
         <Field label="OSV">
           {data.osv.mode === "online"
@@ -54,7 +55,7 @@ export function DataDates({ data, status }: { data: ScanDetail["data"]; status: 
           KEV and EPSS not available, so findings are ranked by the other signals.
         </p>
       )}
-    </Section>
+    </HeaderSection>
   );
 }
 
@@ -62,7 +63,7 @@ export function DataDates({ data, status }: { data: ScanDetail["data"]; status: 
 export function Notes({ notes }: { notes: string[] }) {
   if (notes.length === 0) return null;
   return (
-    <Section title="Notes">
+    <HeaderSection title="Notes">
       <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
         {notes.map((note) => (
           <li key={note}>
@@ -70,7 +71,7 @@ export function Notes({ notes }: { notes: string[] }) {
           </li>
         ))}
       </ul>
-    </Section>
+    </HeaderSection>
   );
 }
 
@@ -84,13 +85,16 @@ export function RepoConfigs({
 }) {
   if (configs.length === 0 && count === 0) return null;
   return (
-    <Section
+    <HeaderSection
       title="The repository's own scanner configs"
       description="patchit runs every scanner with its own settings, so a repository can't hide its findings."
     >
-      <ul className="flex flex-col gap-2">
+      <ul className="divide-y border-y">
         {configs.map((c) => (
-          <li key={`${c.scanner}:${c.path}`} className="flex flex-wrap items-center gap-2 text-sm">
+          <li
+            key={`${c.scanner}:${c.path}`}
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2.5 text-sm"
+          >
             <span className="font-mono break-all">{c.path}</span>
             <span className="text-muted-foreground">({scannerName[c.scanner]})</span>
             <Badge variant="outline">listed, not obeyed</Badge>
@@ -98,23 +102,34 @@ export function RepoConfigs({
         ))}
       </ul>
       <MoreLine listed={configs.length} count={count} noun="config files" />
-    </Section>
+    </HeaderSection>
   );
 }
 
+// DESIGN.md §6.4: only skips beyond the defaults are listed
 export function Skipped({ scan }: { scan: ScanDetail }) {
-  if (scan.skippedCount === 0) return null;
+  const shown = shownSkips(scan);
+  if (shown === null) return null;
+  const { paths, unlisted } = shown;
   return (
-    <Section title={`Skipped ${plural(scan.skippedCount, "path")}`}>
-      <ul className="flex max-h-80 flex-col gap-1 overflow-y-auto text-sm">
-        {scan.skipped.map((s) => (
-          <li key={s.path}>
-            <span className="font-mono break-all">{s.path}</span>
-            <span className="text-muted-foreground">: {skipText[s.reason]}</span>
-          </li>
-        ))}
-      </ul>
-      <MoreLine listed={scan.skipped.length} count={scan.skippedCount} noun="skipped paths" />
-    </Section>
+    <HeaderSection
+      title={unlisted > 0 ? "Skipped paths" : `Skipped ${plural(paths.length, "path")}`}
+    >
+      {paths.length > 0 && (
+        <ul className="max-h-80 divide-y overflow-y-auto border-y text-sm">
+          {paths.map((s) => (
+            <li key={s.path} className="py-2">
+              <span className="font-mono break-all">{s.path}</span>
+              <span className="text-muted-foreground">: {skipText[s.reason]}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {unlisted > 0 && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          {`${plural(unlisted, "more path")} skipped, not listed.`}
+        </p>
+      )}
+    </HeaderSection>
   );
 }

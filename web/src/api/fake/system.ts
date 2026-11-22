@@ -117,9 +117,9 @@ export const doctor: Doctor = {
   mode: "npx",
   version: "0.1.0",
   scanners: [
-    { tool: "osv-scanner", version: versions.osv, state: "ok", message: null },
-    { tool: "betterleaks", version: versions.betterleaks, state: "ok", message: null },
-    { tool: "zizmor", version: versions.zizmor, state: "ok", message: null },
+    { tool: "osv-scanner", version: `v${versions.osv}`, state: "ok", message: null },
+    { tool: "betterleaks", version: `v${versions.betterleaks}`, state: "ok", message: null },
+    { tool: "zizmor", version: `v${versions.zizmor}`, state: "ok", message: null },
   ],
   git: { found: true, version: "2.53.0" },
   threat: {

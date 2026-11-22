@@ -27,6 +27,11 @@ export function score(value: number): string {
   return value.toFixed(1);
 }
 
+// A scanner version as shown and in prompts: "2.7.1", never the tag's "v2.7.1"
+export function bareVersion(version: string): string {
+  return version.replace(/^v(?=\d)/, "");
+}
+
 export function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

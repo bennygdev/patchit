@@ -6,7 +6,7 @@ import { useCancelScan, useStartScan } from "@/api/mutations-sources";
 import { useInstallScanners, usePatchSettings } from "@/api/mutations-system";
 import { usePrototype } from "@/api/provider";
 import { type Progress, useScanStream } from "@/api/use-scan-stream";
-import { ErrorText, Failure, PageHeader, Section } from "@/components/bits";
+import { ErrorText, Failure, HeaderSection, PageHeader } from "@/components/bits";
 import { HistoryScanDialog } from "@/components/history-scan";
 import { ScanStatusText } from "@/components/signals";
 import { PageSkeleton, QueryFailure } from "@/components/states";
@@ -16,7 +16,7 @@ import { hasHistory } from "@/lib/history-scan";
 import { go } from "@/lib/use-route";
 import { AiPassRow } from "@/screens/ai/ai-pass-row";
 import { LaneRow } from "@/screens/results/lane-row";
-import { shownLanes } from "@/screens/results/lanes";
+import { failureNoteShown, shownLanes } from "@/screens/results/lanes";
 import { DataDates, Notes, RepoConfigs, Skipped } from "@/screens/results/scan-facts";
 
 const phaseText = {
@@ -179,19 +179,27 @@ export function ScanRun({ scanId }: { scanId: string }) {
           </>
         }
       />
-      <div className="flex flex-col gap-4">
-        {scan.error && <ErrorText message={scan.error.message} />}
-        {running && progress && <SourceLine progress={progress} />}
-        <Section
+      {(scan.error || (running && progress)) && (
+        <div className="mb-8 flex flex-col gap-2">
+          {scan.error && <ErrorText message={scan.error.message} />}
+          {running && progress && <SourceLine progress={progress} />}
+        </div>
+      )}
+      <div className="flex flex-col gap-12">
+        <HeaderSection
           title="Scanners"
-          description="A failed scanner is never 0 findings: its count is left out."
+          description={
+            failureNoteShown(lanes)
+              ? "A failed scanner is never 0 findings: its count is left out."
+              : undefined
+          }
         >
           {lanes.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No scanner results: the scan stopped before the scanners finished.
             </p>
           ) : (
-            <ul className="divide-y">
+            <ul className="divide-y border-y">
               {lanes.map((row) => (
                 <LaneRow key={row.lane} row={row} busy={busy} onAction={laneAction} />
               ))}
@@ -200,11 +208,11 @@ export function ScanRun({ scanId }: { scanId: string }) {
               )}
             </ul>
           )}
-          <div className="mt-2 flex flex-col gap-2">
+          <div className="mt-3 flex flex-col gap-2 empty:hidden">
             {failure && <Failure failure={failure} />}
             <StreamNote state={state} stillMoving={running || aiMoving} onReopen={reopen} />
           </div>
-        </Section>
+        </HeaderSection>
         <DataDates data={scan.data} status={scan.status} />
         <Notes notes={scan.notes} />
         <RepoConfigs configs={scan.repoConfigs} count={scan.repoConfigsCount} />

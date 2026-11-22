@@ -10,7 +10,8 @@ import {
   tomorrowUtc,
   withoutProblems,
 } from "./ignore-rules.ts";
-import { laneText, shownLanes, unnamedText } from "./lanes.ts";
+import { failureNoteShown, laneText, shownLanes, unnamedText } from "./lanes.ts";
+import { shownSkips } from "./skips.ts";
 
 const status = (patch: Partial<LaneStatus>): LaneStatus => ({
   lane: "osv",
@@ -77,6 +78,30 @@ test("a failed lane never reads as 0 findings", () => {
     laneText(status({ state: "not_checked", reason: "no lockfiles" })),
     "Not checked: no lockfiles",
   );
+});
+
+test("the failure note shows only beside a failed or unchecked lane, not a hidden one", () => {
+  const rows = (lanes: LaneStatus[], history = false) =>
+    shownLanes({ status: "done", lanes, source: source(history) });
+  const hiddenHistory = status({ lane: "betterleaks-history", state: "not_checked" });
+  assert.equal(failureNoteShown(rows([status({}), hiddenHistory])), false);
+  assert.equal(failureNoteShown(rows([status({ state: "not_checked" })])), true);
+  assert.equal(failureNoteShown(rows([status({ state: "failed" })])), true);
+  assert.equal(
+    failureNoteShown(shownLanes({ status: "running", lanes: [], source: source(false) })),
+    false,
+  );
+});
+
+test("default skips are never listed; others are, and unlisted ones are counted", () => {
+  const git = { path: ".git", reason: "default_skip" as const };
+  const link = { path: "docs/link", reason: "symlink" as const };
+  assert.equal(shownSkips({ skipped: [git], skippedCount: 1 }), null);
+  assert.deepEqual(shownSkips({ skipped: [git, link], skippedCount: 2 }), {
+    paths: [link],
+    unlisted: 0,
+  });
+  assert.deepEqual(shownSkips({ skipped: [git], skippedCount: 5 }), { paths: [], unlisted: 4 });
 });
 
 test("a partial lane says what it couldn't read", () => {

@@ -2,7 +2,8 @@ import type { FindingView } from "@patchit/core/api/findings";
 import { fp, ignoreIds, units } from "./ids.ts";
 
 // The checkout repository's latest scan: every tab and tier has something in it
-const osv = { name: "osv-scanner", version: "2.7.1" };
+// Stored as OSV-Scanner's release tag, as the real scan writes it
+const osv = { name: "osv-scanner", version: "v2.7.1" };
 const betterleaks = { name: "betterleaks", version: "1.10.1" };
 const zizmor = { name: "zizmor", version: "1.32.0" };
 const lockfile = { path: "pnpm-lock.yaml", line: null, endLine: null };

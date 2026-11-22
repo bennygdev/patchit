@@ -44,7 +44,12 @@ export function LaneRow({
         <p className="flex flex-wrap items-baseline gap-x-2">
           <span className="font-medium">{name}</span>
           <span className="text-xs text-muted-foreground">
-            {lane ? `${lane.version} · ` : ""}
+            {lane && (
+              <>
+                <span className="font-mono">{lane.version}</span>
+                {" · "}
+              </>
+            )}
             {what}
           </span>
         </p>

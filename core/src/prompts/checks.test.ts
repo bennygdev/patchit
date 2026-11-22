@@ -147,3 +147,12 @@ test("the OSV config line shows only when an OSV-Scanner check runs", () => {
   assert.ok(checksFor("package-lock.json").includes(CONFIG_LINE));
   assert.ok(!checksFor(`s${CYRILLIC_E}rvices/package-lock.json`).includes(CONFIG_LINE));
 });
+
+test("the Found by line names the scanner's bare version, never the release tag's v", () => {
+  const f = stored(pkg({ scannerVersion: "v2.7.1" }));
+  const { markdown } = buildUnitPrompt(inputOf({ findings: [f], scan: scanOf() }));
+  const found = blockBody(markdown, "findings")
+    .split("\n")
+    .find((l) => l.includes("Found by"));
+  assert.equal(found?.trim(), "Found by osv-scanner 2.7.1 in package-lock.json.");
+});

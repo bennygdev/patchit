@@ -1,4 +1,4 @@
-import { capitalise, percent, percentile, score } from "../findings/format.ts";
+import { bareVersion, capitalise, percent, percentile, score } from "../findings/format.ts";
 import { fixAvailable, type ThreatAvailability } from "../findings/tier.ts";
 import { attribute, blockLine } from "./clean.ts";
 import type { PromptFinding } from "./inputs.ts";
@@ -42,7 +42,7 @@ function threatText(p: PromptFinding, available: ThreatAvailability): [string, s
 
 function whereText(f: PromptFinding["finding"]): string {
   const line = f.location.line === null ? "" : ` line ${f.location.line}`;
-  const scanner = `${blockLine(f.scanner.name)} ${blockLine(f.scanner.version)}`;
+  const scanner = `${blockLine(f.scanner.name)} ${blockLine(bareVersion(f.scanner.version))}`;
   const found = `Found by ${scanner} in ${blockLine(f.location.path)}${line}.`;
   if (f.secret === null) return found;
   const commits = f.secret.commits.length;

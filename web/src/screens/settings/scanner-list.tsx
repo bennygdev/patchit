@@ -1,4 +1,5 @@
 import type { Doctor } from "@patchit/core/api/doctor";
+import { bareVersion } from "@patchit/core/findings/format";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { useInstallScanners } from "@/api/mutations-system";
 import { Failure } from "@/components/bits";
@@ -43,7 +44,9 @@ export function ScannerList({ doctor }: { doctor: Doctor }) {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <StateIcon state={s.state} />
               <span className="flex-1 font-medium">{scannerName[s.tool]}</span>
-              <span className="font-mono text-xs text-muted-foreground">{s.version}</span>
+              <span className="font-mono text-xs text-muted-foreground">
+                {bareVersion(s.version)}
+              </span>
               <Badge variant={badgeVariant(s.state)}>{scannerState[s.state]}</Badge>
             </div>
             {s.message && s.state !== "ok" && (

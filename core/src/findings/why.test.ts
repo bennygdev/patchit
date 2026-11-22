@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lookupOf, pkg, secret, workflow } from "../../test/fixtures/findings/builders.ts";
 import type { ThreatLookup } from "../threat/lookup.ts";
-import { clip, ordinal, percent } from "./format.ts";
+import { bareVersion, clip, ordinal, percent } from "./format.ts";
 import { type RankSide, rankChangeNote } from "./rank-change.ts";
 import type { ReportedFinding } from "./schema.ts";
 import { secretSeverity } from "./severity.ts";
@@ -154,4 +154,14 @@ test("clip fits zod's UTF-16 count and never splits a character", () => {
   assert.ok(cut.length <= 200 && cut.endsWith("…"));
   assert.ok(cut.slice(0, -1).isWellFormed());
   assert.equal(clip("abcdef", 4), "abc…");
+});
+
+test("a scanner version drops the release tag's v and nothing else", () => {
+  assert.deepEqual(["v2.7.1", "2.7.1", "v1.32.0", "vendor-1", "v"].map(bareVersion), [
+    "2.7.1",
+    "2.7.1",
+    "1.32.0",
+    "vendor-1",
+    "v",
+  ]);
 });
