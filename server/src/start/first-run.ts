@@ -1,3 +1,4 @@
+import { bareVersion } from "@patchit/core/findings/format";
 import type { ScannerService } from "../services/scanners.ts";
 
 type Scanners = Pick<ScannerService, "installable" | "doctor" | "ensureInstalled">;
@@ -18,14 +19,14 @@ export async function installMissingScanners(
   );
   if (missing.length === 0) return;
 
-  const names = missing.map((s) => `${s.tool} ${s.version}`).join(", ");
+  const names = missing.map((s) => `${s.tool} ${bareVersion(s.version)}`).join(", ");
   write(`Installing scanners for ${before.platform}: ${names}. This happens once.`);
   await scanners.ensureInstalled();
   const after = await scanners.doctor();
   let failed = false;
   for (const { tool, version } of missing) {
     const now = after.scanners.find((s) => s.tool === tool);
-    if (now?.state === "ok") write(`  ${tool} ${version}: downloaded, SHA-256 matches its pin.`);
+    if (now?.state === "ok") write(`  ${tool} ${bareVersion(version)}: downloaded, SHA-256 matches its pin.`);
     else failed = true;
   }
   if (failed) write("Some scanners didn't install. Reinstall scanners in Settings tries again.");

@@ -42,7 +42,7 @@ describe("installing scanners at start-up", () => {
     const fake = fakeScanners(true, missing, allOk);
     const lines = await run(fake);
     assert.equal(fake.installs(), 1);
-    assert.match(lines[0] ?? "", /osv-scanner v1\.0\.0, betterleaks v1\.0\.0\. This happens once/);
+    assert.match(lines[0] ?? "", /osv-scanner 1\.0\.0, betterleaks 1\.0\.0\. This happens once/);
     assert.equal(lines.filter((l) => l.includes("SHA-256 matches its pin")).length, 2);
     assert.equal(lines.at(-1), "Scanners ready.");
   });
@@ -56,7 +56,7 @@ describe("installing scanners at start-up", () => {
     const after: States = { ...before, "osv-scanner": "ok" };
     const lines = await run(fakeScanners(true, before, after));
     assert.equal(lines[0], "Skipping zizmor: No zizmor build for Windows on Arm.");
-    assert.ok(!lines.some((l) => l.includes("zizmor v1")));
+    assert.ok(!lines.some((l) => l.includes("zizmor 1")));
   });
 
   test("says when an install didn't work, and stays quiet when nothing is missing", async () => {
