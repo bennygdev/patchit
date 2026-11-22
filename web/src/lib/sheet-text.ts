@@ -5,7 +5,8 @@ import { formatDateTime } from "./format.ts";
 export function seenText(firstSeenAt: string, lastSeenAt: string): string {
   const first = formatDateTime(firstSeenAt);
   const last = formatDateTime(lastSeenAt);
-  return first === last ? `Once, ${last}` : `First ${first}, last ${last}`;
+  // Two scans in the same minute format alike, so "once" is decided by the timestamps
+  return firstSeenAt === lastSeenAt ? `Once, ${last}` : `First ${first}, last ${last}`;
 }
 
 export const SECRET_NOTE =

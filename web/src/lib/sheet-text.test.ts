@@ -12,6 +12,8 @@ test("seen twice gives both dates with times; seen once says so", () => {
     /^First 21 Nov 2026, \d\d:\d\d, last 22 Nov 2026, \d\d:\d\d$/,
   );
   assert.match(seenText(last, last), /^Once, 22 Nov 2026, \d\d:\d\d$/);
+  // Two scans a few seconds apart are still two sightings
+  assert.match(seenText(last, "2026-11-22T12:00:20.000Z"), /^First 22 Nov 2026/);
 });
 
 test("the note under a prompt fits what the unit fixes", () => {
