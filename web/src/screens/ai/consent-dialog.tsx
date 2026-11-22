@@ -62,7 +62,7 @@ export function ConsentDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" initialFocus={titleRef}>
         <DialogHeader>
-          <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
+          <DialogTitle ref={titleRef} tabIndex={-1} className="pr-8 outline-none">
             Check what will be sent{info ? ` to ${info.name}` : ""}
           </DialogTitle>
           <DialogDescription>
