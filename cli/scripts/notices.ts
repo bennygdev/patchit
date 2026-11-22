@@ -10,6 +10,8 @@ export const ALLOWED_LICENCES: ReadonlySet<string> = new Set([
   "BSD-3-Clause",
   "0BSD",
   "BlueOak-1.0.0",
+  // The SIL Open Font License, for the web app's bundled fonts
+  "OFL-1.1",
 ]);
 
 // Every licence file a package ships, and Apache-2.0's NOTICE, which must travel with the code

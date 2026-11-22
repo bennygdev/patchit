@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { FindingView } from "@patchit/core/api/findings";
 import type { LaneStatus } from "@patchit/core/api/scans";
-import { scopeText } from "../../lib/findings.ts";
+import { activeFilterCount, inTab, noFilters } from "../../lib/findings.ts";
 import {
   canWaitForFix,
   expiryDateProblem,
   lapseText,
-  resolvable,
   tomorrowUtc,
   withoutProblems,
 } from "./ignore-rules.ts";
@@ -131,20 +131,24 @@ test("until a fix is available: only packages with no fixed version", () => {
   assert.equal(canWaitForFix([]), false);
 });
 
-test("lapsed ignores say why, and only not-observed findings resolve", () => {
+test("lapsed ignores say why", () => {
   assert.match(
     lapseText({ lapsedBecause: "ignore_expired", expiry: { kind: "date", date: "2026-11-20" } }) ??
       "",
     /^Ignore expired on 20 Nov 2026$/,
   );
   assert.equal(lapseText({ lapsedBecause: null, expiry: { kind: "none" } }), null);
-  const list = [{ lifecycle: "not_observed" as const }, { lifecycle: "resolved" as const }];
-  assert.equal(resolvable(list).length, 1);
 });
 
-test("a bulk scope names its count, with no 'all' for a single finding", () => {
-  assert.equal(scopeText(1, false), "1 finding");
-  assert.equal(scopeText(1, true), "1 matching finding");
-  assert.equal(scopeText(12, false), "all 12 findings");
-  assert.equal(scopeText(12, true), "12 matching findings");
+test("the triage line's tier is one more filter, on the Open tab's rank order", () => {
+  const open = (fingerprint: string, rank: number, tier: FindingView["tier"]) =>
+    ({ fingerprint, rank, tier, lifecycle: "persisting", triage: "open" }) as FindingView;
+  const findings = [open("b", 2, "other"), open("a", 1, "kev"), open("c", 3, "kev")];
+  const kev = { ...noFilters, tier: "kev" as const };
+  assert.deepEqual(
+    inTab(findings, "open", kev).map((f) => f.fingerprint),
+    ["a", "c"],
+  );
+  assert.equal(inTab(findings, "open", noFilters).length, 3);
+  assert.deepEqual([activeFilterCount(kev), activeFilterCount(noFilters)], [1, 0]);
 });

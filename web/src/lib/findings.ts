@@ -1,4 +1,4 @@
-import type { Kind, SeverityLabel } from "@patchit/core/api/common";
+import type { Kind, SeverityLabel, Tier } from "@patchit/core/api/common";
 import type { FindingView, UnitView } from "@patchit/core/api/findings";
 
 export type Tab = "open" | "ignored" | "suppressed" | "fixed";
@@ -18,6 +18,8 @@ export type Filters = {
   kevOnly: boolean;
   newOnly: "none" | "last" | "baseline";
   aiSuggested: boolean;
+  // Set from the triage line
+  tier: Tier | null;
 };
 
 export const noFilters: Filters = {
@@ -26,6 +28,7 @@ export const noFilters: Filters = {
   kevOnly: false,
   newOnly: "none",
   aiSuggested: false,
+  tier: null,
 };
 
 export function activeFilterCount(f: Filters): number {
@@ -34,7 +37,8 @@ export function activeFilterCount(f: Filters): number {
     f.severities.length +
     (f.kevOnly ? 1 : 0) +
     (f.newOnly === "none" ? 0 : 1) +
-    (f.aiSuggested ? 1 : 0)
+    (f.aiSuggested ? 1 : 0) +
+    (f.tier === null ? 0 : 1)
   );
 }
 
@@ -45,6 +49,7 @@ export function matches(f: FindingView, filters: Filters): boolean {
   if (filters.newOnly === "last" && !f.newSinceLast) return false;
   if (filters.newOnly === "baseline" && !f.newSinceBaseline) return false;
   if (filters.aiSuggested && f.aiSuggestion === null) return false;
+  if (filters.tier !== null && f.tier !== filters.tier) return false;
   return true;
 }
 
@@ -99,11 +104,4 @@ export function group(findings: FindingView[], units: UnitView[], by: Grouping):
     else groups.set(key, { key, title, findings: [f], unit });
   }
   return [...groups.values()];
-}
-
-// Bulk actions name their scope, as in "12 matching findings" (DESIGN.md §16.11)
-export function scopeText(count: number, filtered: boolean): string {
-  const noun = count === 1 ? "finding" : "findings";
-  if (count === 1) return filtered ? "1 matching finding" : "1 finding";
-  return filtered ? `${count} matching ${noun}` : `all ${count} ${noun}`;
 }

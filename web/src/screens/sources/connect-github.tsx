@@ -23,7 +23,7 @@ function NotConfigured() {
         your own GitHub App's client ID in{" "}
         <a
           href={href({ name: "settings" })}
-          className="text-primary underline-offset-4 hover:underline"
+          className="underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground"
         >
           Settings
         </a>

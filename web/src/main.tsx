@@ -7,6 +7,9 @@ import { createQueryClient } from "@/api/query-client";
 import { type ApiSetup, createRealSetup } from "@/api/setup";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { App } from "./app";
+// Bundled with their wdth axis, so the CSP's font-src 'self' holds (DESIGN.md §13.6)
+import "@fontsource-variable/archivo/wdth.css";
+import "@fontsource-variable/martian-mono/wdth.css";
 import "./index.css";
 
 // The fake client is built in only with vite --mode fake; other builds leave it out entirely

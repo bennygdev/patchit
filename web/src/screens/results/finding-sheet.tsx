@@ -1,30 +1,27 @@
 import type { FindingDetail } from "@patchit/core/api/findings";
-import { EyeOff, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { Check, EyeOff, Sparkles, Undo2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import {
   useDeleteIgnore,
   useDismissSuggestion,
+  useMarkDone,
   useResolve,
   useUnresolve,
 } from "@/api/mutations-results";
 import { useFinding } from "@/api/queries";
 import { Failure, OutLink, UntrustedText } from "@/components/bits";
-import { NewChip } from "@/components/signals";
 import { LineSkeleton, QueryFailure } from "@/components/states";
+import { TriageStub } from "@/components/triage-stub";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { formatDate } from "@/lib/format";
-import { FixTab } from "@/screens/results/fix-tab";
+import { FindingDetails } from "@/screens/results/finding-details";
+import { FixSection } from "@/screens/results/fix-section";
 import { IgnoreForm, justificationText, reasonText } from "@/screens/results/ignore-form";
-import { lapseText } from "@/screens/results/ignore-rules";
-import { RiskTab } from "@/screens/results/risk-tab";
+import { canWaitForFix, lapseText } from "@/screens/results/ignore-rules";
+import { WhyRanked } from "@/screens/results/why-ranked";
+
+const BOX = "rounded-lg border bg-muted/40 p-3 text-sm";
 
 function osvLink(id: string) {
   return /^(GHSA|CVE|MAL|PYSEC|RUSTSEC|GO)-/.test(id)
@@ -44,7 +41,7 @@ function IgnoreRecord({ f, repoId }: { f: FindingDetail; repoId: string }) {
         ? "until a fix is available"
         : "with no end date";
   return (
-    <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+    <div className={BOX}>
       <p className="font-medium">
         {ignore.active ? "Ignored" : "Ignore lapsed"}: {reasonText[ignore.reason]}, {until}
       </p>
@@ -73,16 +70,59 @@ function IgnoreRecord({ f, repoId }: { f: FindingDetail; repoId: string }) {
   );
 }
 
-// Screen 5: one finding as a side sheet, deep-linkable, with Risk and Fix tabs
+function Header({ f }: { f: FindingDetail }) {
+  return (
+    <div className="grid grid-cols-[72px_minmax(0,1fr)] border-b md:grid-cols-[88px_minmax(0,1fr)]">
+      <TriageStub
+        tier={f.tier}
+        rank={f.rank}
+        epss={f.epss?.probability ?? null}
+        size="sheet"
+        muted={f.rank === null}
+      />
+      <div className="grid min-w-0 content-center gap-1.5 py-4 pr-12 pl-4 md:pl-[18px]">
+        <SheetTitle className="font-display text-lg leading-[1.25] font-[650] break-words">
+          {f.title}
+        </SheetTitle>
+        <SheetDescription
+          render={<div />}
+          className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-foreground/75"
+        >
+          {f.ids.map((id) => {
+            const link = osvLink(id);
+            return link ? (
+              <OutLink key={id} href={link}>
+                <span className="font-mono text-[11.5px]">{id}</span>
+              </OutLink>
+            ) : (
+              <span key={id} className="font-mono text-[11.5px]">
+                {id}
+              </span>
+            );
+          })}
+          {f.newSinceLast && (
+            <span className="rounded-full border border-foreground/20 px-[7px] text-[11px] font-medium">
+              New
+            </span>
+          )}
+        </SheetDescription>
+      </div>
+    </div>
+  );
+}
+
+// Screen 5: one finding as a side sheet, deep-linkable; Fix on a tag opens it at the fix
 export function FindingSheet({
   repoId,
   fingerprint,
   sinceLabel,
+  startAtFix,
   onClose,
 }: {
   repoId: string;
   fingerprint: string;
   sinceLabel: string;
+  startAtFix: boolean;
   onClose: () => void;
 }) {
   const [ignoring, setIgnoring] = useState<"none" | "manual" | "ai">("none");
@@ -90,12 +130,25 @@ export function FindingSheet({
   const dismiss = useDismissSuggestion();
   const resolve = useResolve();
   const unresolve = useUnresolve();
-  const actionError = dismiss.error ?? resolve.error ?? unresolve.error;
+  const markDone = useMarkDone(repoId);
+  const fixHeading = useRef<HTMLHeadingElement>(null);
+  const actionError = dismiss.error ?? resolve.error ?? unresolve.error ?? markDone.error;
   const f = detail.data?.finding ?? null;
+  const loaded = f !== null;
+
+  // The finding may arrive after the sheet has opened and placed its own focus
+  useEffect(() => {
+    if (!loaded || !startAtFix) return;
+    fixHeading.current?.focus({ preventScroll: true });
+    fixHeading.current?.scrollIntoView({ block: "start" });
+  }, [loaded, startAtFix]);
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+      <SheetContent
+        initialFocus={startAtFix && loaded ? fixHeading : undefined}
+        className="gap-0 overflow-y-auto pb-8 data-[side=right]:w-full data-[side=right]:sm:max-w-[30rem]"
+      >
         {detail.isPending && (
           <div className="p-4">
             <LineSkeleton what="the finding" />
@@ -112,40 +165,12 @@ export function FindingSheet({
         )}
         {f && (
           <>
-            <SheetHeader className="pr-10">
-              <SheetTitle className="text-base break-words">{f.title}</SheetTitle>
-              <SheetDescription
-                render={<div />}
-                className="flex flex-wrap items-center gap-x-2 gap-y-1"
-              >
-                {f.ids.map((id) => {
-                  const link = osvLink(id);
-                  return link ? (
-                    <OutLink key={id} href={link}>
-                      <span className="font-mono text-xs">{id}</span>
-                    </OutLink>
-                  ) : (
-                    <span key={id} className="font-mono text-xs">
-                      {id}
-                    </span>
-                  );
-                })}
-                {f.newSinceLast && <NewChip>New since last scan</NewChip>}
-              </SheetDescription>
-              {f.package && (
-                <p className="font-mono text-xs text-muted-foreground">
-                  {f.package.ecosystem} · {f.package.name} {f.package.version}
-                  {f.package.fixedVersions.length > 0
-                    ? ` → ${f.package.fixedVersions.join(", ")}`
-                    : " · no fixed version yet"}
-                </p>
-              )}
-            </SheetHeader>
-            <div className="flex flex-col gap-4 px-4 pb-6">
+            <Header f={f} />
+            <div className="grid gap-3 px-4 pt-4 empty:hidden md:px-[18px]">
               {f.aiSuggestion && ignoring === "none" && (
-                <div className="rounded-lg border border-primary/40 p-3 text-sm">
+                <div className="rounded-lg border p-3 text-sm">
                   <p className="flex items-center gap-2 font-medium">
-                    <Sparkles className="size-4 text-primary" />
+                    <Sparkles className="size-4" />
                     Provisionally ignored: the AI thinks this is a false positive
                   </p>
                   <UntrustedText
@@ -172,7 +197,7 @@ export function FindingSheet({
               <IgnoreRecord f={f} repoId={repoId} />
               {actionError && <Failure failure={actionError.failure} />}
               {f.suppressedInCode && (
-                <p className="rounded-lg border bg-muted/40 p-3 text-sm">
+                <p className={BOX}>
                   Suppressed in code by{" "}
                   <code className="font-mono">{f.suppressedInCode.marker}</code> at{" "}
                   <span className="font-mono">
@@ -181,8 +206,15 @@ export function FindingSheet({
                   . patchit still shows it, and keeps it out of prompts.
                 </p>
               )}
+              {f.done && (
+                <p className={BOX}>
+                  {f.done.state === "waiting"
+                    ? `Marked done on ${formatDate(f.done.markedAt)}. The next scan checks it.`
+                    : "Still found in the last scan. Check the fix, or unmark it."}
+                </p>
+              )}
               {f.lifecycle === "not_observed" && (
-                <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+                <div className={BOX}>
                   <p>Not seen in the latest scan. Not seen isn't the same as fixed.</p>
                   <Button
                     size="sm"
@@ -195,7 +227,7 @@ export function FindingSheet({
                 </div>
               )}
               {f.lifecycle === "resolved" && (
-                <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+                <div className={BOX}>
                   <p>Marked resolved. It reopens if a scan sees it again.</p>
                   <Button
                     size="sm"
@@ -207,13 +239,12 @@ export function FindingSheet({
                   </Button>
                 </div>
               )}
-
               {ignoring !== "none" ? (
                 <div className="rounded-lg border p-3">
                   <IgnoreForm
                     repoId={repoId}
                     fingerprints={[f.fingerprint]}
-                    allowFixAvailable={f.package !== null && !f.package.fixAvailable}
+                    allowFixAvailable={canWaitForFix([f])}
                     fromAiSuggestion={ignoring === "ai"}
                     initialComment={ignoring === "ai" ? (f.aiSuggestion?.reason ?? "") : ""}
                     onDone={() => setIgnoring("none")}
@@ -223,30 +254,28 @@ export function FindingSheet({
               ) : (
                 f.triage === "open" &&
                 f.rank !== null && (
-                  <Button
-                    variant="outline"
-                    className="self-start"
-                    onClick={() => setIgnoring("manual")}
-                  >
-                    <EyeOff />
-                    Ignore…
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="outline"
+                      disabled={markDone.isPending}
+                      onClick={() =>
+                        markDone.mutate({ fingerprint: f.fingerprint, done: f.done === null })
+                      }
+                    >
+                      {f.done ? <Undo2 /> : <Check />}
+                      {f.done ? "Unmark done" : "Mark done"}
+                    </Button>
+                    <Button variant="outline" onClick={() => setIgnoring("manual")}>
+                      <EyeOff />
+                      Ignore…
+                    </Button>
+                  </div>
                 )
               )}
-
-              <Tabs defaultValue="risk">
-                <TabsList className="w-full">
-                  <TabsTrigger value="risk">Risk</TabsTrigger>
-                  <TabsTrigger value="fix">Fix</TabsTrigger>
-                </TabsList>
-                <TabsContent value="risk" className="pt-3">
-                  <RiskTab f={f} repoId={repoId} sinceLabel={sinceLabel} />
-                </TabsContent>
-                <TabsContent value="fix" className="pt-3">
-                  <FixTab f={f} repoId={repoId} />
-                </TabsContent>
-              </Tabs>
             </div>
+            <WhyRanked f={f} sinceLabel={sinceLabel} />
+            <FixSection f={f} repoId={repoId} headingRef={fixHeading} />
+            <FindingDetails f={f} repoId={repoId} />
           </>
         )}
       </SheetContent>

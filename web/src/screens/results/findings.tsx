@@ -1,17 +1,17 @@
-import { Play, Sparkles, Undo2 } from "lucide-react";
+import type { FindingsResponse, FindingView } from "@patchit/core/api/findings";
+import { Play, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useSetBaseline, useUnresolve } from "@/api/mutations-results";
+import { useMarkDone, useSetBaseline } from "@/api/mutations-results";
 import { useStartScan } from "@/api/mutations-sources";
 import { useFindings, useRepo, useRepoScans } from "@/api/queries";
-import { Blankslate, Failure, PageHeader } from "@/components/bits";
+import { Blankslate, Failure } from "@/components/bits";
 import { ExportMenu } from "@/components/export-menu";
 import { HistoryScanButton } from "@/components/history-scan";
 import { PageSkeleton, QueryFailure } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import { TriageLine } from "@/components/triage-line";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs } from "@/components/ui/tabs";
+import { WideTab, WideTabsList } from "@/components/wide-tabs";
 import {
   activeFilterCount,
   type Filters,
@@ -19,7 +19,6 @@ import {
   group,
   inTab,
   noFilters,
-  scopeText,
   type Tab,
   tabCounts,
   tabs,
@@ -27,10 +26,13 @@ import {
 import { formatDateTime, plural } from "@/lib/format";
 import { hasHistory } from "@/lib/history-scan";
 import { href } from "@/lib/nav";
+import { triageSegments } from "@/lib/triage";
 import { go } from "@/lib/use-route";
-import { BulkBar } from "@/screens/results/bulk-bar";
-import { FindingRow } from "@/screens/results/finding-row";
+import { CopyAllPrompts } from "@/screens/ai/fix-prompt";
+import { copyAllUnits } from "@/screens/ai/prompt-files";
 import { FindingSheet } from "@/screens/results/finding-sheet";
+import { FindingTag } from "@/screens/results/finding-tag";
+import { FindingsHeader } from "@/screens/results/findings-header";
 import { FindingsToolbar } from "@/screens/results/findings-toolbar";
 import { RepoScans } from "@/screens/results/repo-scans";
 
@@ -48,6 +50,17 @@ const emptyText: Record<Tab, string> = {
   fixed: "Nothing has been fixed since the first scan yet.",
 };
 
+// The version each package's unit upgrades to, for the tag's version step (DESIGN.md §9.5)
+function upgradeTargets(units: FindingsResponse["units"]): Map<string, string> {
+  const to = new Map<string, string>();
+  for (const unit of units) {
+    for (const t of unit.targets) {
+      if (t.kind === "upgrade" && t.to) to.set(`${unit.unitId}:${t.name}`, t.to);
+    }
+  }
+  return to;
+}
+
 // Screen 4: every finding of the latest scan, ranked, in four tabs
 export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint: string | null }) {
   const list = useFindings(repoId);
@@ -55,13 +68,12 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
   const repo = repoQuery.data?.repo;
   const startScan = useStartScan();
   const setBaseline = useSetBaseline();
-  const unresolve = useUnresolve();
+  const markDone = useMarkDone(repoId);
   const repoScans = useRepoScans(repoId);
-  const [resolved, setResolved] = useState<string[]>([]);
   const [tab, setTab] = useState<Tab>("open");
   const [filters, setFilters] = useState<Filters>(noFilters);
   const [grouping, setGrouping] = useState<Grouping>("ranked");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [startAtFix, setStartAtFix] = useState(false);
 
   const data = list.data;
   const shown = useMemo(
@@ -69,18 +81,52 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
     [data, tab, filters],
   );
   const groups = useMemo(() => group(shown, data?.units ?? [], grouping), [shown, data, grouping]);
+  const segments = useMemo(() => triageSegments(data?.findings ?? []), [data]);
+  const targets = useMemo(() => upgradeTargets(data?.units ?? []), [data]);
+  const copyAll = useMemo(() => copyAllUnits(data?.units ?? [], data?.findings ?? []), [data]);
 
   const scanNow = () =>
     startScan.mutate(
       { repoId, body: { history: false, trigger: "user" } },
       { onSuccess: ({ scanId }) => go({ name: "scan", scanId }) },
     );
+  const header = (line?: string, short?: string) => (
+    <FindingsHeader
+      repo={repo ?? null}
+      title={repo?.label ?? data?.scan.source.label ?? "Findings"}
+      line={line}
+      short={short}
+      actions={
+        data && (
+          <>
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<a href={href({ name: "scan", scanId: data.scan.id })} />}
+            >
+              Scan details
+            </Button>
+            {repo && hasHistory(repo.kind) && (
+              <HistoryScanButton repo={{ id: repo.id, kind: repo.kind, label: repo.label }} />
+            )}
+            <ExportMenu repoId={repoId} />
+            {repo?.kind !== "upload" && (
+              <Button onClick={scanNow} disabled={startScan.isPending}>
+                <Play />
+                Scan now
+              </Button>
+            )}
+          </>
+        )
+      }
+    />
+  );
 
   if (list.isPending || repoQuery.isPending) return <PageSkeleton what="findings" rows={5} />;
   if (repo && repo.lastScan === null) {
     return (
       <>
-        <PageHeader title={repo.label} />
+        {header()}
         <Blankslate
           title="Not scanned yet"
           action={
@@ -101,66 +147,41 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
   if (list.isError) {
     return (
       <>
-        <PageHeader title={repo?.label ?? "Findings"} />
+        {header()}
         <QueryFailure failure={list.error.failure} what="findings" onRetry={() => list.refetch()} />
       </>
     );
   }
   if (!data) return null;
 
-  const actionError = startScan.error ?? setBaseline.error ?? unresolve.error;
+  const actionError = startScan.error ?? setBaseline.error ?? markDone.error;
   // DESIGN.md §3.5: without KEV or EPSS data, tiers 2 and 4 can't be worked out
   const { kev, epss } = data.threatAvailable;
   const missingThreat = !kev && !epss ? "KEV and EPSS" : !kev ? "KEV" : !epss ? "EPSS" : null;
   const newCount = data.findings.filter((f) => f.rank !== null && f.newSinceLast).length;
-  const undoResolved = () =>
-    Promise.all(resolved.map((fingerprint) => unresolve.mutateAsync({ repoId, fingerprint })))
-      .then(() => setResolved([]))
-      .catch(() => undefined);
   const counts = tabCounts(data.findings);
   const sinceLabel = data.baseline?.isFirstScan ? "since first scan" : "since the baseline";
   const baselineScan = repoScans.data?.scans.find((s) => s.id === data.baseline?.scanId);
   const filtered = activeFilterCount(filters) > 0;
-  const picked = shown.filter((f) => selected.has(f.fingerprint));
-  const allPicked = shown.length > 0 && picked.length === shown.length;
-  const pick = (fp: string, on: boolean) => {
-    const next = new Set(selected);
-    if (on) next.add(fp);
-    else next.delete(fp);
-    setSelected(next);
+  const tally = `${plural(data.counts.open, "open finding")}${newCount > 0 ? `, ${newCount} new since the last scan` : ""}`;
+  const rescanNote = repo?.kind === "upload" ? " Pick the folder again to rescan." : "";
+  const pickTier = (tier: Filters["tier"]) => {
+    setFilters({ ...filters, tier });
+    if (tier !== null) setTab("open");
   };
-  const changeTab = (next: Tab) => {
-    setTab(next);
-    setSelected(new Set());
+  const toggleDone = (f: FindingView) =>
+    markDone.mutate({ fingerprint: f.fingerprint, done: f.done === null });
+  const openFix = (fp: string) => {
+    setStartAtFix(true);
+    go({ name: "findings", repoId, fingerprint: fp });
   };
 
   return (
     <>
-      <PageHeader
-        title={repo?.label ?? data.scan.source.label}
-        description={`Latest scan ${formatDateTime(data.scan.startedAt)} · ${plural(data.counts.open, "open finding")}${newCount > 0 ? `, ${newCount} new since last scan` : ""}`}
-        actions={
-          <>
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<a href={href({ name: "scan", scanId: data.scan.id })} />}
-            >
-              Scan details
-            </Button>
-            <ExportMenu repoId={repoId} />
-            {repo && hasHistory(repo.kind) && (
-              <HistoryScanButton repo={{ id: repo.id, kind: repo.kind, label: repo.label }} />
-            )}
-            {repo?.kind !== "upload" && (
-              <Button onClick={scanNow} disabled={startScan.isPending}>
-                <Play />
-                Scan now
-              </Button>
-            )}
-          </>
-        }
-      />
+      {header(
+        `Scanned ${formatDateTime(data.scan.startedAt)}: ${tally}.${rescanNote}`,
+        `${data.counts.open} open${newCount > 0 ? `, ${newCount} new` : ""}.`,
+      )}
 
       {missingThreat && (
         <p className="mb-4 rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm">
@@ -173,28 +194,57 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
         <button
           type="button"
           onClick={() => setFilters({ ...noFilters, aiSuggested: true })}
-          className="mb-4 flex w-full items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-left text-sm"
+          className="mb-4 flex w-full items-center gap-2 rounded-lg border p-3 text-left text-sm hover:bg-muted/50"
         >
-          <Sparkles className="size-4 shrink-0 text-primary" />
+          <Sparkles className="size-4 shrink-0" />
           {plural(data.counts.provisionallyIgnored, "finding")} provisionally ignored by the AI.
           They stay open until you confirm or dismiss. Review
         </button>
       )}
 
-      <Tabs value={tab} onValueChange={changeTab} className="mb-4">
-        <TabsList className="w-full justify-start overflow-x-auto md:w-fit md:overflow-visible">
-          {tabs.map((t) => (
-            <TabsTrigger key={t} value={t} className="flex-none">
-              {tabText[t]}
-              <Badge variant="secondary" className="ml-1">
-                {counts[t]}
-              </Badge>
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      <TriageLine
+        segments={segments}
+        active={filters.tier}
+        onPick={pickTier}
+        className="mt-6 mb-5"
+      />
 
-      <p className="mb-3 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Tabs value={tab} onValueChange={setTab} className="w-full md:w-auto">
+          <WideTabsList>
+            {tabs.map((t) => (
+              <WideTab key={t} value={t} className="max-md:flex-col max-md:gap-0">
+                <span className={t === "suppressed" ? "max-md:hidden" : undefined}>
+                  {tabText[t]}
+                </span>
+                {t === "suppressed" && <span className="md:hidden">Suppressed</span>}
+                <small className="text-xs text-muted-foreground md:ml-1">{counts[t]}</small>
+              </WideTab>
+            ))}
+          </WideTabsList>
+        </Tabs>
+        <div className="flex flex-wrap items-center gap-2">
+          {tab === "open" && copyAll.unitIds.length > 0 && (
+            <CopyAllPrompts repoId={repoId} unitIds={copyAll.unitIds} />
+          )}
+          <FindingsToolbar
+            filters={filters}
+            onFilters={setFilters}
+            grouping={grouping}
+            onGrouping={setGrouping}
+            sinceLabel={sinceLabel}
+          />
+        </div>
+      </div>
+
+      {tab === "open" && copyAll.skipped > 0 && (
+        <p className="-mt-2 mb-2 text-xs text-muted-foreground md:text-right">
+          Copy all prompts leaves out {plural(copyAll.skipped, "unit")} marked done and waiting for
+          the next scan.
+        </p>
+      )}
+
+      <p className="mb-4 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
         {data.baseline
           ? `"New ${sinceLabel}" counts from the scan of ${formatDateTime(baselineScan?.startedAt ?? data.baseline.setAt)}.`
           : "No baseline yet."}
@@ -210,88 +260,50 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
         )}
       </p>
 
-      {resolved.length > 0 && (
-        <p className="mb-3 flex flex-wrap items-center gap-2 text-sm" role="status">
-          Marked {plural(resolved.length, "finding")} resolved.
-          <Button variant="outline" size="sm" onClick={undoResolved} disabled={unresolve.isPending}>
-            <Undo2 />
-            Undo
-          </Button>
-        </p>
-      )}
-
       {actionError && (
         <div className="mb-3">
           <Failure failure={actionError.failure} />
         </div>
       )}
 
-      <FindingsToolbar
-        filters={filters}
-        onFilters={setFilters}
-        grouping={grouping}
-        onGrouping={setGrouping}
-        sinceLabel={sinceLabel}
-      />
-
       {shown.length === 0 ? (
-        <div className="mt-4">
-          <Blankslate title={filtered ? "No findings match these filters" : emptyText[tab]} />
-        </div>
+        <Blankslate title={filtered ? "No findings match these filters" : emptyText[tab]} />
       ) : (
-        <div className="mt-4 overflow-hidden rounded-xl border bg-card">
-          <Label className="flex items-center gap-3 border-b px-3 py-2 font-normal text-muted-foreground md:px-4">
-            <Checkbox
-              checked={allPicked}
-              indeterminate={picked.length > 0 && !allPicked}
-              onCheckedChange={(on) =>
-                setSelected(on ? new Set(shown.map((f) => f.fingerprint)) : new Set())
-              }
-            />
-            Select {scopeText(shown.length, filtered)}
-          </Label>
+        <div className="grid gap-6">
           {groups.map((g) => (
-            <div key={g.key}>
+            <section key={g.key} className="grid gap-3" aria-label={g.title || undefined}>
               {g.title && (
-                <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-4 py-2 text-sm">
+                <h2 className="flex flex-wrap items-baseline gap-x-2 text-sm">
                   <span className="font-medium">{g.title}</span>
                   <span className="text-muted-foreground">
                     {plural(g.findings.length, "finding")}
+                    {g.unit?.rank ? `, best rank ${g.unit.rank}` : ""}
                   </span>
-                  {g.unit?.rank && <Badge variant="outline">Unit rank #{g.unit.rank}</Badge>}
-                </div>
+                </h2>
               )}
-              <ul className="divide-y border-b last:border-b-0">
+              <ul className="grid gap-3">
                 {g.findings.map((f) => (
-                  <FindingRow
+                  <FindingTag
                     key={f.fingerprint}
                     f={f}
                     repoId={repoId}
-                    selected={selected.has(f.fingerprint)}
-                    onSelect={(on) => pick(f.fingerprint, on)}
+                    fixTo={
+                      f.package ? (targets.get(`${f.unitId}:${f.package.name}`) ?? null) : null
+                    }
                     sinceLabel={sinceLabel}
+                    onMarkDone={f.rank !== null ? () => toggleDone(f) : undefined}
+                    onUnmark={f.done ? () => toggleDone(f) : undefined}
+                    busy={markDone.isPending && markDone.variables?.fingerprint === f.fingerprint}
+                    onFix={f.rank !== null ? () => openFix(f.fingerprint) : undefined}
                   />
                 ))}
               </ul>
-            </div>
+            </section>
           ))}
         </div>
       )}
 
-      <BulkBar
-        repoId={repoId}
-        tab={tab}
-        selected={picked}
-        scope={
-          picked.length === shown.length
-            ? scopeText(picked.length, filtered)
-            : plural(picked.length, "finding")
-        }
-        onClear={() => setSelected(new Set())}
-        onResolved={setResolved}
-      />
-
-      <div className="mt-6">
+      <div className="mt-8">
         <RepoScans repoId={repoId} baseline={data.baseline} />
       </div>
 
@@ -301,7 +313,11 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
           repoId={repoId}
           fingerprint={fingerprint}
           sinceLabel={sinceLabel}
-          onClose={() => go({ name: "findings", repoId, fingerprint: null })}
+          startAtFix={startAtFix}
+          onClose={() => {
+            setStartAtFix(false);
+            go({ name: "findings", repoId, fingerprint: null });
+          }}
         />
       )}
     </>

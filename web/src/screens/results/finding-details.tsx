@@ -1,18 +1,11 @@
 import type { FindingDetail } from "@patchit/core/api/findings";
 import { useState } from "react";
 import { CodeBlock, Field, OutLink, UntrustedText } from "@/components/bits";
-import { Epss, KevBadge, Severity, tierText } from "@/components/signals";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { formatDate, formatDateTime, plural } from "@/lib/format";
+import { formatDateTime, plural } from "@/lib/format";
 import { ExplanationCard } from "@/screens/ai/explanation-card";
-
-const trackedText = {
-  tracked: "In a file git tracks: anyone with a copy of the repository has it.",
-  history: "Only in past commits: still in every clone.",
-  untracked: "In a file git doesn't track.",
-  unknown: "patchit couldn't tell whether git tracks this file, so it ranks it as tracked.",
-} as const;
+import { SheetSection } from "@/screens/results/sheet-section";
 
 function Evidence({ f }: { f: FindingDetail }) {
   const [rotated, setRotated] = useState(false);
@@ -31,13 +24,6 @@ function Evidence({ f }: { f: FindingDetail }) {
                 {pkg.ecosystem} · {pkg.name} {pkg.version}
               </span>
             </Field>
-            <Field label="Fixed in">
-              {pkg.fixedVersions.length > 0 ? (
-                <span className="font-mono text-xs">{pkg.fixedVersions.join(", ")}</span>
-              ) : (
-                "No fixed version yet"
-              )}
-            </Field>
             <Field label="Malicious">
               {pkg.malicious ? "Yes: remove it, don't upgrade" : "No malicious-package record"}
             </Field>
@@ -54,9 +40,6 @@ function Evidence({ f }: { f: FindingDetail }) {
             {evidence.redactedMatch}
           </code>
         </Field>
-        {f.secret && (
-          <p className="text-sm text-muted-foreground">{trackedText[f.secret.tracked]}</p>
-        )}
         {f.secret && f.secret.commits.length > 0 && (
           <Field label={`In ${plural(f.secret.commits.length, "past commit")}`}>
             <span className="font-mono text-xs break-all">
@@ -96,72 +79,38 @@ function Evidence({ f }: { f: FindingDetail }) {
   );
 }
 
-// Finding detail, Risk tab: why it ranks where it does, the evidence, the advisory, the AI's view
-export function RiskTab({
-  f,
-  repoId,
-  sinceLabel,
-}: {
-  f: FindingDetail;
-  repoId: string;
-  sinceLabel: string;
-}) {
+// The rest of the finding sheet: the AI's view, the evidence, the code, advisories and history
+export function FindingDetails({ f, repoId }: { f: FindingDetail; repoId: string }) {
   return (
-    <div className="flex flex-col gap-5">
-      <dl className="grid grid-cols-2 gap-3">
-        <Field label="Tier">{tierText[f.tier]}</Field>
-        <Field label="Severity">
-          <Severity severity={f.severity} />
-        </Field>
-        <Field label="Known exploited">
-          {f.kev ? <KevBadge kev={f.kev} /> : "Not in CISA KEV"}
-        </Field>
-        <Field label="EPSS">{f.epss ? <Epss epss={f.epss} /> : "Not available"}</Field>
-        <Field label="First seen">{formatDate(f.firstSeenAt)}</Field>
-        <Field label="Last seen">{formatDateTime(f.lastSeenAt)}</Field>
-      </dl>
-
-      {f.rank !== null && (
-        <div>
-          <h3 className="text-sm font-medium">Why rank {f.rank}</h3>
-          <ul className="mt-1 list-disc pl-5 text-sm text-muted-foreground">
-            {f.why.map((r) => (
-              <li key={r.signal}>{r.text}</li>
-            ))}
-          </ul>
-          {f.rankChange && <p className="mt-1 text-sm text-primary">{f.rankChange.text}</p>}
-          {f.newSinceBaseline && (
-            <p className="mt-1 text-sm text-muted-foreground">New {sinceLabel}.</p>
-          )}
+    <>
+      {f.unit.rank !== null && (
+        <div className="px-4 pt-5 md:px-[18px]">
+          <ExplanationCard repoId={repoId} unit={f.unit} explanation={f.explanation} finding={f} />
         </div>
       )}
 
-      <div>
-        <h3 className="mb-2 text-sm font-medium">Evidence</h3>
+      <SheetSection title="Evidence">
         <Evidence f={f} />
-      </div>
+      </SheetSection>
 
       {f.excerpt && (
-        <div>
-          <h3 className="mb-2 text-sm font-medium">
-            {f.excerpt.path}, lines {f.excerpt.startLine} to {f.excerpt.endLine} (redacted)
-          </h3>
+        <SheetSection
+          title={`${f.excerpt.path}, lines ${f.excerpt.startLine} to ${f.excerpt.endLine} (redacted)`}
+        >
           <CodeBlock text={f.excerpt.text} label="Code around the finding" />
-        </div>
-      )}
-
-      {f.unit.rank !== null && (
-        <ExplanationCard repoId={repoId} unit={f.unit} explanation={f.explanation} finding={f} />
+        </SheetSection>
       )}
 
       {f.advisories.map((a) => (
-        <section key={a.id} className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">
-            Advisory <span className="font-mono">{a.id}</span>
-            {a.aliases.length > 0 && (
-              <span className="text-muted-foreground"> · {a.aliases.join(", ")}</span>
-            )}
-          </h3>
+        <SheetSection
+          key={a.id}
+          title={
+            <>
+              Advisory <span className="font-mono">{a.id}</span>
+              {a.aliases.length > 0 && <span> · {a.aliases.join(", ")}</span>}
+            </>
+          }
+        >
           <UntrustedText text={a.summary} className="text-sm font-medium" />
           <UntrustedText text={a.details} className="text-sm text-muted-foreground" />
           <ul className="flex flex-col gap-1 text-sm">
@@ -175,25 +124,24 @@ export function RiskTab({
               </li>
             ))}
           </ul>
-        </section>
+        </SheetSection>
       ))}
 
       {f.history.length > 0 && (
-        <div>
-          <h3 className="mb-1 text-sm font-medium">Seen in scans</h3>
+        <SheetSection title="Seen in scans">
           <ul className="flex flex-wrap gap-1" aria-label="Scan history, newest first">
             {f.history.map((h) => (
               <li
                 key={h.scanId}
                 title={`${formatDateTime(h.at)}: ${h.observed ? "seen" : "not seen"}`}
                 className={
-                  h.observed ? "size-3 rounded-sm bg-primary" : "size-3 rounded-sm bg-muted"
+                  h.observed ? "size-3 rounded-sm bg-foreground/70" : "size-3 rounded-sm bg-muted"
                 }
               />
             ))}
           </ul>
-        </div>
+        </SheetSection>
       )}
-    </div>
+    </>
   );
 }

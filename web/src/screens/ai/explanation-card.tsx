@@ -156,7 +156,7 @@ export function ExplanationCard({
       {failure && settingsProblem ? (
         <p className="mt-3 text-sm">
           {failure.error.message}{" "}
-          <a className="text-primary underline" href={href({ name: "settings" })}>
+          <a className="underline underline-offset-4" href={href({ name: "settings" })}>
             Open Settings
           </a>
         </p>

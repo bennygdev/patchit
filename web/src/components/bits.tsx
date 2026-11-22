@@ -16,7 +16,9 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-tight break-words">{title}</h1>
+        <h1 className="font-display text-[21px] leading-[1.15] font-[650] font-stretch-[112%] tracking-[-0.02em] break-words md:text-[28px]">
+          {title}
+        </h1>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -66,7 +68,7 @@ export function OutLink({ href, children }: { href: string; children: ReactNode 
       href={href}
       target="_blank"
       rel="noreferrer noopener"
-      className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+      className="inline-flex items-center gap-1 underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground"
     >
       {children}
       <ExternalLink className="size-3.5" aria-hidden />
@@ -150,7 +152,7 @@ export function Section({
 }) {
   return (
     <section id={id} className="scroll-mt-20 rounded-xl border bg-card p-4 md:p-5">
-      <h2 className="font-medium">{title}</h2>
+      <h2 className="font-display text-[15.5px] font-semibold">{title}</h2>
       {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
       <div className="mt-4">{children}</div>
     </section>

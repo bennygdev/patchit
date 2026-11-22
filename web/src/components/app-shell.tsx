@@ -3,6 +3,7 @@ import { FolderGit2, History, type LucideIcon, Moon, Settings, Sun } from "lucid
 import type { ReactNode } from "react";
 import { useConnection, usePrototype } from "@/api/provider";
 import { useAppInfo } from "@/api/queries";
+import { Logo } from "@/components/logo";
 import { OfflineBanner, SessionExpired } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { href, type Route, type Section, sectionOf } from "@/lib/nav";
@@ -16,10 +17,8 @@ const items: { section: Section; label: string; icon: LucideIcon; to: Route }[] 
 
 function Wordmark() {
   return (
-    <a href="#/" className="flex items-center gap-2 font-semibold tracking-tight">
-      <span className="grid size-7 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">
-        p
-      </span>
+    <a href="#/" className="flex items-center gap-[9px] rounded-md text-[15px] font-semibold">
+      <Logo className="size-[26px] text-foreground" />
       patchit
     </a>
   );
@@ -110,7 +109,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
             aria-current={current === section ? "page" : undefined}
             className={cn(
               "flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground",
-              current === section && "font-medium text-primary",
+              current === section && "font-medium text-foreground",
             )}
           >
             <Icon className="size-5" />

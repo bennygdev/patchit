@@ -1,6 +1,5 @@
 import type { Kind, SeverityLabel } from "@patchit/core/api/common";
 import { ListFilter, X } from "lucide-react";
-import { Choice } from "@/components/choice";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -29,6 +28,12 @@ const severities: { value: SeverityLabel; label: string }[] = [
   { value: "unknown", label: "Unknown" },
 ];
 
+const groupings: { value: Grouping; label: string }[] = [
+  { value: "ranked", label: "Ranked list" },
+  { value: "package", label: "By package" },
+  { value: "unit", label: "By unit of fix" },
+];
+
 const toggle = <T,>(list: T[], value: T, on: boolean) =>
   on ? [...list, value] : list.filter((v) => v !== value);
 
@@ -52,6 +57,7 @@ export function FindingsToolbar({
         <DropdownMenuTrigger render={<Button variant="outline" />}>
           <ListFilter />
           Filter{active > 0 ? ` (${active})` : ""}
+          {grouping !== "ranked" && ", grouped"}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-60">
           <DropdownMenuGroup>
@@ -110,6 +116,17 @@ export function FindingsToolbar({
               <DropdownMenuRadioItem value="baseline">{`New ${sinceLabel}`}</DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Group</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={grouping} onValueChange={onGrouping}>
+              {groupings.map((g) => (
+                <DropdownMenuRadioItem key={g.value} value={g.value}>
+                  {g.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
       {active > 0 && (
@@ -118,20 +135,6 @@ export function FindingsToolbar({
           Clear filters
         </Button>
       )}
-      <div className="ml-auto flex items-center gap-2">
-        <span className="text-sm text-muted-foreground">Group</span>
-        <Choice
-          label="Group findings"
-          value={grouping}
-          className="w-44"
-          options={[
-            { value: "ranked", label: "Ranked list" },
-            { value: "package", label: "By package" },
-            { value: "unit", label: "By unit of fix" },
-          ]}
-          onChange={onGrouping}
-        />
-      </div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { RepoSummary } from "@patchit/core/api/repos";
-import { FolderGit2, FolderOpen, Play, Plus, Upload } from "lucide-react";
+import { Play, Plus, Upload } from "lucide-react";
 import { useId, useState } from "react";
 import { usePatchRepo, useStartScan } from "@/api/mutations-sources";
 import { useRepos } from "@/api/queries";
@@ -7,7 +7,10 @@ import { Failure, PageHeader } from "@/components/bits";
 import { ForgetRepo } from "@/components/forget-repo";
 import { HistoryScanButton } from "@/components/history-scan";
 import { NewChip, ScanStatusText } from "@/components/signals";
+import { SourceIcon } from "@/components/source-icon";
 import { PageSkeleton, QueryFailure } from "@/components/states";
+import { TierGlyph } from "@/components/tier-glyph";
+import { textTone } from "@/components/tier-tone";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -17,8 +20,15 @@ import { href } from "@/lib/nav";
 import { go } from "@/lib/use-route";
 import { Welcome } from "@/screens/sources/welcome";
 
-const kindIcon = { github: FolderGit2, local: FolderOpen, upload: Upload } as const;
-const kindText = { github: "GitHub", local: "Local folder", upload: "Uploaded folder" } as const;
+// A tier's count on a card: its glyph in the tier's colour, then the words
+function TierCount({ tier, text }: { tier: "malicious" | "kev"; text: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-foreground">
+      <TierGlyph tier={tier} className={`size-3.5 ${textTone[tier]}`} />
+      {text}
+    </span>
+  );
+}
 
 function RepoCard({ repo }: { repo: RepoSummary }) {
   const id = useId();
@@ -30,7 +40,6 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
       { repoId: repo.id, body: { history: false, trigger: "user" } },
       { onSuccess: ({ scanId }) => go({ name: "scan", scanId }) },
     );
-  const Icon = kindIcon[repo.kind];
   const counts = repo.counts;
   const last = repo.lastScan;
 
@@ -38,34 +47,35 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
     <li className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center">
       <a
         href={href({ name: "findings", repoId: repo.id, fingerprint: null })}
-        className="min-w-0 flex-1"
+        className="flex min-w-0 flex-1 items-center gap-3"
       >
-        <div className="flex items-center gap-2">
-          <Icon
-            className="size-4 shrink-0 text-muted-foreground"
-            aria-label={kindText[repo.kind]}
-          />
-          <span className="truncate font-medium">{repo.label}</span>
-          {repo.github?.private && <Badge variant="outline">Private</Badge>}
-        </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-          {last ? (
-            <span className="flex items-center gap-1.5">
-              <ScanStatusText status={last.status} />
-              {ago(last.finishedAt ?? last.startedAt)}
-              {last.trigger === "daily" && " · daily"}
-            </span>
-          ) : (
-            <span>Not scanned yet</span>
-          )}
-          {counts && <span>{counts.open} open</span>}
-          {counts && counts.malicious > 0 && (
-            <Badge variant="destructive">{counts.malicious} malicious</Badge>
-          )}
-          {counts && counts.kev > 0 && <Badge variant="destructive">{counts.kev} KEV</Badge>}
-          {counts && counts.newSinceLast > 0 && (
-            <NewChip>{`${counts.newSinceLast} new since ${last?.trigger === "daily" ? "yesterday" : "last scan"}`}</NewChip>
-          )}
+        <SourceIcon kind={repo.kind} className="size-8 rounded-lg" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className="truncate font-display text-[15.5px] font-semibold">{repo.label}</span>
+            {repo.github?.private && <Badge variant="outline">Private</Badge>}
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            {last ? (
+              <span className="flex items-center gap-1.5">
+                <ScanStatusText status={last.status} />
+                {ago(last.finishedAt ?? last.startedAt)}
+                {last.trigger === "daily" && " · daily"}
+              </span>
+            ) : (
+              <span>Not scanned yet</span>
+            )}
+            {counts && <span>{counts.open} open</span>}
+            {counts && counts.malicious > 0 && (
+              <TierCount tier="malicious" text={`${counts.malicious} malicious`} />
+            )}
+            {counts && counts.kev > 0 && (
+              <TierCount tier="kev" text={`${counts.kev} known exploited`} />
+            )}
+            {counts && counts.newSinceLast > 0 && (
+              <NewChip>{`${counts.newSinceLast} new since ${last?.trigger === "daily" ? "yesterday" : "last scan"}`}</NewChip>
+            )}
+          </div>
         </div>
       </a>
       <div className="flex flex-wrap items-center gap-2">

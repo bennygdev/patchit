@@ -4,7 +4,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* shadcn/ui's neutral palette with one orange accent (primary, ring); public/theme.js sets .dark */
+/* Neutral shadcn/ui palette, colour only for rank tiers (DESIGN.md §3.5); theme.js sets .dark */
 :root {
   color-scheme: light;
   --radius: 0.625rem;
@@ -14,7 +14,7 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.553 0.195 38.402);
+  --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
@@ -25,10 +25,19 @@
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.705 0.213 47.604);
+  --ring: oklch(0.708 0 0);
   --success: oklch(0.627 0.194 149.214);
-  --warning: oklch(0.666 0.179 58.318);
+  --warning: oklch(0.6 0.12 80);
   --sidebar: oklch(0.985 0 0);
+  --tier-malicious: #b91c1c;
+  --tier-kev: #be185d;
+  --tier-secret: #b7791f;
+  --tier-epss: #1d4ed8;
+  --tier-other: #64748b;
+  --tier-on: #ffffff;
+  --tier-secret-on: #1f1300;
+  --done: #16a34a;
+  --done-foreground: #ffffff;
 }
 
 .dark {
@@ -39,8 +48,8 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.57 0.2 40);
-  --primary-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
@@ -50,15 +59,23 @@
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.553 0.195 38.402);
+  --ring: oklch(0.556 0 0);
   --success: oklch(0.723 0.219 149.579);
-  --warning: oklch(0.769 0.188 70.08);
+  --warning: oklch(0.78 0.14 82);
   --sidebar: oklch(0.175 0 0);
+  --tier-malicious: #dc2626;
+  --tier-kev: #db2777;
+  --tier-secret: #d69e2e;
+  --tier-epss: #2563eb;
+  --done: #22c55e;
+  --done-foreground: #052e16;
 }
 
 @theme inline {
   --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  --font-display: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Martian Mono Variable", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  --font-mono--font-variation-settings: "wdth" 87.5;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -84,6 +101,15 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-sidebar: var(--sidebar);
+  --color-tier-malicious: var(--tier-malicious);
+  --color-tier-kev: var(--tier-kev);
+  --color-tier-secret: var(--tier-secret);
+  --color-tier-epss: var(--tier-epss);
+  --color-tier-other: var(--tier-other);
+  --color-tier-on: var(--tier-on);
+  --color-tier-secret-on: var(--tier-secret-on);
+  --color-done: var(--done);
+  --color-done-foreground: var(--done-foreground);
 }
 
 @layer base {

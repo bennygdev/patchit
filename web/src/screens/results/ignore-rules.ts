@@ -45,7 +45,3 @@ export function lapseText(ignore: Pick<Ignore, "lapsedBecause" | "expiry">): str
       return null;
   }
 }
-
-// Only findings not seen in the latest scan can be marked resolved (DESIGN.md §16.11)
-export const resolvable = <T extends Pick<FindingView, "lifecycle">>(findings: readonly T[]) =>
-  findings.filter((f) => f.lifecycle === "not_observed");

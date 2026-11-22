@@ -1,4 +1,5 @@
-import type { BatchPromptResponse } from "@patchit/core/api/prompts";
+import type { FindingView, UnitView } from "@patchit/core/api/findings";
+import { type BatchPromptResponse, MAX_BATCH_UNITS } from "@patchit/core/api/prompts";
 
 // DESIGN.md §9.10, word for word, beside every prompt
 export const PROMPT_CAVEAT =
@@ -20,4 +21,37 @@ export function partTitle(part: Part, count: number): string {
   return count === 1
     ? `One prompt for ${units(part.unitIds.length)}`
     : `Part ${part.index + 1} of ${count}: ${units(part.unitIds.length)}`;
+}
+
+export type CopyAllPlan =
+  | { kind: "copy"; text: string; unitCount: number }
+  | { kind: "parts"; count: number }
+  | { kind: "none" };
+
+// "Copy all prompts" (DESIGN.md §9.9): one part is copied at once, several are shown instead
+export function copyAllPlan(answer: BatchPromptResponse): CopyAllPlan {
+  const [first, ...rest] = answer.parts;
+  if (first === undefined) return { kind: "none" };
+  if (rest.length > 0) return { kind: "parts", count: answer.parts.length };
+  return { kind: "copy", text: first.markdown, unitCount: answer.unitCount };
+}
+
+// One prompt per unit of fix
+export const copiedText = (unitCount: number) =>
+  unitCount === 1 ? "Copied 1 prompt" : `Copied ${unitCount} prompts`;
+
+// Open units in rank order, less those whose findings are all marked done and awaiting a scan
+export function copyAllUnits(
+  units: readonly Pick<UnitView, "unitId" | "rank" | "fingerprints">[],
+  findings: readonly Pick<FindingView, "fingerprint" | "done">[],
+): { unitIds: string[]; skipped: number } {
+  const waiting = new Set(
+    findings.filter((f) => f.done?.state === "waiting").map((f) => f.fingerprint),
+  );
+  const open = units.filter((u) => u.rank !== null).sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+  const taken = open.filter((u) => u.fingerprints.some((fp) => !waiting.has(fp)));
+  return {
+    unitIds: taken.slice(0, MAX_BATCH_UNITS).map((u) => u.unitId),
+    skipped: open.length - taken.length,
+  };
 }

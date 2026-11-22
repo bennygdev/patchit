@@ -46,7 +46,7 @@ export function RepoLine({ repo }: { repo: RepoSummary }) {
               <>
                 Uploaded:{" "}
                 <a
-                  className="text-primary underline-offset-4 hover:underline"
+                  className="underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground"
                   href={href({ name: "upload", repoId: repo.id })}
                 >
                   pick the folder again

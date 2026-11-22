@@ -148,6 +148,36 @@ describe("collecting the notices", () => {
     assert.equal(collected.ok, false);
   });
 
+  test("takes a font under OFL-1.1, and refuses another version of that licence", async () => {
+    const font = `${NM}/@fontsource-variable+archivo@5.3.0/node_modules/@fontsource-variable/archivo`;
+    const old = `${NM}/old-font@1.0.0/node_modules/old-font`;
+    const fs = fakeFs({
+      [`${font}/package.json`]: pkg("@fontsource-variable/archivo", "5.3.0", "OFL-1.1"),
+      [`${font}/LICENSE`]: "SIL Open Font License, Version 1.1",
+      [`${old}/package.json`]: pkg("old-font", "1.0.0", "OFL-1.0"),
+      [`${old}/LICENSE`]: "SIL Open Font License, Version 1.0",
+    });
+    const fonts = await collectPackages(
+      [{ label: "web", moduleIds: [`${font}/wdth.css`] }],
+      WS,
+      () => rolldown,
+      fs,
+    );
+    assert.ok(fonts.ok);
+    assert.deepEqual(
+      fonts.packages.map((p) => [p.name, p.licence]),
+      [["@fontsource-variable/archivo", "OFL-1.1"]],
+    );
+    const refused = await collectPackages(
+      [{ label: "web", moduleIds: [`${old}/index.css`] }],
+      WS,
+      () => rolldown,
+      fs,
+    );
+    assert.ok(!refused.ok);
+    assert.deepEqual(refused.problems, ['old-font@1.0.0: licence "OFL-1.0" isn\'t allowed']);
+  });
+
   // A package relicensed to Apache-2.0 keeps its old MIT text for earlier code, and both must ship
   test("keeps every licence file and the NOTICE, each named; an empty one is refused", async () => {
     const sdk = `${NM}/sdk@1.8.0/node_modules/sdk`;
