@@ -1,4 +1,13 @@
-# patchit
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img src="docs/images/logo-light.svg" alt="" width="64" height="64">
+  </picture>
+</p>
+
+<h1 align="center">patchit</h1>
+
+<p align="center"><strong>A local supply-chain scanner: what attackers are using comes first, with a fix prompt for your own coding agent.</strong></p>
 
 patchit checks a code repository for supply-chain attacks and the weaknesses they use. It runs on your own computer as a small web app, wraps three open-source scanners, ranks what they find by what attackers are actually doing, and writes a prompt you paste into the coding agent you already use to fix it.
 
