@@ -346,7 +346,8 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 - SHA-pinned actions, minimal permissions, zizmor on our own workflows (DESIGN §18.2).
 - Protected tags, an approval step, immutable releases with provenance, the image by digest, OIDC only, all credentials rotated at once if one leaks (DESIGN §18.3).
 - One build job builds everything once; the publishing jobs get its files as artifacts and check them against the hashes it recorded, and the release checks npm serves the same bytes. No job in a release uses a cache or a stored secret, which a test keeps (DESIGN §18.2, §18.3).
-- **Residual:** a takeover of the maintainer's account. A takeover of the GitHub account alone can still publish to npm through OIDC; a stage-only npm trusted publisher would add the maintainer's npm 2FA approval as a second factor.
+- npm releases are only staged by the workflow: the trusted publisher allows stage publish only and the package disallows tokens, so a version goes live only when the maintainer approves it on npmjs.com with 2FA. The GitHub release is created afterwards, only once npm serves the built tarball (DESIGN §18.3).
+- **Residual:** a takeover of the maintainer's GitHub account can still push an image to GHCR, create a GitHub release (neither has a second factor) and stage an npm version, which needs the npm account and its 2FA to go live. The maintainer approves only stages they started, whose SHASUM matches the run's summary.
 
 **T7.3 A compromised base image.**
 - Pinned by digest, bumped by Dependabot after a 7-day cooldown, and built in CI on every bump (DESIGN §18.2, §18.4).
@@ -401,7 +402,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 11. **A compromised npm dependency** that survives 7 days runs inside patchit (T7.1).
 12. **Scanner memory isn't capped,** so a crafted repository can make a scan slow until it times out (T1.13).
 13. **`--open` puts the launch token in a command line,** which other local users can read on Linux without `hidepid` (T5.4).
-14. **A takeover of the maintainer's GitHub account** could publish a release, npm included (T7.2).
+14. **A takeover of the maintainer's GitHub account** could publish the image and a GitHub release; npm also needs the maintainer's npm 2FA approval (T7.2).
 
 ## 6. Out of scope
 

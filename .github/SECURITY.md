@@ -8,7 +8,7 @@ Report vulnerabilities privately through GitHub: open the repository's **Securit
 
 In scope, including flaws in the [design](../docs/DESIGN.md) that the code faithfully follows:
 
-- **patchit's own releases:** anything that could get untrusted code into the `patchit-cli` npm package or the `ghcr.io/bennygdev/patchit` image, or let a release pass the checks in [Verifying a release](#verifying-a-release) when it wasn't built by patchit's release workflow. That includes the build, the release workflow, the bundled dependencies and the image's base.
+- **patchit's own releases:** anything that could get untrusted code into the `patchit-cli` npm package or the `ghcr.io/bennygdev/patchit` image, or let a release pass the checks in [Verifying a release](#verifying-a-release) when it wasn't built by patchit's release workflow, or reach npm without the maintainer's approval. That includes the build, the release workflow, the bundled dependencies and the image's base.
 - **Scanner supply chain:** flaws in how patchit pins, downloads, verifies and runs OSV-Scanner, Betterleaks and zizmor.
 - **Prompt injection:** content in a scanned repository, or in an advisory, that steers the AI explanation, breaks out of the fix prompt's data blocks, or gets the coding agent the user pastes the prompt into to do something the prompt didn't ask for.
 - **Keys and tokens:** anything that reads an API key or GitHub token back to the browser, writes one to disk, logs it, or sends it to any host other than its own provider.
@@ -38,7 +38,7 @@ Until the first stable release, only the latest release receives security fixes.
 
 ## Verifying a release
 
-The npm package and the image are built only in GitHub Actions, from a tag only the maintainer can create, and carry signed build attestations. Check them with the [GitHub CLI](https://cli.github.com), as each release's notes show with the values filled in:
+The npm package and the image are built only in GitHub Actions, from a tag only the maintainer can create, and carry signed build attestations. The workflow only stages the npm package; it goes live when the maintainer approves it on npmjs.com with two-factor authentication. Check them with the [GitHub CLI](https://cli.github.com), as each release's notes show with the values filled in:
 
 ```sh
 npm pack patchit-cli@<version>

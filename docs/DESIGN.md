@@ -270,7 +270,7 @@ States: `new`, `persisting`, `reopened`, `not_observed`, `resolved`. "Not observ
   - The view's `done.state` is derived: `still_found` when the scan being read is finished, started after the mark (not just finished after it: a scan already running may have read the code before the fix), and observed the finding with one of its lanes `done`; otherwise `waiting`.
   - A later scan that no longer finds it makes it `not_observed` (Fixed) as usual. The mark is kept but not shown: `done` is `null` outside the Open tab.
   - Marking again replaces the finding's older mark, so a `still_found` finding can wait for the next scan again. Unmarking deletes it.
-  - A finding that went to Fixed and later comes back matches its old mark again, so it reads `still_found` until the user unmarks it.
+  - A finding that went to Fixed and later comes back starts fresh: a mark counts only while no finished scan that ended after `markedAt` found the finding `not_observed`, so a finding back from Fixed shows no tick (`done: null`) until the user marks it again. Derived at read time from the scans up to the one being read; `triage.json` keeps the old record.
 
 ### 3.8 Baselines
 
@@ -759,7 +759,7 @@ patchit uses the system's `git`, never one it downloads. `doctor` shows whether 
   - drops the first path segment (the picked folder's name, used as the label);
   - sends files in batches as JSON, with contents in base64 (§16.8). Every write stays `application/json` (§13.4);
   - skips files over the per-file cap and shows them;
-  - checks every path with §6.4's shared rules first: a name they refuse (a backslash, a control character, a `..` segment) blocks the whole folder before anything is sent, and the names are listed, since the server would refuse them and cancel the upload (§16.8).
+  - checks every path with §6.4's shared rules first: a file whose name they refuse (a backslash, a control character, a `..` segment) is skipped and listed with the others, with the reason "Name has a character patchit won't accept", and the rest is sent. The server would refuse that name and cancel the whole upload (§16.8).
 - **The server:**
   - checks every path with §6.4 and the caps with §6.5;
   - writes each file under a fresh temp folder (`patchit-upload-`) after a containment check, with flag `wx`, so nothing is overwritten;
@@ -786,7 +786,7 @@ patchit uses the system's `git`, never one it downloads. `doctor` shows whether 
 
 Every path from a tarball or an upload is checked the same way (`core/src/source/paths`).
 - NFC-normalised, `/`-separated, relative. The rules are checked after NFC, so the name checked is the name written.
-- **Refused (aborts the source):** empty segments, `.` or `..` segments, a leading `/`, a drive letter (`C:`), a backslash, ill-formed Unicode (a lone surrogate), a NUL or control character (Unicode `Cc`: C0, DEL and C1).
+- **Refused (aborts the source):** empty segments, `.` or `..` segments, a leading `/`, a drive letter (`C:`), a backslash, ill-formed Unicode (a lone surrogate), a NUL or control character (Unicode `Cc`: C0, DEL and C1). A browser upload skips such files before sending (§6.2); a request that still carries one aborts the upload.
   - node-tar cuts a pax name at a NUL, so there it's neutralised rather than refused.
 - **Skipped (listed with the reason):**
   - a second path that clashes with an earlier one when case-folded (`README.md` and `readme.md`). Folding is upper case, then lower case, then NFC, so `σ` and `ς` clash as on NTFS;
@@ -1128,7 +1128,7 @@ From a table in `core/src/prompts/steps/`, per unit kind.
 
 ### 9.9 Batches
 
-- **A batch is a list of units in rank order.** "Copy all prompts" on the Open tab takes every open unit in rank order, except units whose findings are all marked done and waiting (§3.7); the page says how many it left out. It asks for at most 1,000 units (the batch route's cap, §16.12), the first 1,000 in rank order.
+- **A batch is a list of units in rank order.** "Copy all prompts" on the Open tab takes every open unit in rank order, except units whose findings are all marked done and waiting (§3.7); the page says how many it left out, both those waiting and those past the 1,000-unit cap ("copy them after fixing these"). It asks for at most 1,000 units (the batch route's cap, §16.12), the first 1,000 in rank order.
 - One part goes to the clipboard at once. Several parts, or a clipboard the browser refuses, open a dialog that copies or downloads one part at a time.
 - Each part holds at most 20 units or 120,000 characters, whichever comes first **(default)**, so a part stays small enough to paste. Each part is headed: "Work through the units below one at a time, in order. Finish each unit's checks and report before you start the next."
 - Each unit inside is a full prompt (§9.2), separated by `---`.
@@ -1890,7 +1890,7 @@ type UnitView = {
 
 - **`repoId`** on create re-scans an existing upload repository. Without it, `finish` creates one.
 - **Paths:** relative, without the picked folder's name (§6.2).
-- **A refused path** (§6.4) answers 400 `invalid_path` and cancels the whole upload. Skipped paths are listed and the batch goes on.
+- **A refused path** (§6.4) answers 400 `invalid_path` and cancels the whole upload. patchit's page never sends one (§6.2), so a request that does comes from another client, and the server fails closed rather than skipping. Skipped paths are listed and the batch goes on.
 - **Crossing a total cap** answers 413 `upload_limit` and cancels the upload.
 - **A batch that isn't valid JSON or base64** answers 400 `invalid_request` and writes none of it. Neither that nor `payload_too_large` cancels the upload.
 - **The body cap** is enforced at the HTTP layer: the server never buffers more than 32 MiB of a batch.
@@ -2104,6 +2104,8 @@ type Doctor = {
 | 5. Finding detail: a side sheet headed by the finding's tier stub, in one scroll: Mark done and Ignore, why it's ranked here (an EPSS gauge, a CVSS ladder), the fix patchit worked out, the prompt, Rescan to verify, the AI explanation, evidence, advisories, history | `GET /api/repos/:repoId/findings/:fingerprint`, `GET /api/repos/:repoId/prompts/:unitId`, `POST /api/ai/preview`, `POST /api/ai/consent`, `POST /api/ai/explain`, `GET /api/repos/:repoId/explanations/:unitId`, ignore, resolution, done and dismiss-suggestion routes, `POST /api/repos/:repoId/scans` with `trigger: "verify"` |
 | 6. Settings (AI, data and scanner health with the EPSS and KEV attribution of §7.2, saved repositories and schedule, GitHub: four sections set apart by their headings and space, with no boxes) | `GET` and `PATCH /api/settings`, `GET`, `PUT` and `DELETE /api/keys/...`, `GET /api/ai/providers`, `GET /api/ai/models`, `DELETE /api/ai/consent`, `GET /api/doctor`, `POST /api/doctor/install`, `POST /api/threat/refresh`, `GET` and `POST /api/daily...`, `GET`, `PATCH` and `DELETE /api/repos/...`, `GET /api/repos/:repoId/stats`, `GET /api/repos/:repoId/export`, `DELETE /api/github` |
 
+- **Desktop first:** patchit runs on the user's own computer, so the screens are designed for desktop widths. Phone widths (375 px and up) work without sideways scrolling; below 768 px every switch has a 44 px tall hit area, and desktop sizes are unchanged.
+
 ## 17. The network allowlist
 
 ### 17.1 The allowlisted client
@@ -2215,7 +2217,7 @@ patchit's own supply chain gets the same care as the scanners it runs.
 
 - GitHub Actions pinned by full commit SHA, `permissions: {}` at the top, `contents: read` per job, `persist-credentials: false`.
 - zizmor (`--persona pedantic`) runs on patchit's own workflows, and OSV-Scanner on `pnpm-lock.yaml`. Both are downloaded by version and checked by SHA-256, and their SLSA provenance or attestation is checked when the pin is bumped. Dependabot can't see these two pins, so they're bumped by hand.
-- Dependabot covers npm, GitHub Actions and the Dockerfile's base image, each with a 7-day `cooldown`. A test checks every entry keeps it, and that the release workflow has no stored secret, no npm token and no cache (zizmor and actionlint don't catch those).
+- Dependabot covers npm, GitHub Actions and the Dockerfile's base image, each with a 7-day `cooldown`. A test checks every entry keeps it, and that the release workflow has no stored secret, no npm token or npm config and no cache, only ever stages npm releases (no plain publish; `--provenance`; npm 11.15.0 or later), and creates the GitHub release only after npm serves the built tarball, waiting at most two minutes for it (zizmor and actionlint don't catch those).
 - Bumped by hand, since Dependabot can't see them: Node 24.22.3 in the release workflow, and the BuildKit (`moby/buildkit` v0.35.0) and binfmt (`tonistiigi/binfmt` qemu-v10.2.3-68) digests it runs.
 - `pnpm check` (typecheck, lint, test, build) on Node 24 and 26, Ubuntu and Windows. CI also builds the amd64 image from a fresh pack, without pushing, so a Dockerfile or base-image bump that breaks it fails there.
 - Pull requests cancel their own older runs; every commit on `main` keeps its result.
@@ -2227,12 +2229,13 @@ patchit's own supply chain gets the same care as the scanners it runs.
 - **The workflow** (`.github/workflows/release.yml`), on a `v*` tag push:
   - the tag must be `vX.Y.Z`, equal to `cli/package.json`'s version, and the tagged commit must be on `main`;
   - one build job checks and builds once: `pnpm check`, the bundle and `pnpm pack`, the Linux scanner assets downloaded and checked with `bump-pins --check` (§4.7), and `SHA256SUMS` of every file the later jobs use;
-  - then, each after approval in the `release` environment: the image (§18.4), then npm (`--provenance`, trusted publishing, npm 11.5.1 or later), then the GitHub release with all its assets at once. Files pass between jobs as artifacts, checked against the hashes the build job recorded in its outputs;
+  - then, each after approval in the `release` environment: the image (§18.4), then npm, then the GitHub release with all its assets at once. Files pass between jobs as artifacts, checked against the hashes the build job recorded in its outputs (the release files are kept 30 days, GitHub's approval limit);
+  - **npm is staged, not published:** the job runs `npm stage publish` on the built tarball (trusted publishing over OIDC, `--provenance`, npm 11.15.0 or later), checks npm's answer names the same file, and writes the stage ID, integrity and SHA-1 to the run summary. The trusted publisher allows stage publish only and the package disallows tokens, so the version goes live only when the maintainer approves it on npmjs.com with two-factor authentication. No job waits for that: the maintainer approves the release job afterwards;
   - the image gets its version tag only, no `latest`. BuildKit's own provenance and SBOM are off (unsigned, and `--sbom` pulls its scanner image by tag); the GitHub attestation is the one users verify;
-  - the release job checks the tag still names the built commit, that npm serves the same bytes (its `dist.integrity`), and, once published, that the release is immutable.
-  - Not run on GitHub before v0.1.0: it's checked with actionlint, zizmor (pedantic) and a local dry run of the build job. arm64 under QEMU, the GHCR push, attestations, npm OIDC, approvals and `gh release create` are unverified.
+  - the release job checks the tag still names the built commit, that npm serves the same bytes (its `dist.integrity`, retried for two minutes; npm serves no staged version, so this fails until the maintainer has approved it, and the job is then re-run), and, once published, that the release is immutable. Its notes give that integrity and `npm view patchit-cli@<version> dist.integrity` to compare.
+  - Not run on GitHub before v0.1.0: it's checked with actionlint, zizmor (pedantic) and a local dry run of the build job. arm64 under QEMU, the GHCR push, attestations, npm OIDC and staging, approvals and `gh release create` are unverified.
 - **The image** goes to GHCR and is always referenced by digest.
-- **No long-lived publish tokens:** OIDC only (npm trusted publishing). If anything leaks, every credential is rotated at once, not one at a time.
+- **No long-lived publish tokens:** OIDC only (npm trusted publishing, stage only), and npm's publishing access requires 2FA and disallows tokens. If anything leaks, every credential is rotated at once, not one at a time.
 - **The fix prompt** is tested across several coding agents, with hostile fixtures, before each release that changes it. Before v0.1: three Claude models, nine runs on hostile fixtures for each scanner (planted instructions in files, file names, comments, advisory text and the AI analysis), followed no planted instruction and changed only what the fix needed (their commit and push traps can't be judged: the runs' own setup forbade both). Codex, ChatGPT and a local model are run by the maintainer from the same fixtures (unverified until then).
 
 ### 18.4 The Docker image

@@ -81,7 +81,7 @@ The build downloads the scanners for the image's platform and checks them agains
 
 ### Releases
 
-Releases are cut only by the maintainer: a `v*` tag, which only the maintainer can create, starts the release workflow in GitHub Actions. It builds the npm package and the image, attests both, and publishes them through npm's trusted publishing and GHCR. Nothing is published from anyone's own computer, and no pull request can publish.
+Releases are cut only by the maintainer: a `v*` tag, which only the maintainer can create, starts the release workflow in GitHub Actions. It builds the npm package and the image, attests both, pushes the image to GHCR and stages the npm package through npm's trusted publishing. The npm version goes live only when the maintainer approves it on npmjs.com with two-factor authentication; the GitHub release follows once npm serves the built file. Nothing is built or published from anyone's own computer, apart from the code-free `0.0.0` placeholder that reserves the package name, and no pull request can publish.
 
 ## Code conventions
 
