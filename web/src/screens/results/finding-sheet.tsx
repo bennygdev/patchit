@@ -148,7 +148,7 @@ export function FindingSheet({
     <Sheet open onOpenChange={(open) => !open && onClose()}>
       <SheetContent
         initialFocus={startAtFix && loaded ? fixHeading : undefined}
-        className="gap-0 overflow-y-auto pb-8 data-[side=right]:w-full data-[side=right]:sm:max-w-[30rem]"
+        className="gap-0 overflow-y-auto pb-8 data-[side=right]:w-full data-[side=right]:sm:max-w-[30rem] data-[side=right]:md:max-w-[42.5rem]"
       >
         {detail.isPending && (
           <div className="p-4">

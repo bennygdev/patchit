@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { AlertCircle, Check, Copy, ExternalLink } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { ApiFailure } from "@/api/client";
+import { CodeSpans } from "@/components/code-spans";
 import { Button } from "@/components/ui/button";
 
 export function PageHeader({
@@ -61,11 +62,20 @@ export function Failure({ failure }: { failure: ApiFailure }) {
 }
 
 // Links leave only to https pages, with no referrer (DESIGN.md §13.6)
-export function OutLink({ href, children }: { href: string; children: ReactNode }) {
+export function OutLink({
+  href,
+  children,
+  title,
+}: {
+  href: string;
+  children: ReactNode;
+  title?: string;
+}) {
   if (!href.startsWith("https://")) return <span>{children}</span>;
   return (
     <a
       href={href}
+      title={title}
       target="_blank"
       rel="noreferrer noopener"
       className="inline-flex items-center gap-1 underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground"
@@ -114,8 +124,20 @@ export function CopyButton({
 }
 
 // Text from a repository, an advisory or an AI, shown as text only (DESIGN.md §10.10, §13.6)
-export function UntrustedText({ text, className }: { text: string; className?: string }) {
-  return <p className={cn("whitespace-pre-wrap break-words", className)}>{text}</p>;
+export function UntrustedText({
+  text,
+  className,
+  codeSpans = false,
+}: {
+  text: string;
+  className?: string;
+  codeSpans?: boolean;
+}) {
+  return (
+    <p className={cn("whitespace-pre-wrap break-words", className)}>
+      {codeSpans ? <CodeSpans text={text} /> : text}
+    </p>
+  );
 }
 
 export function CodeBlock({ text, label }: { text: string; label: string }) {

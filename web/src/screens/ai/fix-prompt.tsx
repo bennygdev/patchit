@@ -1,6 +1,8 @@
 import type { BatchPromptResponse } from "@patchit/core/api/prompts";
-import { Check, Copy, Download } from "lucide-react";
-import { useState } from "react";
+import { cn } from "cn";
+import { Check, ChevronDown, ChevronUp, Copy, Download } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useBatchPrompts } from "@/api/mutations-results";
 import { usePrompt } from "@/api/queries";
 import { CopyButton, Failure } from "@/components/bits";
@@ -28,13 +30,51 @@ import {
 const download = (name: string, text: string) =>
   saveFile(name, new Blob([text], { type: "text/markdown" }));
 
+const PREVIEW_LINES = 14;
+
+// A preview of the prompt that opens in place: no box with its own scroll inside the sheet's
 function PromptText({ text, label }: { text: string; label: string }) {
+  const [whole, setWhole] = useState(false);
+  const id = useId();
+  const figure = useRef<HTMLElement>(null);
+  const long = text.split("\n").length > PREVIEW_LINES + 2;
+  const clipped = long && !whole;
+  const toggle = () => {
+    if (!whole) return setWhole(true);
+    // After Show less, the shorter prompt may sit above the view
+    flushSync(() => setWhole(false));
+    figure.current?.scrollIntoView({ block: "nearest" });
+  };
   return (
-    <figure className="min-w-0">
+    <figure ref={figure} className="grid min-w-0 justify-items-start gap-1.5">
       <figcaption className="sr-only">{label}</figcaption>
-      <pre className="max-h-48 overflow-auto rounded-lg border bg-sidebar px-3.5 py-3 font-mono text-[11.5px] leading-relaxed break-words whitespace-pre-wrap text-foreground/75">
-        {text}
-      </pre>
+      <div className="relative w-full">
+        <pre
+          id={id}
+          className={cn(
+            "rounded-lg border bg-sidebar px-3.5 py-3 font-mono text-[11.5px] leading-relaxed break-words whitespace-pre-wrap text-foreground/75",
+            clipped && "max-h-[calc(14lh+1.5rem)] overflow-hidden",
+          )}
+        >
+          {text}
+        </pre>
+        {clipped && (
+          <div className="pointer-events-none absolute inset-x-px bottom-px h-16 rounded-b-lg bg-linear-to-b from-transparent to-sidebar" />
+        )}
+      </div>
+      {long && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2"
+          aria-expanded={whole}
+          aria-controls={id}
+          onClick={toggle}
+        >
+          {whole ? <ChevronUp /> : <ChevronDown />}
+          {whole ? "Show less" : "Show the whole prompt"}
+        </Button>
+      )}
     </figure>
   );
 }
@@ -59,12 +99,20 @@ function PromptButtons({
   );
 }
 
-export function PromptCaveat({ className }: { className?: string }) {
-  return <p className={className ?? "text-[12.5px] text-foreground/75"}>{PROMPT_CAVEAT}</p>;
+export function PromptCaveat({ className, text }: { className?: string; text?: string }) {
+  return <p className={className ?? "text-[12.5px] text-foreground/75"}>{text ?? PROMPT_CAVEAT}</p>;
 }
 
-// One unit's prompt, its caveat beside Download and Copy, and what was cut (DESIGN.md §9.2, §9.10)
-export function UnitPrompt({ repoId, unitId }: { repoId: string; unitId: string }) {
+// One unit's prompt, its note beside Download and Copy, and what was cut (DESIGN.md §9.2, §9.10)
+export function UnitPrompt({
+  repoId,
+  unitId,
+  note,
+}: {
+  repoId: string;
+  unitId: string;
+  note: string;
+}) {
   const prompt = usePrompt(repoId, unitId);
   if (prompt.isPending) return <LineSkeleton what="the prompt" />;
   if (prompt.isError) {
@@ -81,7 +129,10 @@ export function UnitPrompt({ repoId, unitId }: { repoId: string; unitId: string 
     <>
       <PromptText text={markdown} label="The fix prompt" />
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <PromptCaveat className="min-w-0 flex-1 basis-56 text-[12.5px] text-foreground/75" />
+        <PromptCaveat
+          text={note}
+          className="min-w-0 flex-1 basis-56 text-[12.5px] text-foreground/75"
+        />
         <PromptButtons text={markdown} name={unitFileName(unitId)} copyLabel="Copy prompt" />
       </div>
       {cut.length > 0 && (

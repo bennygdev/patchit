@@ -8,6 +8,7 @@ import { CodeSpans } from "@/components/code-spans";
 import { Button } from "@/components/ui/button";
 import { VersionStep } from "@/components/version-step";
 import { plural } from "@/lib/format";
+import { promptNote } from "@/lib/sheet-text";
 import { go } from "@/lib/use-route";
 import { UnitPrompt } from "@/screens/ai/fix-prompt";
 import { SheetSection } from "@/screens/results/sheet-section";
@@ -157,7 +158,7 @@ export function FixSection({
         </p>
       </SheetSection>
       <SheetSection title="Fix prompt for your coding agent">
-        <UnitPrompt repoId={repoId} unitId={f.unit.unitId} />
+        <UnitPrompt repoId={repoId} unitId={f.unit.unitId} note={promptNote(f.unit, f.kind)} />
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
           <Button variant="outline" onClick={rescan} disabled={verify.isPending}>
             <RotateCw />

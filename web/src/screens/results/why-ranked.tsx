@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { CvssLadder } from "@/components/cvss-ladder";
 import { EpssGauge } from "@/components/epss-gauge";
 import { MovedNote } from "@/components/moved-note";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate } from "@/lib/format";
+import { seenText } from "@/lib/sheet-text";
 import { SheetSection } from "@/screens/results/sheet-section";
 
 const trackedText = {
@@ -43,9 +44,7 @@ export function WhyRanked({ f }: { f: FindingDetail }) {
         <Fact term="Severity">
           <CvssLadder severity={f.severity} />
         </Fact>
-        <Fact term="Seen">
-          First {formatDate(f.firstSeenAt)}, last {formatDateTime(f.lastSeenAt)}
-        </Fact>
+        <Fact term="Seen">{seenText(f.firstSeenAt, f.lastSeenAt)}</Fact>
       </dl>
       {f.rankChange && <MovedNote change={f.rankChange} tier={f.tier} />}
     </SheetSection>

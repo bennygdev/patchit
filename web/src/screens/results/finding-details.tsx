@@ -1,14 +1,15 @@
-import type { FindingDetail } from "@patchit/core/api/findings";
+import type { AdvisoryRecord, FindingDetail } from "@patchit/core/api/findings";
 import { useState } from "react";
 import { CodeBlock, Field, OutLink, UntrustedText } from "@/components/bits";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
 import { formatDateTime, plural } from "@/lib/format";
+import { referenceLabel } from "@/lib/references";
 import { ExplanationCard } from "@/screens/ai/explanation-card";
 import { SheetSection } from "@/screens/results/sheet-section";
 
+const SHOWN_REFERENCES = 5;
+
 function Evidence({ f }: { f: FindingDetail }) {
-  const [rotated, setRotated] = useState(false);
   const { evidence } = f;
   if ("lockfiles" in evidence) {
     const pkg = f.package;
@@ -52,13 +53,10 @@ function Evidence({ f }: { f: FindingDetail }) {
             </span>
           </Field>
         )}
-        <Label className="flex items-start gap-2 rounded-lg border p-3 font-normal">
-          <Checkbox checked={rotated} onCheckedChange={(c) => setRotated(c === true)} />
-          <span>
-            <span className="font-medium">Rotated?</span> Revoke and replace it at the provider
-            first. Removing it from the code doesn't undo the leak.
-          </span>
-        </Label>
+        <p className="rounded-lg border bg-muted/40 p-3 text-sm">
+          <span className="font-medium">Rotate it first.</span> Revoke and replace it at the
+          provider. Removing it from the code doesn't undo the leak.
+        </p>
       </div>
     );
   }
@@ -80,6 +78,38 @@ function Evidence({ f }: { f: FindingDetail }) {
         </div>
       ))}
       <OutLink href={evidence.docsUrl}>What zizmor says about this rule</OutLink>
+    </div>
+  );
+}
+
+// Host and ID for each link, the full address on hover; the first few, then all on request
+function References({ refs }: { refs: AdvisoryRecord["references"] }) {
+  const [all, setAll] = useState(false);
+  const unique = [...new Map(refs.map((r) => [r.url, r])).values()];
+  const shown = all ? unique : unique.slice(0, SHOWN_REFERENCES);
+  if (unique.length === 0) return null;
+  return (
+    <div className="grid justify-items-start gap-1">
+      <ul className="flex flex-col gap-1 text-sm">
+        {shown.map((r) => (
+          <li key={r.url} className="[overflow-wrap:anywhere]">
+            {r.url.startsWith("https://") ? (
+              <OutLink href={r.url} title={r.url}>
+                {referenceLabel(r.url)}
+              </OutLink>
+            ) : (
+              <span className="text-muted-foreground" title={r.url}>
+                {referenceLabel(r.url)} (not a secure link)
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {unique.length > SHOWN_REFERENCES && (
+        <Button variant="ghost" size="sm" className="-ml-2.5" onClick={() => setAll(!all)}>
+          {all ? "Show fewer" : `Show all ${unique.length}`}
+        </Button>
+      )}
     </div>
   );
 }
@@ -116,23 +146,13 @@ export function FindingDetails({ f, repoId }: { f: FindingDetail; repoId: string
             </>
           }
         >
-          <UntrustedText text={a.summary} className="text-sm font-medium" />
-          <UntrustedText text={a.details} className="text-sm text-muted-foreground" />
-          <ul className="flex flex-col gap-1 text-sm">
-            {[...new Map(a.references.map((r) => [r.url, r])).values()].map((r) => (
-              <li key={r.url} className="break-all">
-                {r.url.startsWith("https://") ? (
-                  <OutLink href={r.url}>{r.url}</OutLink>
-                ) : (
-                  <span className="text-muted-foreground">{r.url} (not a secure link)</span>
-                )}
-              </li>
-            ))}
-          </ul>
+          <UntrustedText text={a.summary} className="text-sm font-medium" codeSpans />
+          <UntrustedText text={a.details} className="text-sm text-muted-foreground" codeSpans />
+          <References refs={a.references} />
         </SheetSection>
       ))}
 
-      {f.history.length > 0 && (
+      {f.history.length > 1 && (
         <SheetSection title="Seen in scans">
           <ul className="flex flex-wrap gap-1" aria-label="Scan history, newest first">
             {f.history.map((h) => (
@@ -145,6 +165,10 @@ export function FindingDetails({ f, repoId }: { f: FindingDetail; repoId: string
               />
             ))}
           </ul>
+          <p className="text-[12.5px] text-foreground/75">
+            Seen in {f.history.filter((h) => h.observed).length} of the last{" "}
+            {plural(f.history.length, "scan")}, newest first.
+          </p>
         </SheetSection>
       )}
     </>
