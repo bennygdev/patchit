@@ -257,6 +257,11 @@ export const checkoutFindings: FindingView[] = [
       { signal: "epss", text: "EPSS 0.4% (31st percentile), scores of 2026-11-20" },
       { signal: "fix", text: "Fixed in 1.5.0" },
     ],
+    rankChange: {
+      text: "Rank changed: EPSS 6% → 0.4%",
+      from: { tier: "likely_exploited", epss: 0.06 },
+      to: { tier: "other", epss: 0.004 },
+    },
     severity: { score: 5.3, label: "medium", source: "cvss" },
     epss: { probability: 0.004, percentile: 0.31, scoreDate: "2026-11-20" },
     location: lockfile,

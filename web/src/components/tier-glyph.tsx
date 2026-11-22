@@ -18,9 +18,8 @@ export function TierGlyph({ tier, className }: { tier: Tier; className?: string 
           <circle cx="8" cy="8" r="2.4" fill="currentColor" />
         </>
       )}
-      {tier === "other" && (
-        <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="2" />
-      )}
+      {/* A dash, not a ring, so it can't pass for the "Mark done" circle beside it */}
+      {tier === "other" && <rect x="2" y="6.5" width="12" height="3" rx="1" fill="currentColor" />}
     </svg>
   );
 }

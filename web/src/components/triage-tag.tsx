@@ -37,6 +37,8 @@ export function TriageTag({
   const waiting = done?.state === "waiting";
   const quiet = waiting || f.rank === null;
   const actions = (!done && onMarkDone) || onFix;
+  // DESIGN.md §18: "other" rows are compact, so the ranked tiers above stand out
+  const compact = f.tier === "other";
   return (
     <li
       className={cn(
@@ -45,16 +47,24 @@ export function TriageTag({
       )}
     >
       {done && <DoneTick label={doneLabel} confirmed={waiting} onUndo={onUnmark} />}
-      <TriageStub tier={f.tier} rank={f.rank} epss={f.epss?.probability ?? null} muted={quiet} />
+      <TriageStub
+        tier={f.tier}
+        rank={f.rank}
+        epss={f.epss?.probability ?? null}
+        size={compact ? "compact" : "tag"}
+        muted={quiet}
+      />
       <div
         className={cn(
-          "grid min-w-0 content-center gap-[5px] py-[13px] pr-3 pl-3.5 md:pr-4 md:pl-[18px]",
+          "grid min-w-0 content-center pr-3 pl-3.5 md:pr-4 md:pl-[18px]",
+          compact ? "gap-[3px] py-2" : "gap-[5px] py-[13px]",
           waiting ? "text-muted-foreground" : "text-foreground/75",
         )}
       >
         <p
           className={cn(
-            "flex flex-wrap items-baseline gap-x-2.5 gap-y-1 font-display text-[15.5px] leading-[1.3] font-semibold",
+            "flex flex-wrap items-baseline gap-x-2.5 gap-y-1 font-display leading-[1.3] font-semibold",
+            compact ? "text-[14.5px]" : "text-[15.5px]",
             waiting ? "text-muted-foreground" : "text-foreground",
           )}
         >
@@ -74,7 +84,12 @@ export function TriageTag({
         {line}
       </div>
       {actions && (
-        <div className="relative z-10 hidden items-center gap-1 py-3 pr-4 md:flex">
+        <div
+          className={cn(
+            "relative z-10 hidden items-center gap-1 pr-4 md:flex",
+            compact ? "py-1.5" : "py-3",
+          )}
+        >
           {!done && onMarkDone && (
             <MarkDoneButton onClick={onMarkDone} disabled={busy} title={plainText(f.title)} />
           )}
