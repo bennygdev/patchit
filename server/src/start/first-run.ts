@@ -26,7 +26,8 @@ export async function installMissingScanners(
   let failed = false;
   for (const { tool, version } of missing) {
     const now = after.scanners.find((s) => s.tool === tool);
-    if (now?.state === "ok") write(`  ${tool} ${bareVersion(version)}: downloaded, SHA-256 matches its pin.`);
+    if (now?.state === "ok")
+      write(`  ${tool} ${bareVersion(version)}: downloaded, SHA-256 matches its pin.`);
     else failed = true;
   }
   if (failed) write("Some scanners didn't install. Reinstall scanners in Settings tries again.");
