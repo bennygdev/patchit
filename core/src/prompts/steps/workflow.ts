@@ -1,30 +1,11 @@
 import type { Target } from "../../api/findings.ts";
 import { blockLine } from "../clean.ts";
 import { cmd, cmdOrLeftOut, code, val } from "../values.ts";
+import { ruleDocsUrl, ruleFix, ZIZMOR_AUDITS } from "./workflow-rules.ts";
 
 export type Numbered = { n: number; ruleId: string };
 
 const INDENT = "   ";
-
-// DESIGN.md §9.6: what each zizmor rule's fix is
-const RULE_STEPS = new Map<string, string>([
-  [
-    "template-injection",
-    `move each \`\${{ … }}\` used in \`run:\` into the step's \`env:\`, and use the variable, quoted, in the script.`,
-  ],
-  [
-    "artipacked",
-    "add `persist-credentials: false` to each `actions/checkout` step, unless a later step pushes with those credentials (then tell the user).",
-  ],
-  [
-    "excessive-permissions",
-    "add `permissions: {}` at the top, and grant each job only what it needs.",
-  ],
-  [
-    "dangerous-triggers",
-    "explain the risk to the user. Don't change the trigger unless the user agrees.",
-  ],
-]);
 
 export function refs(numbers: readonly number[]): string {
   return numbers.length === 1 ? `finding ${numbers[0]}` : `findings ${numbers.join(", ")}`;
@@ -64,11 +45,10 @@ export function workflowSteps(findings: readonly Numbered[], targets: readonly T
   return [...byRule].map(([ruleId, numbers]) => {
     const rule = code("rule", ruleId, "");
     const where = refs(numbers);
-    if (rule === "")
-      return `Fix ${where} as zizmor's documentation describes: https://docs.zizmor.sh/audits/`;
+    if (rule === "") return `Fix ${where} as zizmor's documentation describes: ${ZIZMOR_AUDITS}`;
     if (ruleId === "unpinned-uses") return `${rule} (${where}): ${unpinnedStep(targets)}`;
-    const fix = RULE_STEPS.get(ruleId);
-    if (fix !== undefined) return `${rule} (${where}): ${fix}`;
-    return `Fix ${rule} (${where}) as zizmor's documentation describes: https://docs.zizmor.sh/audits/#${ruleId}`;
+    const fix = ruleFix(ruleId);
+    if (fix !== null) return `${rule} (${where}): ${fix}`;
+    return `Fix ${rule} (${where}) as zizmor's documentation describes: ${ruleDocsUrl(ruleId)}`;
   });
 }

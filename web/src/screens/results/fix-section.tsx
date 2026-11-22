@@ -1,8 +1,10 @@
 import type { FindingDetail, Target } from "@patchit/core/api/findings";
+import { ruleDocsUrl, ruleFix } from "@patchit/core/prompts/steps/workflow-rules";
 import { RotateCw } from "lucide-react";
 import type { Ref } from "react";
 import { useStartScan } from "@/api/mutations-sources";
-import { Failure, UntrustedText } from "@/components/bits";
+import { Failure, OutLink, UntrustedText } from "@/components/bits";
+import { CodeSpans } from "@/components/code-spans";
 import { Button } from "@/components/ui/button";
 import { VersionStep } from "@/components/version-step";
 import { plural } from "@/lib/format";
@@ -79,6 +81,27 @@ function TargetLine({ t }: { t: Target }) {
   }
 }
 
+// A workflow finding's own step (DESIGN.md §9.6); the file's pins are its other targets
+const ownRule = (f: FindingDetail) =>
+  f.workflow && f.workflow.ruleId !== "unpinned-uses" ? f.workflow.ruleId : null;
+
+function OwnFix({ f, ruleId }: { f: FindingDetail; ruleId: string }) {
+  const fix = ruleFix(ruleId);
+  const docs = "docsUrl" in f.evidence ? f.evidence.docsUrl : ruleDocsUrl(ruleId);
+  return (
+    <p className="text-[13px]">
+      <span className="font-medium">This finding:</span>{" "}
+      {fix !== null ? (
+        <CodeSpans text={fix} />
+      ) : (
+        <>
+          fix it as <OutLink href={docs}>zizmor's documentation</OutLink> describes.
+        </>
+      )}
+    </p>
+  );
+}
+
 // The unit's target (DESIGN.md §9.5), its prompt, and Rescan to verify
 export function FixSection({
   f,
@@ -113,10 +136,17 @@ export function FixSection({
   }
 
   const others = f.unit.fingerprints.length - 1;
+  const rule = ownRule(f);
   return (
     <>
       <SheetSection title="The fix patchit worked out" headingRef={headingRef}>
         <div className="grid gap-3 rounded-lg border px-3.5 py-3">
+          {rule !== null && <OwnFix f={f} ruleId={rule} />}
+          {rule !== null && f.unit.targets.length > 0 && (
+            <p className="-mb-1.5 text-[12px] font-medium text-muted-foreground">
+              Also in this file
+            </p>
+          )}
           {f.unit.targets.map((t) => (
             <TargetLine key={`${t.kind}-${JSON.stringify(t)}`} t={t} />
           ))}
