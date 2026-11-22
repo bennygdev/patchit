@@ -42,13 +42,15 @@ export function FindingsToolbar({
   onFilters,
   grouping,
   onGrouping,
-  sinceLabel,
+  showNew,
+  baselineText,
 }: {
   filters: Filters;
   onFilters: (f: Filters) => void;
   grouping: Grouping;
   onGrouping: (g: Grouping) => void;
-  sinceLabel: string;
+  showNew: boolean;
+  baselineText: string | null;
 }) {
   const active = activeFilterCount(filters);
   return (
@@ -105,18 +107,26 @@ export function FindingsToolbar({
             </DropdownMenuCheckboxItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>New</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={filters.newOnly}
-              onValueChange={(newOnly: Filters["newOnly"]) => onFilters({ ...filters, newOnly })}
-            >
-              <DropdownMenuRadioItem value="none">Any</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="last">New since last scan</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="baseline">{`New ${sinceLabel}`}</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
+          {showNew && (
+            <>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>New</DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={filters.newOnly}
+                  onValueChange={(newOnly: Filters["newOnly"]) =>
+                    onFilters({ ...filters, newOnly })
+                  }
+                >
+                  <DropdownMenuRadioItem value="none">Any</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="last">New since last scan</DropdownMenuRadioItem>
+                  {baselineText && (
+                    <DropdownMenuRadioItem value="baseline">{baselineText}</DropdownMenuRadioItem>
+                  )}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuGroup>
             <DropdownMenuLabel>Group</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={grouping} onValueChange={onGrouping}>

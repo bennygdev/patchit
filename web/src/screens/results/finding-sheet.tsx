@@ -71,7 +71,7 @@ function IgnoreRecord({ f, repoId }: { f: FindingDetail; repoId: string }) {
   );
 }
 
-function Header({ f }: { f: FindingDetail }) {
+function Header({ f, firstScan }: { f: FindingDetail; firstScan: boolean }) {
   return (
     <div className="grid grid-cols-[72px_minmax(0,1fr)] border-b md:grid-cols-[88px_minmax(0,1fr)]">
       <TriageStub
@@ -101,7 +101,7 @@ function Header({ f }: { f: FindingDetail }) {
               </span>
             );
           })}
-          {f.newSinceLast && (
+          {f.newSinceLast && !firstScan && (
             <span className="rounded-full border border-foreground/20 px-[7px] text-[11px] font-medium">
               New
             </span>
@@ -116,13 +116,13 @@ function Header({ f }: { f: FindingDetail }) {
 export function FindingSheet({
   repoId,
   fingerprint,
-  sinceLabel,
+  firstScan,
   startAtFix,
   onClose,
 }: {
   repoId: string;
   fingerprint: string;
-  sinceLabel: string;
+  firstScan: boolean;
   startAtFix: boolean;
   onClose: () => void;
 }) {
@@ -166,7 +166,7 @@ export function FindingSheet({
         )}
         {f && (
           <>
-            <Header f={f} />
+            <Header f={f} firstScan={firstScan} />
             <div className="grid gap-3 px-4 pt-4 empty:hidden md:px-[18px]">
               {f.aiSuggestion && ignoring === "none" && (
                 <div className="rounded-lg border p-3 text-sm">
@@ -274,7 +274,7 @@ export function FindingSheet({
                 )
               )}
             </div>
-            <WhyRanked f={f} sinceLabel={sinceLabel} />
+            <WhyRanked f={f} />
             <FixSection f={f} repoId={repoId} headingRef={fixHeading} />
             <FindingDetails f={f} repoId={repoId} />
           </>

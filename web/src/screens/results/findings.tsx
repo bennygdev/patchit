@@ -1,7 +1,7 @@
 import type { FindingsResponse, FindingView } from "@patchit/core/api/findings";
 import { Play, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useMarkDone, useSetBaseline } from "@/api/mutations-results";
+import { useMarkDone } from "@/api/mutations-results";
 import { useStartScan } from "@/api/mutations-sources";
 import { useFindings, useRepo, useRepoScans } from "@/api/queries";
 import { Blankslate, Failure } from "@/components/bits";
@@ -26,6 +26,7 @@ import {
 import { formatDateTime, plural } from "@/lib/format";
 import { hasHistory } from "@/lib/history-scan";
 import { href } from "@/lib/nav";
+import { newSinceText, tallyText } from "@/lib/new-since";
 import { triageSegments } from "@/lib/triage";
 import { go } from "@/lib/use-route";
 import { CopyAllPrompts } from "@/screens/ai/fix-prompt";
@@ -67,7 +68,6 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
   const repoQuery = useRepo(repoId);
   const repo = repoQuery.data?.repo;
   const startScan = useStartScan();
-  const setBaseline = useSetBaseline();
   const markDone = useMarkDone(repoId);
   const repoScans = useRepoScans(repoId);
   const [tab, setTab] = useState<Tab>("open");
@@ -155,16 +155,21 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
   }
   if (!data) return null;
 
-  const actionError = startScan.error ?? setBaseline.error ?? markDone.error;
+  const actionError = startScan.error ?? markDone.error;
   // DESIGN.md §3.5: without KEV or EPSS data, tiers 2 and 4 can't be worked out
   const { kev, epss } = data.threatAvailable;
   const missingThreat = !kev && !epss ? "KEV and EPSS" : !kev ? "KEV" : !epss ? "EPSS" : null;
   const newCount = data.findings.filter((f) => f.rank !== null && f.newSinceLast).length;
   const counts = tabCounts(data.findings);
-  const sinceLabel = data.baseline?.isFirstScan ? "since first scan" : "since the baseline";
+  // DESIGN.md §3.8: a first scan has no earlier scan to be new against
+  const firstScan = data.previousScanId === null;
   const baselineScan = repoScans.data?.scans.find((s) => s.id === data.baseline?.scanId);
+  const baselineText =
+    data.baseline && !firstScan
+      ? newSinceText(baselineScan?.startedAt ?? data.baseline.setAt)
+      : null;
   const filtered = activeFilterCount(filters) > 0;
-  const tally = `${plural(data.counts.open, "open finding")}${newCount > 0 ? `, ${newCount} new since the last scan` : ""}`;
+  const tally = tallyText(data.counts.open, newCount, firstScan);
   const rescanNote = repo?.kind === "upload" ? " Pick the folder again to rescan." : "";
   const pickTier = (tier: Filters["tier"]) => {
     setFilters({ ...filters, tier });
@@ -180,8 +185,8 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
   return (
     <>
       {header(
-        `Scanned ${formatDateTime(data.scan.startedAt)}: ${tally}.${rescanNote}`,
-        `${data.counts.open} open${newCount > 0 ? `, ${newCount} new` : ""}.`,
+        `Scanned ${formatDateTime(data.scan.startedAt)}: ${tally.line}${rescanNote}`,
+        tally.short,
       )}
 
       {missingThreat && (
@@ -233,30 +238,15 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
             onFilters={setFilters}
             grouping={grouping}
             onGrouping={setGrouping}
-            sinceLabel={sinceLabel}
+            showNew={!firstScan}
+            baselineText={baselineText}
           />
         </div>
       </div>
 
       {tab === "open" && copyAllLine !== null && (
-        <p className="-mt-2 mb-2 text-xs text-muted-foreground md:text-right">{copyAllLine}</p>
+        <p className="-mt-2 mb-4 text-xs text-muted-foreground md:text-right">{copyAllLine}</p>
       )}
-
-      <p className="mb-4 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-        {data.baseline
-          ? `"New ${sinceLabel}" counts from the scan of ${formatDateTime(baselineScan?.startedAt ?? data.baseline.setAt)}.`
-          : "No baseline yet."}
-        {data.baseline?.scanId !== data.scan.id && (
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto p-0"
-            onClick={() => setBaseline.mutate({ repoId, scanId: data.scan.id })}
-          >
-            Count from this scan instead
-          </Button>
-        )}
-      </p>
 
       {actionError && (
         <div className="mb-3">
@@ -288,7 +278,7 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
                     fixTo={
                       f.package ? (targets.get(`${f.unitId}:${f.package.name}`) ?? null) : null
                     }
-                    sinceLabel={sinceLabel}
+                    firstScan={firstScan}
                     onMarkDone={f.rank !== null ? () => toggleDone(f) : undefined}
                     onUnmark={f.done ? () => toggleDone(f) : undefined}
                     busy={markDone.isPending && markDone.variables?.fingerprint === f.fingerprint}
@@ -310,7 +300,7 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
           key={fingerprint}
           repoId={repoId}
           fingerprint={fingerprint}
-          sinceLabel={sinceLabel}
+          firstScan={firstScan}
           startAtFix={startAtFix}
           onClose={() => {
             setStartAtFix(false);

@@ -23,7 +23,7 @@ function Fact({ term, children }: { term: string; children: ReactNode }) {
 }
 
 // The ranking signals of DESIGN.md §3.5, one per row, with the gauge and the ladder
-export function WhyRanked({ f, sinceLabel }: { f: FindingDetail; sinceLabel: string }) {
+export function WhyRanked({ f }: { f: FindingDetail }) {
   const tierReason = f.why.find((r) => r.signal === "tier")?.text;
   return (
     <SheetSection title="Why it's ranked here">
@@ -48,9 +48,6 @@ export function WhyRanked({ f, sinceLabel }: { f: FindingDetail; sinceLabel: str
         </Fact>
       </dl>
       {f.rankChange && <MovedNote change={f.rankChange} tier={f.tier} />}
-      {f.rank !== null && f.newSinceBaseline && (
-        <p className="text-[12.5px] text-foreground/75">New {sinceLabel}.</p>
-      )}
     </SheetSection>
   );
 }

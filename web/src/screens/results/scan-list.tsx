@@ -9,25 +9,20 @@ import { PageSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import { href } from "@/lib/nav";
+import { firstScanIds, scanCountText } from "@/lib/new-since";
 import { go } from "@/lib/use-route";
 
 const triggerText = { user: "You", verify: "Rescan to verify", daily: "Daily" } as const;
 
-function countText(scan: ScanSummary): string {
-  if (scan.counts) {
-    const fresh = scan.counts.newSinceLast > 0 ? `, ${scan.counts.newSinceLast} new` : "";
-    return `${scan.counts.open} open${fresh}`;
-  }
-  return scan.status === "failed" ? "No results" : "—";
-}
-
 // One scan per row, newest first; `extra` adds a repository's own controls to a row
 export function ScanRows({
   scans,
+  firstIds,
   showLabel,
   extra,
 }: {
   scans: ScanSummary[];
+  firstIds: ReadonlySet<string>;
   showLabel: boolean;
   extra?: (scan: ScanSummary) => ReactNode;
 }) {
@@ -48,7 +43,7 @@ export function ScanRows({
               {scan.source.history ? " · with history" : ""}
             </span>
             <span className="w-full text-sm text-muted-foreground sm:ml-auto sm:w-36 sm:text-right">
-              {countText(scan)}
+              {scanCountText(scan, firstIds.has(scan.id))}
             </span>
           </a>
           {extra?.(scan)}
@@ -106,7 +101,7 @@ export function ScanList() {
           Scan a folder or a GitHub repository to see it here.
         </Blankslate>
       ) : (
-        <ScanRows scans={list} showLabel={repoId === ALL} />
+        <ScanRows scans={list} firstIds={firstScanIds(scans.data)} showLabel={repoId === ALL} />
       )}
     </>
   );

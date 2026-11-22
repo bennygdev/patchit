@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { ago } from "@/lib/format";
 import { hasHistory } from "@/lib/history-scan";
 import { href } from "@/lib/nav";
+import { onFirstScan, repoNewText } from "@/lib/new-since";
 import { go } from "@/lib/use-route";
 import { Welcome } from "@/screens/sources/welcome";
 
@@ -42,6 +43,7 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
     );
   const counts = repo.counts;
   const last = repo.lastScan;
+  const newText = repoNewText(counts, last?.trigger ?? null, onFirstScan(repo));
 
   return (
     <li className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center">
@@ -72,9 +74,7 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
             {counts && counts.kev > 0 && (
               <TierCount tier="kev" text={`${counts.kev} known exploited`} />
             )}
-            {counts && counts.newSinceLast > 0 && (
-              <NewChip>{`${counts.newSinceLast} new since ${last?.trigger === "daily" ? "yesterday" : "last scan"}`}</NewChip>
-            )}
+            {newText && <NewChip>{newText}</NewChip>}
           </div>
         </div>
       </a>

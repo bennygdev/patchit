@@ -107,7 +107,7 @@ export function FindingTag({
   f,
   repoId,
   fixTo,
-  sinceLabel,
+  firstScan,
   onMarkDone,
   onUnmark,
   onFix,
@@ -116,17 +116,14 @@ export function FindingTag({
   f: FindingView;
   repoId: string;
   fixTo: string | null;
-  sinceLabel: string;
+  firstScan: boolean;
   onMarkDone?: () => void;
   onUnmark?: () => void;
   onFix?: () => void;
   busy?: boolean;
 }) {
-  const pill = f.newSinceLast
-    ? "New"
-    : f.rank !== null && f.newSinceBaseline
-      ? `New ${sinceLabel}`
-      : null;
+  // DESIGN.md §3.8: "New" is new since the last scan, and a first scan has no last scan
+  const pill = f.newSinceLast && !firstScan ? "New" : null;
   return (
     <TriageTag
       f={f}
