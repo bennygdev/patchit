@@ -1,10 +1,10 @@
 import type { Settings, SettingsPatch } from "@patchit/core/api/settings";
 import { useId } from "react";
 import { Choice } from "@/components/choice";
+import { Toggle } from "@/components/toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 
 type Patch = (body: SettingsPatch) => void;
 
@@ -77,7 +77,7 @@ export function AiEndpoint({ ai, patch }: { ai: Settings["ai"]; patch: Patch }) 
               On until you know it doesn't. Turning it off asks you again before the next send.
             </p>
           </div>
-          <Switch
+          <Toggle
             id={`${id}-trains`}
             checked={ai.customTrainsOnInput}
             onCheckedChange={(customTrainsOnInput) => patch({ ai: { customTrainsOnInput } })}

@@ -13,7 +13,9 @@ import {
   previousFinishedScan,
   resolveBaseline,
 } from "@patchit/core/findings/baseline";
+import type { PastScan } from "@patchit/core/findings/done";
 import { type ReadResult, readFindings } from "@patchit/core/findings/evaluate";
+import { timeOf } from "@patchit/core/findings/time";
 import type { TriageFile } from "@patchit/core/findings/triage";
 import { type PromptInput, type PromptScan, promptInputs } from "@patchit/core/prompts/inputs";
 import type { ThreatLookup } from "@patchit/core/threat/lookup";
@@ -96,6 +98,16 @@ export function promptScanOf(scan: ScanFile): PromptScan {
   };
 }
 
+// The finished scans up to this one, so reading an older scan isn't changed by later ones
+export function pastScans(scans: readonly ScanFile[], scan: ScanFile): PastScan[] {
+  const until = timeOf(scan.startedAt);
+  return scans.flatMap((s) =>
+    s.status === "done" && s.finishedAt !== null && timeOf(s.startedAt) <= until
+      ? [{ finishedAt: s.finishedAt, findings: s.findings }]
+      : [],
+  );
+}
+
 // DESIGN.md §3.5 to §3.13 and §10.7: threat data and triage joined now; an explanation whose
 // unit would send something else today reads as stale
 export async function readScan(data: RepoData, scan: ScanFile, deps: ReadDeps): Promise<ScanRead> {
@@ -105,6 +117,7 @@ export async function readScan(data: RepoData, scan: ScanFile, deps: ReadDeps): 
   const baselineScan = data.scans.find((s) => s.id === baseline?.scanId) ?? null;
   const lookup = deps.lookup();
   const now = deps.now();
+  const past = pastScans(data.scans, scan);
   const read = (hashes: ReadonlyMap<string, string>): ReadResult =>
     readFindings({
       findings: scan.findings,
@@ -120,6 +133,7 @@ export async function readScan(data: RepoData, scan: ScanFile, deps: ReadDeps): 
       lookup,
       now,
       run: { status: scan.status, startedAt: scan.startedAt, lanes: scan.lanes },
+      past,
     });
   const promptScan = promptScanOf(scan);
   const first = read(new Map());

@@ -3,7 +3,7 @@ import type { DoneView, Ignore, RankReason } from "../api/findings.ts";
 import type { ThreatLookup } from "../threat/lookup.ts";
 import { type AiSuggestion, aiSuggestionFor, type UnitExplanation } from "./ai-suggestion.ts";
 import { isNewSinceBaseline, isNewSinceLast } from "./baseline.ts";
-import { doneOf, type ScanRun } from "./done.ts";
+import { doneOf, type PastScan, type ScanRun } from "./done.ts";
 import { ignoreState } from "./ignores.ts";
 import { createMatchIndex, type MatchIndex } from "./match.ts";
 import { assignRanks, compareRank } from "./rank.ts";
@@ -32,6 +32,8 @@ export type ReadInput = {
   now: Date;
   // The scan's status, start and lanes, which settle a "Mark done"; without it marks wait
   run?: ScanRun | null;
+  // The repository's finished scans up to this one; one that found a marked finding gone ends it
+  past?: readonly PastScan[];
 };
 
 export type EvaluatedFinding = {
@@ -98,7 +100,7 @@ function evaluateOne(f: StoredFinding, input: ReadInput, ctx: Context): Draft {
     tab,
     triage: triageOf({ suppressed, activeIgnore }),
     ignore: ignore.shown,
-    done: doneOf(f, tab, input.triage.doneMarks, input.run ?? null),
+    done: doneOf(f, tab, input.triage.doneMarks, input.run ?? null, input.past ?? []),
     newSinceLast: isNewSinceLast(read.lifecycle, f.notChecked),
     newSinceBaseline: isNewSinceBaseline(f, ctx.baseline),
   };

@@ -44,7 +44,7 @@ export const copiedText = (unitCount: number) =>
 export function copyAllUnits(
   units: readonly Pick<UnitView, "unitId" | "rank" | "fingerprints">[],
   findings: readonly Pick<FindingView, "fingerprint" | "done">[],
-): { unitIds: string[]; skipped: number } {
+): CopyAllUnits {
   const waiting = new Set(
     findings.filter((f) => f.done?.state === "waiting").map((f) => f.fingerprint),
   );
@@ -53,5 +53,20 @@ export function copyAllUnits(
   return {
     unitIds: taken.slice(0, MAX_BATCH_UNITS).map((u) => u.unitId),
     skipped: open.length - taken.length,
+    overCap: Math.max(0, taken.length - MAX_BATCH_UNITS),
   };
+}
+
+export type CopyAllUnits = { unitIds: string[]; skipped: number; overCap: number };
+
+// The line under "Copy all prompts": what it leaves out, and why; null when it takes everything
+export function copyAllNote({ skipped, overCap }: CopyAllUnits): string | null {
+  const parts: string[] = [];
+  if (skipped > 0) parts.push(`${units(skipped)} marked done and waiting for the next scan`);
+  if (overCap > 0) {
+    const limit = MAX_BATCH_UNITS.toLocaleString("en-GB");
+    parts.push(`${units(overCap)} past the ${limit}-unit limit: copy them after fixing these`);
+  }
+  if (parts.length === 0) return null;
+  return `Copy all prompts leaves out ${parts.join(", and ")}.`;
 }

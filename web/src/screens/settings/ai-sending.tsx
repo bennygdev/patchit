@@ -4,10 +4,10 @@ import { MAX_UNITS_PER_SCAN } from "@patchit/core/api/settings";
 import { useId, useState } from "react";
 import { useRevokeConsent } from "@/api/mutations-results";
 import { ErrorText, Failure } from "@/components/bits";
+import { Toggle } from "@/components/toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { formatDate } from "@/lib/format";
 import { parseCap } from "@/screens/settings/logic";
 
@@ -72,7 +72,7 @@ export function AiSending({
             After each scan, explain up to {ai.maxUnitsPerScan} units of fix, highest rank first.
           </p>
         </div>
-        <Switch
+        <Toggle
           id={`${id}-auto`}
           checked={ai.autoExplain}
           onCheckedChange={(autoExplain) => patch({ ai: { autoExplain } })}

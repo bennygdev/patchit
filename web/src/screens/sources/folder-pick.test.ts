@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { UPLOAD_LIMITS } from "@patchit/core/api/uploads";
+import { checkPath } from "@patchit/core/source/paths/rules";
 import { MAX_LISTED, type PickedEntry, planFolder } from "./folder-pick.ts";
 
 const entry = (relativePath: string, size = 10): PickedEntry<string> => ({
@@ -77,20 +78,53 @@ test("reserved, too-long and case-clashing names are skipped with the server's r
   );
 });
 
-test("names the server would refuse are held back, so the upload can't be cancelled midway", () => {
+test("names the server would refuse are left out and listed; the rest is still sent", () => {
+  const ch = (code: number) => String.fromCodePoint(code);
+  const hostile: [string, string][] = [
+    ["a\\b.js", "backslash"],
+    [`bell${ch(0x7)}.js`, "control_char"],
+    [`nul${ch(0)}.js`, "control_char"],
+    [`line${ch(0xa)}break.js`, "control_char"],
+    [`del${ch(0x7f)}.js`, "control_char"],
+    [`c1${ch(0x85)}.js`, "control_char"],
+    [`csi${ch(0x9b)}/inner.js`, "control_char"],
+    [`half${String.fromCharCode(0xd800)}.js`, "invalid_unicode"],
+    ["C:evil.js", "drive_letter"],
+  ];
   const plan = planFolder(
-    [entry("shop/a\\b.js"), entry(`shop/bad${String.fromCodePoint(0x7)}.js`), entry("shop/ok.js")],
+    [...hostile.map(([name]) => entry(`shop/${name}`)), entry("shop/ok.js"), entry("shop/A\\b.JS")],
     UPLOAD_LIMITS,
   );
   assert.deepEqual(
     plan.refused.map((r) => r.refusal),
-    ["backslash", "control_char"],
+    [...hostile.map(([, refusal]) => refusal), "backslash"],
   );
-  assert.equal(plan.refusedCount, 2);
+  assert.equal(plan.refusedCount, hostile.length + 1);
   assert.deepEqual(
     plan.files.map((f) => f.path),
     ["ok.js"],
   );
+  assert.equal(plan.totalBytes, 10);
+  for (const f of plan.files) assert.equal(checkPath(f.path).kind, "ok", "the server takes it");
+  // Listed names never carry a control character or a lone surrogate into the page
+  for (const r of plan.refused) {
+    assert.equal(/\p{Cc}/u.test(r.path), false, r.path);
+    assert.equal(r.path.isWellFormed(), true);
+  }
+  assert.equal(plan.refused[1]?.path, `bell${ch(0xfffd)}.js`);
+});
+
+test("refused names don't block the folder, take a case slot or escape the list cap", () => {
+  const ok = planFolder([entry("s/a\\b"), entry("s/a"), entry("s/A")], UPLOAD_LIMITS);
+  assert.deepEqual(
+    [ok.files.map((f) => f.path), ok.skipped.map((s) => s.reason), ok.overCap],
+    [["a"], ["case_clash"], null],
+  );
+  const many = Array.from({ length: MAX_LISTED + 3 }, (_, i) => entry(`s/x${i}\\y`));
+  const plan = planFolder([...many, entry("s/kept.ts")], UPLOAD_LIMITS);
+  assert.equal(plan.refused.length, MAX_LISTED);
+  assert.equal(plan.refusedCount, MAX_LISTED + 3);
+  assert.equal(plan.files.length, 1);
 });
 
 test("names are checked after NFC, as the server writes them", () => {

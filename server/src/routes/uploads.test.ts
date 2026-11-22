@@ -102,6 +102,24 @@ describe("uploads", () => {
     assert.deepEqual(await tmpLeft(api), []);
   });
 
+  // The browser skips these names first, so only a client that isn't patchit's page sends one
+  test("a name the page would skip still cancels the whole upload, with nothing written", async () => {
+    api = await openApi();
+    for (const bad of ["a\\b.txt", `bell${String.fromCodePoint(0x7)}.txt`, "C:evil.txt"]) {
+      const id = await create();
+      const res = await api.call("POST", `/api/uploads/${id}/files`, {
+        files: [
+          { path: "fine.txt", contentBase64: b64("a") },
+          { path: bad, contentBase64: b64("b") },
+        ],
+      });
+      assert.equal(await errorCode(res), "invalid_path");
+      const finish = await api.call("POST", `/api/uploads/${id}/finish`, { history: false });
+      assert.equal(await errorCode(finish), "not_found");
+      assert.deepEqual(await tmpLeft(api), []);
+    }
+  });
+
   test("over-large counts are refused; delete cancels; a repoId must be an upload", async () => {
     api = await openApi();
     const tooMany = await api.call("POST", "/api/uploads", {

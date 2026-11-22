@@ -13,13 +13,15 @@ export const skipText: Record<SkipReason, string> = {
   device: "Not a regular file",
 };
 
+const ODD_CHARACTER = "Name has a character patchit won't accept";
+
 export const refusalText: Record<PathRefusal, string> = {
   empty: "No name",
-  invalid_unicode: "Not valid Unicode",
-  control_char: "Has a control character",
-  backslash: "Has a backslash",
+  invalid_unicode: ODD_CHARACTER,
+  control_char: ODD_CHARACTER,
+  backslash: ODD_CHARACTER,
   absolute: "Starts with /",
-  drive_letter: "Starts with a drive letter",
+  drive_letter: ODD_CHARACTER,
   empty_segment: "Has an empty folder name",
   dot_segment: "Has a . or .. folder",
 };
@@ -29,10 +31,18 @@ type Line = { path: string; text: string };
 // A short list of paths with their reasons; longer lists fold away behind a count
 export function PathList({ lines, total }: { lines: Line[]; total: number }) {
   if (lines.length === 0) return null;
+  // Two refused names can read the same once control characters are replaced
+  const seen = new Map<string, number>();
+  const keyed = lines.map((line) => {
+    const base = `${line.path}:${line.text}`;
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return { ...line, key: `${base}:${n}` };
+  });
   const list = (
     <ul className="mt-1 flex flex-col gap-1">
-      {lines.map((line) => (
-        <li key={`${line.path}:${line.text}`} className="flex flex-wrap gap-x-2 text-xs">
+      {keyed.map((line) => (
+        <li key={line.key} className="flex flex-wrap gap-x-2 text-xs">
           <span className="font-mono break-all">{line.path}</span>
           <span className="text-muted-foreground">{line.text}</span>
         </li>

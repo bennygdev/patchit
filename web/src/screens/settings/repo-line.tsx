@@ -6,8 +6,8 @@ import { Failure } from "@/components/bits";
 import { ExportMenu } from "@/components/export-menu";
 import { ForgetRepo } from "@/components/forget-repo";
 import { LineSkeleton } from "@/components/states";
+import { Toggle } from "@/components/toggle";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { plural } from "@/lib/format";
 import { href } from "@/lib/nav";
 import { StatsChart } from "@/screens/settings/stats-chart";
@@ -62,7 +62,7 @@ export function RepoLine({ repo }: { repo: RepoSummary }) {
         <div className="flex flex-wrap items-center gap-3">
           {repo.kind !== "upload" && (
             <label className="flex min-h-11 items-center gap-2 text-sm md:min-h-0" htmlFor={id}>
-              <Switch
+              <Toggle
                 id={id}
                 checked={repo.dailyRescan}
                 onCheckedChange={(dailyRescan) =>

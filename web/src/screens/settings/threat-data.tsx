@@ -3,9 +3,9 @@ import type { Settings } from "@patchit/core/api/settings";
 import { useId } from "react";
 import { usePatchSettings, useRefreshThreatData } from "@/api/mutations-system";
 import { Failure, Field } from "@/components/bits";
+import { Toggle } from "@/components/toggle";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { ago, formatDate, formatDateTime } from "@/lib/format";
 
 const threatState = {
@@ -77,7 +77,7 @@ export function ThreatData({
               : "Online: package names and versions, private ones included, go to OSV.dev during scans. Turn this on to keep them here."}
           </p>
         </div>
-        <Switch
+        <Toggle
           id={`${id}-offline`}
           checked={offline}
           onCheckedChange={(on) => patch.mutate({ osv: { mode: on ? "offline" : "online" } })}

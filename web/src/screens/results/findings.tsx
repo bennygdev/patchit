@@ -29,7 +29,7 @@ import { href } from "@/lib/nav";
 import { triageSegments } from "@/lib/triage";
 import { go } from "@/lib/use-route";
 import { CopyAllPrompts } from "@/screens/ai/fix-prompt";
-import { copyAllUnits } from "@/screens/ai/prompt-files";
+import { copyAllNote, copyAllUnits } from "@/screens/ai/prompt-files";
 import { FindingSheet } from "@/screens/results/finding-sheet";
 import { FindingTag } from "@/screens/results/finding-tag";
 import { FindingsHeader } from "@/screens/results/findings-header";
@@ -84,6 +84,7 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
   const segments = useMemo(() => triageSegments(data?.findings ?? []), [data]);
   const targets = useMemo(() => upgradeTargets(data?.units ?? []), [data]);
   const copyAll = useMemo(() => copyAllUnits(data?.units ?? [], data?.findings ?? []), [data]);
+  const copyAllLine = copyAllNote(copyAll);
 
   const scanNow = () =>
     startScan.mutate(
@@ -237,11 +238,8 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
         </div>
       </div>
 
-      {tab === "open" && copyAll.skipped > 0 && (
-        <p className="-mt-2 mb-2 text-xs text-muted-foreground md:text-right">
-          Copy all prompts leaves out {plural(copyAll.skipped, "unit")} marked done and waiting for
-          the next scan.
-        </p>
+      {tab === "open" && copyAllLine !== null && (
+        <p className="-mt-2 mb-2 text-xs text-muted-foreground md:text-right">{copyAllLine}</p>
       )}
 
       <p className="mb-4 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">

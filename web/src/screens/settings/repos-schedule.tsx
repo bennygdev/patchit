@@ -9,9 +9,9 @@ import { useDaily, useRepos } from "@/api/queries";
 import { queryKeys } from "@/api/query-keys";
 import { Blankslate, Failure, HeaderSection } from "@/components/bits";
 import { LineSkeleton, QueryFailure } from "@/components/states";
+import { Toggle } from "@/components/toggle";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { formatDateTime } from "@/lib/format";
 import { href } from "@/lib/nav";
 import { dailyOutcome, dailyPoll } from "@/screens/settings/logic";
@@ -94,7 +94,7 @@ function DailyJob({ settings, repos }: { settings: Settings; repos: RepoSummary[
                 : "Off: threat data and scans update only when you ask."}
           </p>
         </div>
-        <Switch
+        <Toggle
           id={`${id}-daily`}
           checked={settings.daily.enabled}
           onCheckedChange={(enabled) => patch.mutate({ daily: { enabled } })}

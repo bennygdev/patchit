@@ -23,6 +23,7 @@ export type FolderPlan<T> = {
   skippedFolders: { path: string; files: number }[];
   skipped: { path: string; reason: PlanSkipReason }[];
   skippedCount: number;
+  // Names the server would refuse: left out and listed, so the rest can still be sent
   refused: { path: string; refusal: PathRefusal }[];
   refusedCount: number;
   overCap: "files" | "bytes" | null;
@@ -33,8 +34,15 @@ export const MAX_LISTED = 200;
 const MAX_LISTED_CHARS = 1024;
 const FALLBACK_LABEL = "Picked folder";
 
-const listed = (path: string) =>
-  path.length > MAX_LISTED_CHARS ? `${path.slice(0, MAX_LISTED_CHARS - 1)}…` : path;
+const CONTROL = /\p{Cc}/gu;
+const REPLACEMENT = String.fromCodePoint(0xfffd);
+
+// A refused name can hold control characters or a lone surrogate: shown as U+FFFD instead
+const listed = (raw: string) => {
+  const path = raw.replace(CONTROL, REPLACEMENT);
+  const cut = path.length > MAX_LISTED_CHARS ? `${path.slice(0, MAX_LISTED_CHARS - 1)}…` : path;
+  return cut.toWellFormed();
+};
 
 function splitLabel(relativePath: string): { label: string; rest: string } {
   const slash = relativePath.indexOf("/");

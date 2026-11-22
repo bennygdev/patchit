@@ -12,6 +12,7 @@ import {
   subscribeScenario,
 } from "@/api/fake/scenario";
 import { Choice } from "@/components/choice";
+import { Toggle } from "@/components/toggle";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,7 +23,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 
 // Prototype only: switches for states a real run reaches by itself (GitHub, scanners, AI)
 export function PrototypePanel() {
@@ -54,7 +54,7 @@ export function PrototypePanel() {
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="proto-first-run">First run (no repositories yet)</Label>
-            <Switch
+            <Toggle
               id="proto-first-run"
               checked={scenario.firstRun}
               onCheckedChange={(firstRun) => change({ firstRun })}
@@ -72,7 +72,7 @@ export function PrototypePanel() {
           </div>
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="proto-github-app">A GitHub App is set up</Label>
-            <Switch
+            <Toggle
               id="proto-github-app"
               checked={scenario.githubApp}
               onCheckedChange={(githubApp) => change({ githubApp })}
@@ -80,7 +80,7 @@ export function PrototypePanel() {
           </div>
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="proto-git">git is installed (history scans)</Label>
-            <Switch
+            <Toggle
               id="proto-git"
               checked={scenario.git}
               onCheckedChange={(git) => change({ git })}

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { MAX_BATCH_UNITS } from "@patchit/core/api/prompts";
 import {
   copiedText,
+  copyAllNote,
   copyAllPlan,
   copyAllUnits,
   partFileName,
@@ -65,6 +67,42 @@ test("copy all takes open units in rank order and skips those all marked done an
     done("d1", "waiting"),
     done("d2", "waiting"),
   ];
-  assert.deepEqual(copyAllUnits(units, findings), { unitIds: ["a", "c"], skipped: 2 });
-  assert.deepEqual(copyAllUnits(units, []), { unitIds: ["a", "b", "c", "d"], skipped: 0 });
+  assert.deepEqual(copyAllUnits(units, findings), {
+    unitIds: ["a", "c"],
+    skipped: 2,
+    overCap: 0,
+  });
+  assert.deepEqual(copyAllUnits(units, []), {
+    unitIds: ["a", "b", "c", "d"],
+    skipped: 0,
+    overCap: 0,
+  });
+});
+
+test("past the batch cap, copy all takes the top units and the note says how many it left", () => {
+  const many = Array.from({ length: MAX_BATCH_UNITS + 3 }, (_, i) => ({
+    unitId: `u${i}`,
+    rank: i + 1,
+    fingerprints: [`f${i}`],
+  }));
+  const waiting = [
+    { fingerprint: "f0", done: { markedAt: "2026-11-22T00:00:00Z", state: "waiting" as const } },
+  ];
+  const capped = copyAllUnits(many, []);
+  assert.deepEqual([capped.unitIds.length, capped.unitIds[0], capped.overCap], [1000, "u0", 3]);
+  assert.equal(
+    copyAllNote(capped),
+    "Copy all prompts leaves out 3 units past the 1,000-unit limit: copy them after fixing these.",
+  );
+  const both = copyAllUnits(many, waiting);
+  assert.deepEqual([both.unitIds[0], both.skipped, both.overCap], ["u1", 1, 2]);
+  assert.equal(
+    copyAllNote(both),
+    "Copy all prompts leaves out 1 unit marked done and waiting for the next scan, and 2 units past the 1,000-unit limit: copy them after fixing these.",
+  );
+  assert.equal(
+    copyAllNote({ unitIds: [], skipped: 2, overCap: 0 }),
+    "Copy all prompts leaves out 2 units marked done and waiting for the next scan.",
+  );
+  assert.equal(copyAllNote({ unitIds: ["a"], skipped: 0, overCap: 0 }), null);
 });

@@ -19,9 +19,6 @@ type Stage =
 
 // Why a picked folder can't be sent at all; nothing has been read or sent by then
 function blocker(plan: Plan): string | null {
-  if (plan.refusedCount > 0) {
-    return `${plural(plan.refusedCount, "file has", "files have")} a name patchit can't accept, so the folder can't be sent. Rename ${plan.refusedCount === 1 ? "it" : "them"}, or move ${plan.refusedCount === 1 ? "it" : "them"} out of the folder, then pick it again.`;
-  }
   if (plan.overCap === "files") {
     return `This folder has more than ${UPLOAD_LIMITS.maxFiles.toLocaleString("en-GB")} files after skipping, which is more than an upload can take.`;
   }
@@ -39,20 +36,21 @@ const toUploadFile = (f: Plan["files"][number]): UploadFile => ({
   read: async () => new Uint8Array(await f.source.arrayBuffer()),
 });
 
+// DESIGN.md §6.2: names the server would refuse are skipped and listed like the rest
 function Skipped({ plan, extra }: { plan: Plan; extra: UploadProgress["skipped"] }) {
   const lines = [
+    ...plan.refused.map((r) => ({ path: r.path, text: refusalText[r.refusal] })),
     ...plan.skipped.map((s) => ({ path: s.path, text: skipText[s.reason] })),
     ...extra.map((s) => ({ path: s.path, text: skipText[s.reason] })),
   ];
+  const total = plan.refusedCount + plan.skippedCount + extra.length;
   return (
     <div className="flex flex-col gap-1">
       <SkippedFolders folders={plan.skippedFolders} />
       {lines.length > 0 && (
         <>
-          <p className="text-xs text-muted-foreground">
-            Also skipped: {plural(plan.skippedCount + extra.length, "file")}
-          </p>
-          <PathList lines={lines} total={plan.skippedCount + extra.length} />
+          <p className="text-xs text-muted-foreground">Also skipped: {plural(total, "file")}</p>
+          <PathList lines={lines} total={total} />
         </>
       )}
     </div>
@@ -172,12 +170,6 @@ export function FolderUpload({ repoId }: { repoId?: string }) {
         </p>
         <Skipped plan={plan} extra={[]} />
         {blocked && <ErrorText message={blocked} />}
-        {plan.refused.length > 0 && (
-          <PathList
-            lines={plan.refused.map((r) => ({ path: r.path, text: refusalText[r.refusal] }))}
-            total={plan.refusedCount}
-          />
-        )}
         {upload.error && <Failure failure={upload.error.failure} />}
         <div className="flex flex-wrap gap-2">
           {!blocked && (

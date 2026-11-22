@@ -76,6 +76,40 @@ describe("Mark done (DESIGN.md §3.7, §16.11)", () => {
     );
   });
 
+  test("back after a Fixed period: no tick until it's marked again", async () => {
+    const repoId = await scanned();
+    const p = pkg();
+    const path = `/api/repos/${repoId}/done`;
+    assert.equal((await api.call("POST", path, { fingerprints: [p.fingerprint] })).status, 201);
+    await tick();
+    const stillScan = await scanAndWait(api, repoId);
+    await tick();
+    api.lanes.osv = [];
+    const fixedScan = await scanAndWait(api, repoId);
+    await tick();
+    api.lanes.osv = [pkg()];
+    await scanAndWait(api, repoId);
+    const back = await findingOf(repoId, p.fingerprint);
+    assert.deepEqual([back?.lifecycle, back?.triage, back?.done], ["reopened", "open", null]);
+    // triage.json still holds the old mark: the reset is derived, not written
+    const triage = await api.s.store.triage.get(repoId);
+    assert.equal(triage.kind === "ok" ? triage.value.doneMarks.length : -1, 1);
+    // A later scan that finds it again doesn't bring the old mark back
+    await tick();
+    await scanAndWait(api, repoId);
+    const persisting = await findingOf(repoId, p.fingerprint);
+    assert.deepEqual([persisting?.lifecycle, persisting?.done], ["persisting", null]);
+    const old = await api.call("GET", `/api/repos/${repoId}/findings?scan=${fixedScan}`);
+    const then = findingsResponse.parse(await old.json()).findings;
+    assert.equal(then.find((f) => f.fingerprint === p.fingerprint)?.lifecycle, "not_observed");
+    // An older scan reads as it did then: later scans don't reach back
+    const before = await api.call("GET", `/api/repos/${repoId}/findings?scan=${stillScan}`);
+    const was = findingsResponse.parse(await before.json()).findings;
+    assert.equal(was.find((f) => f.fingerprint === p.fingerprint)?.done?.state, "still_found");
+    assert.equal((await api.call("POST", path, { fingerprints: [p.fingerprint] })).status, 201);
+    assert.equal((await findingOf(repoId, p.fingerprint))?.done?.state, "waiting");
+  });
+
   test("unmarking: 204, then 404 when there's no mark", async () => {
     const repoId = await scanned();
     const s = secret();

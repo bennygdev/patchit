@@ -11,9 +11,9 @@ import { SourceIcon } from "@/components/source-icon";
 import { PageSkeleton, QueryFailure } from "@/components/states";
 import { TierGlyph } from "@/components/tier-glyph";
 import { textTone } from "@/components/tier-tone";
+import { Toggle } from "@/components/toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { ago } from "@/lib/format";
 import { hasHistory } from "@/lib/history-scan";
 import { href } from "@/lib/nav";
@@ -81,7 +81,7 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
       <div className="flex flex-wrap items-center gap-2">
         {repo.kind !== "upload" && (
           <label className="flex items-center gap-2 px-1 text-sm" htmlFor={id}>
-            <Switch
+            <Toggle
               id={id}
               checked={repo.dailyRescan}
               disabled={patch.isPending}

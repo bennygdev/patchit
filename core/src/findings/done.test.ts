@@ -10,7 +10,14 @@ import {
 } from "../../test/fixtures/findings/builders.ts";
 import type { Lane, LaneState } from "../api/common.ts";
 import { findingView } from "../api/findings.ts";
-import { type DoneMark, markable, type ScanRun, withDoneMarks, withoutDoneMark } from "./done.ts";
+import {
+  type DoneMark,
+  markable,
+  type PastScan,
+  type ScanRun,
+  withDoneMarks,
+  withoutDoneMark,
+} from "./done.ts";
 import { readFindings } from "./evaluate.ts";
 import type { StoredFinding } from "./schema.ts";
 import { EMPTY_TRIAGE, triageFile } from "./triage.ts";
@@ -31,8 +38,9 @@ const run = (startedAt: string, lanes: Partial<Record<Lane, LaneState>>): ScanRu
   lanes: Object.entries(lanes).map(([lane, state]) => ({ lane: lane as Lane, state })),
 });
 
-function doneOn(f: StoredFinding, marks: DoneMark[], scan: ScanRun | null) {
+function doneOn(f: StoredFinding, marks: DoneMark[], scan: ScanRun | null, past: PastScan[] = []) {
   const result = readFindings({
+    past,
     findings: [f],
     previous: null,
     baseline: null,
@@ -88,6 +96,38 @@ test("gone in a later scan: Fixed as before, the mark kept but not shown", () =>
     done: null,
     tab: "fixed",
   });
+});
+
+test("back after a Fixed period: the old mark no longer counts until it's marked again", () => {
+  const back = stored(pkg(), { lifecycle: "reopened", lastSeenAt: LATER });
+  const gone = notObserved(pkg(), { lastSeenAt: TIMES.two });
+  const fixedScan: PastScan = { finishedAt: "2026-11-02T13:00:00Z", findings: [gone] };
+  const thisScan: PastScan = { finishedAt: LATER, findings: [back] };
+  const scan = run(LATER, { osv: "done" });
+  assert.deepEqual(doneOn(back, [markOf(back)], scan, [thisScan, fixedScan]), {
+    done: null,
+    tab: "open",
+  });
+  // Marked again after it came back: a new mark, judged as usual
+  const again = markOf(back, "2026-11-03T01:00:00Z");
+  const past = [thisScan, fixedScan];
+  assert.equal(doneOn(back, [markOf(back), again], null, past).done?.state, "waiting");
+  // Gone in a scan that finished before the mark doesn't count: the mark came after it returned
+  const early: PastScan = { finishedAt: TIMES.one, findings: [gone] };
+  assert.equal(doneOn(back, [markOf(back)], scan, [early]).done?.state, "still_found");
+});
+
+test("only gone counts: carried or still found in later scans keeps the mark", () => {
+  const f = stored(pkg(), { lastSeenAt: LATER });
+  const carried = stored(pkg(), { observed: false, notChecked: true, lastSeenAt: TIMES.two });
+  const later = (finding: StoredFinding): PastScan => ({ finishedAt: LATER, findings: [finding] });
+  const scan = run(LATER, { osv: "done" });
+  const past = [later(f), later(carried)];
+  assert.equal(doneOn(f, [markOf(f)], scan, past).done?.state, "still_found");
+  assert.equal(doneOn(f, [markOf(f)], null, past).done?.state, "waiting");
+  // Another finding going to Fixed says nothing about this one
+  const other = notObserved(pkg({ name: "other", recordIds: ["GHSA-oooo-oooo-oooo"] }));
+  assert.equal(doneOn(f, [markOf(f)], scan, [later(other)]).done?.state, "still_found");
 });
 
 test("only open findings show a mark; ignored ones don't", () => {

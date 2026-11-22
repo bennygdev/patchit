@@ -20,6 +20,9 @@ export type ScanRun = {
   lanes: readonly { lane: Lane; state: LaneState }[];
 };
 
+// A finished scan of the repository, up to the one being read, with when it finished
+export type PastScan = { finishedAt: string; findings: readonly StoredFinding[] };
+
 function newestMark(f: StoredFinding, marks: readonly DoneMark[]): DoneMark | null {
   let newest: DoneMark | null = null;
   for (const m of marks) {
@@ -36,16 +39,27 @@ function checkedSince(f: StoredFinding, run: ScanRun | null, markedAt: string): 
   return f.lanes.some((lane) => run.lanes.some((l) => l.lane === lane && l.state === "done"));
 }
 
+// DESIGN.md §3.7: a finding that went to Fixed after the mark and came back starts fresh
+function fixedSince(mark: DoneMark, past: readonly PastScan[]): boolean {
+  const markedAt = timeOf(mark.markedAt);
+  return past.some(
+    (scan) =>
+      timeOf(scan.finishedAt) > markedAt &&
+      scan.findings.some((g) => g.lifecycle === "not_observed" && matchesRecord(g, mark)),
+  );
+}
+
 // DESIGN.md §3.7: derived at read time; a scan that no longer finds it moves it to Fixed instead
 export function doneOf(
   f: StoredFinding,
   tab: Tab,
   marks: readonly DoneMark[],
   run: ScanRun | null,
+  past: readonly PastScan[] = [],
 ): DoneView | null {
   if (tab !== "open") return null;
   const mark = newestMark(f, marks);
-  if (mark === null) return null;
+  if (mark === null || fixedSince(mark, past)) return null;
   const found = f.observed && checkedSince(f, run, mark.markedAt);
   return { markedAt: mark.markedAt, state: found ? "still_found" : "waiting" };
 }
