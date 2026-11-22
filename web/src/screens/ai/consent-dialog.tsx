@@ -1,5 +1,5 @@
 import { AlertTriangle } from "lucide-react";
-import { useRef } from "react";
+import { Fragment, useRef } from "react";
 import { useGrantConsent } from "@/api/mutations-results";
 import { usePreview, useProviders } from "@/api/queries";
 import { Failure, Field, OutLink, UntrustedText } from "@/components/bits";
@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { urlParts } from "@/lib/url-breaks";
 import { SentText } from "@/screens/ai/sent-text";
 
 // DESIGN.md §10.6: before the first send, the exact payload, the terms and the training warning
@@ -80,15 +81,24 @@ export function ConsentDialog({
         )}
         {data && (
           <div className="flex min-w-0 flex-col gap-4">
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Field label="Provider">{info?.name ?? data.provider}</Field>
               <Field label="Model">
-                <span className="font-mono text-xs break-all">{data.model}</span>
-              </Field>
-              <Field label="Sent to">
-                <span className="font-mono text-xs break-all">{data.baseUrl}</span>
+                <span className="font-mono text-xs wrap-anywhere">{data.model}</span>
               </Field>
               <Field label="Trains on it">{data.trainsOnInput ? "May do" : "No"}</Field>
+              {/* A row of its own, wrapping at the URL's slashes and dots before anywhere else */}
+              <Field label="Sent to" className="col-span-full">
+                <span className="font-mono text-xs wrap-anywhere">
+                  {urlParts(data.baseUrl).map((part, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: parts of one fixed string
+                    <Fragment key={i}>
+                      {i > 0 && <wbr />}
+                      {part}
+                    </Fragment>
+                  ))}
+                </span>
+              </Field>
             </dl>
             {data.trainsOnInput ? (
               <div className="flex gap-2 rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm">

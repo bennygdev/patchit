@@ -75,14 +75,16 @@ export function QueryFailure({
   );
 }
 
-export function SessionExpired() {
+// No session yet, or one from before a restart: both need the printed link (DESIGN.md §13.5)
+export function NoSession() {
   return (
     <div className="mx-auto mt-16 flex max-w-md flex-col items-center gap-3 text-center">
       <KeyRound className="size-8 text-primary" />
-      <h1 className="text-xl font-semibold tracking-tight">Session expired</h1>
+      <h1 className="font-display text-xl font-[650] tracking-tight">
+        Open the link patchit printed
+      </h1>
       <p className="text-sm text-muted-foreground">
-        Reopen the link patchit printed when it started. If patchit was restarted, it printed a new
-        link; the old one no longer works.
+        patchit prints it when it starts, and a restart prints a new one.
       </p>
     </div>
   );

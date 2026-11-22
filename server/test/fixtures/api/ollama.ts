@@ -10,6 +10,8 @@ export type FakeOllama = {
   // The user messages sent: each is the exact payload patchit showed in the preview
   readonly sent: string[];
   falsePositive: boolean;
+  // How chat calls answer: a valid explanation, an answer in the wrong form, or a 429
+  reply: "explain" | "invalid" | "limited";
 };
 
 const refsOf = (payload: string): string[] => {
@@ -22,10 +24,25 @@ const refsOf = (payload: string): string[] => {
   );
 };
 
+const explanationOf = (payload: string, falsePositive: boolean): string =>
+  JSON.stringify({
+    summary: "An old package with a known flaw.",
+    findings: refsOf(payload).map((ref) => ({
+      ref,
+      risk: "An attacker could send a crafted value.",
+      exploitability: "possible",
+      likelyFalsePositive: falsePositive,
+      reason: falsePositive ? "The value is a documented placeholder." : "",
+    })),
+    fixNotes: "Upgrade the package.",
+    confidence: "medium",
+  });
+
 export function fakeOllama(): FakeOllama {
   const fake: FakeOllama = {
     sent: [],
     falsePositive: false,
+    reply: "explain",
     handles: (url) => url.origin === OLLAMA_ORIGIN,
     async answer(request) {
       const url = new URL(request.url);
@@ -40,18 +57,9 @@ export function fakeOllama(): FakeOllama {
       };
       const payload = body.messages.find((m) => m.role === "user")?.content ?? "{}";
       fake.sent.push(payload);
-      const content = JSON.stringify({
-        summary: "An old package with a known flaw.",
-        findings: refsOf(payload).map((ref) => ({
-          ref,
-          risk: "An attacker could send a crafted value.",
-          exploitability: "possible",
-          likelyFalsePositive: fake.falsePositive,
-          reason: fake.falsePositive ? "The value is a documented placeholder." : "",
-        })),
-        fixNotes: "Upgrade the package.",
-        confidence: "medium",
-      });
+      if (fake.reply === "limited") return json(429, { error: { message: "slow down" } });
+      const content =
+        fake.reply === "invalid" ? "not json" : explanationOf(payload, fake.falsePositive);
       return json(200, {
         id: "chatcmpl-test",
         object: "chat.completion",

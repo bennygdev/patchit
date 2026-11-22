@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useConnection, usePrototype } from "@/api/provider";
 import { useAppInfo } from "@/api/queries";
 import { Logo } from "@/components/logo";
-import { OfflineBanner, SessionExpired } from "@/components/states";
+import { NoSession, OfflineBanner } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { href, type Route, type Section, sectionOf } from "@/lib/nav";
 import { type Theme, useTheme } from "@/lib/theme";
@@ -94,7 +94,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
       <main className="min-w-0 px-4 pt-5 pb-24 md:px-8 md:pt-8 md:pb-12">
         <div className="mx-auto max-w-5xl">
           {connection === "unreachable" && <OfflineBanner />}
-          {connection === "no_session" ? <SessionExpired /> : children}
+          {connection === "no_session" ? <NoSession /> : children}
         </div>
       </main>
 

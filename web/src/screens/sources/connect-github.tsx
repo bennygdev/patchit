@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useCancelDeviceFlow, useStartDeviceFlow } from "@/api/mutations-sources";
-import { useAppInfo, useGithub } from "@/api/queries";
+import { useAppInfo, useGithub, useSettings } from "@/api/queries";
 import { queryKeys } from "@/api/query-keys";
 import { Failure, OutLink, PageHeader, Section } from "@/components/bits";
 import { PageSkeleton, QueryFailure } from "@/components/states";
@@ -50,6 +50,7 @@ export function ConnectGithub() {
   const queryClient = useQueryClient();
   const github = useGithub();
   const app = useAppInfo().data;
+  const settings = useSettings().data;
   const [flow, setFlow] = useState<DeviceFlowStart | null>(null);
   const [showPat, setShowPat] = useState(false);
   const [warning, setWarning] = useState<string | null>(null);
@@ -84,6 +85,8 @@ export function ConnectGithub() {
     app?.features.githubApp === false ||
     start.error?.failure.error.code === "github_app_not_configured";
   const failure = noApp ? null : (start.error?.failure ?? cancelFlow.error?.failure ?? null);
+  // DESIGN.md §11.4: trusting an app's owner is a question only for the project's app
+  const projectApp = settings?.github.usingOwnApp === false;
 
   return (
     <>
@@ -117,9 +120,9 @@ export function ConnectGithub() {
             ) : (
               <div className="flex flex-col items-start gap-3">
                 <p className="text-sm text-muted-foreground">
-                  GitHub shows you which permissions the app gets before you agree. As with any
-                  GitHub App, its owner could read the repositories it's installed on; a
-                  fine-grained token, or your own app, avoids trusting them.
+                  GitHub shows you which permissions the app gets before you agree.
+                  {projectApp &&
+                    " As with any GitHub App, its owner could read the repositories it's installed on; a fine-grained token, or your own app, avoids trusting them."}
                 </p>
                 <Button onClick={restart} disabled={start.isPending}>
                   Get a code

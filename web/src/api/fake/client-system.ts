@@ -34,7 +34,10 @@ export function systemApi(ctx: FakeContext): SystemMethods {
         Object.assign(settings.daily, body.daily);
         job.enabled = settings.daily.enabled;
       }
-      if (body.github) Object.assign(settings.github, body.github);
+      if (body.github) {
+        Object.assign(settings.github, body.github);
+        settings.github.usingOwnApp = settings.github.clientId !== null;
+      }
       if (body.ai) {
         const { provider, ...rest } = body.ai;
         if (provider !== undefined && provider !== settings.ai.provider) {

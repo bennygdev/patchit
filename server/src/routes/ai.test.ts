@@ -136,6 +136,35 @@ describe("AI explanations", () => {
     assert.equal(stored.explanation.state, "stale");
   });
 
+  test("a failed regenerate keeps the last good explanation and says why", async () => {
+    const { repoId, scanId } = await scanned();
+    const unitId = (await scan(scanId)).ai.firstUnitId ?? "";
+    await api.call("POST", "/api/ai/consent", {
+      provider: "ollama",
+      baseUrl: BASE_URL,
+      trainsOnInput: false,
+    });
+    await api.s.ai.runner.settled();
+    const read = async () =>
+      explanationResponse.parse(
+        await (await api.call("GET", `/api/repos/${repoId}/explanations/${unitId}`)).json(),
+      ).explanation;
+    const good = await read();
+    const regenerate = () =>
+      api.call("POST", "/api/ai/explain", { repoId, unitId, regenerate: true });
+
+    for (const reply of ["invalid", "limited"] as const) {
+      api.ollama.reply = reply;
+      assert.equal(await errorCode(await regenerate()), "upstream_error");
+      assert.deepEqual(await read(), good);
+    }
+    // Out of date still beats a bad answer
+    await api.call("PATCH", "/api/settings", { ai: { model: "llama4:8b" } });
+    api.ollama.reply = "invalid";
+    assert.equal(await errorCode(await regenerate()), "upstream_error");
+    assert.deepEqual(await read(), { ...good, state: "stale" });
+  });
+
   test("an AI suggestion shows as provisionally ignored, and can be confirmed or dismissed", async () => {
     const { repoId } = await scanned();
     api.ollama.falsePositive = true;

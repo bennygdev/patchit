@@ -148,10 +148,8 @@ export function ExplanationCard({
           <ErrorText message={e.error?.message ?? INVALID_TEXT} />
         </div>
       )}
-      {!busy && e && <Output e={e} finding={finding} />}
-      {!busy && e?.trainsOnInput && (
-        <p className="mt-3 text-xs text-muted-foreground">{TRAINING_NOTE}</p>
-      )}
+      {e && <Output e={e} finding={finding} />}
+      {e?.trainsOnInput && <p className="mt-3 text-xs text-muted-foreground">{TRAINING_NOTE}</p>}
 
       {failure && settingsProblem ? (
         <p className="mt-3 text-sm">
@@ -162,8 +160,13 @@ export function ExplanationCard({
         </p>
       ) : (
         failure && (
-          <div className="mt-3">
+          <div className="mt-3 flex flex-col gap-1">
             <Failure failure={failure} />
+            {e?.output && (
+              <p className="text-xs text-muted-foreground">
+                The explanation above is the last one that worked.
+              </p>
+            )}
           </div>
         )
       )}

@@ -45,14 +45,13 @@ export function isUnchanged(previous: StoredExplanation | null, inputHash: strin
   return previous.state === "current" || previous.state === "declined";
 }
 
-// A failed attempt never replaces a good explanation of the same inputs
+// A failed attempt never replaces a good explanation, even one out of date (DESIGN.md §10.7)
 export function keepOrReplace(
   previous: StoredExplanation | null,
   next: StoredExplanation,
 ): StoredExplanation {
   const worse = next.state === "failed" || next.state === "invalid_output";
-  const same = previous?.inputHash === next.inputHash && previous.state === "current";
-  return worse && same && previous !== null ? previous : next;
+  return worse && previous?.state === "current" ? previous : next;
 }
 
 export function stateOf(

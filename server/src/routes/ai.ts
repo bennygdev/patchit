@@ -110,11 +110,14 @@ export function aiRoutes(s: Services): ApiRoute[] {
           signal,
         });
         if (!explained.ok) return aiError(explained);
-        const record = keepOrReplace(previous, explained.value.record);
+        const fresh = explained.value.record;
+        const record = keepOrReplace(previous, fresh);
+        // A bad answer keeps the last good explanation, and the caller still hears why
+        if (record !== fresh && fresh.error) return apiError("upstream_error", fresh.error.message);
         const written = await s.store.explanations.putUnit(body.repoId, body.unitId, record);
         if (!written.ok) return notFound(NOT_FOUND.repo);
         const answer: ExplainResponse = {
-          explanation: toExplanation(body.unitId, record, explained.value.record.inputHash),
+          explanation: toExplanation(body.unitId, record, fresh.inputHash),
         };
         return c.json(answer);
       },

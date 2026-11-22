@@ -3,6 +3,7 @@ import type { ApiClient } from "../client.ts";
 import { freshOutputs, models, providers, SYSTEM_PROMPT_VERSION, systemPrompt } from "./ai.ts";
 import type { FakeContext } from "./client.ts";
 import { buildPayload } from "./payload.ts";
+import { getScenario } from "./scenario.ts";
 import { consentNeeded, rerank, trainsOnInput } from "./store.ts";
 
 type AiMethods = Pick<
@@ -17,6 +18,14 @@ type AiMethods = Pick<
 >;
 
 const EXPLAIN_MS = 1600;
+
+// The server's words for a manual call (core's failureMessage and invalid answer)
+const FAILURES = {
+  rate_limited: "The provider is limiting requests. Try again in a minute.",
+  unreachable: "patchit couldn't reach the provider, or it didn't answer in time.",
+} as const;
+const INVALID =
+  "The model's answer wasn't in the expected form, twice. Try again, or try another model.";
 
 export function aiApi(ctx: FakeContext, resumeWaiting: () => void): AiMethods {
   const { store } = ctx;
@@ -97,7 +106,28 @@ export function aiApi(ctx: FakeContext, resumeWaiting: () => void): AiMethods {
       const unit = unitOf(repoId, unitId);
       if (!unit) return ctx.fail(404, "not_found", "That unit has no open findings now.");
       const previous = store.explanations.get(unitId);
+      // Like the server: a failed call is never stored, and a bad answer never replaces a good one
+      const outcome = getScenario().ai;
+      if (outcome === "rate_limited" || outcome === "unreachable") {
+        return ctx.fail(502, "upstream_error", FAILURES[outcome]);
+      }
       const createdAt = new Date().toISOString();
+      if (outcome === "bad_answer") {
+        if (previous?.output) return ctx.fail(502, "upstream_error", INVALID);
+        const invalid: Explanation = {
+          unitId,
+          provider: p.id,
+          model,
+          createdAt,
+          trainsOnInput: trainsOnInput(store.settings),
+          state: "invalid_output",
+          output: null,
+          declined: null,
+          error: { code: "upstream_error", message: INVALID },
+        };
+        store.explanations.set(unitId, invalid);
+        return ctx.reply({ explanation: invalid });
+      }
       const base = {
         unitId,
         provider: p.id,

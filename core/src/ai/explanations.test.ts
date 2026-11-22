@@ -92,12 +92,23 @@ describe("what an explanation changes", () => {
     );
   });
 
-  test("a failed attempt never replaces a good explanation of the same inputs", async () => {
+  test("a failed attempt never replaces a good explanation, even an out-of-date one", async () => {
     const { record } = await explained();
     const failed: StoredExplanation = { ...record, state: "failed", output: null };
+    const invalid: StoredExplanation = { ...failed, state: "invalid_output" };
     assert.equal(keepOrReplace(record, failed), record);
-    assert.equal(keepOrReplace(record, { ...failed, inputHash: "e".repeat(64) }).state, "failed");
+    assert.equal(keepOrReplace(record, invalid), record);
+    assert.equal(keepOrReplace(record, { ...failed, inputHash: "e".repeat(64) }), record);
     assert.equal(keepOrReplace(null, failed), failed);
+    assert.equal(keepOrReplace(failed, invalid), invalid);
+  });
+
+  test("a good answer or a decline replaces what was there", async () => {
+    const { record } = await explained();
+    const newer: StoredExplanation = { ...record, inputHash: "e".repeat(64) };
+    const declined: StoredExplanation = { ...record, state: "declined", output: null };
+    assert.equal(keepOrReplace(record, newer), newer);
+    assert.equal(keepOrReplace(record, declined), declined);
   });
 
   test("the stored record keeps the exact payload and fits explanations.json's schema", async () => {

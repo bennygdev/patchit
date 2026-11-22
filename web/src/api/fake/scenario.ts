@@ -13,6 +13,8 @@ export type AiOutcome =
   | "no_provider"
   | "auto_off"
   | "rate_limited"
+  | "unreachable"
+  | "bad_answer"
   | "training_tier";
 
 export type Scenario = {
@@ -84,5 +86,7 @@ export const aiOptions: Options<AiOutcome> = [
   { value: "no_provider", label: "No provider set" },
   { value: "auto_off", label: "Explain automatically off" },
   { value: "rate_limited", label: "Rate limited" },
+  { value: "unreachable", label: "Provider can't be reached" },
+  { value: "bad_answer", label: "Answers in the wrong form" },
   { value: "training_tier", label: "Gemini free tier" },
 ];
