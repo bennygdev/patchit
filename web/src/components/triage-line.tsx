@@ -1,7 +1,8 @@
 import type { Tier } from "@patchit/core/api/common";
 import { cn } from "cn";
 import { barTone, growClass } from "@/components/tier-tone";
-import { lineWord, type Segment, tierName } from "@/lib/triage";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { lineWord, type Segment, segmentText, stripLabel, tierName } from "@/lib/triage";
 
 // Open findings per tier as one segmented strip; a segment filters the list to its tier
 export function TriageLine({
@@ -58,5 +59,50 @@ export function TriageLine({
         );
       })}
     </fieldset>
+  );
+}
+
+// The same line, small and read-only, for a list row; its label and tooltip give the counts
+export function TriageStrip({
+  segments,
+  className,
+}: {
+  segments: readonly Segment[];
+  className?: string;
+}) {
+  if (segments.length === 0) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            role="img"
+            aria-label={stripLabel(segments)}
+            className={cn("flex h-1.5 min-w-0 gap-0.5", className)}
+          />
+        }
+      >
+        {segments.map((s, i) => (
+          <span
+            key={s.tier}
+            className={cn(
+              "basis-0 rounded-[1px]",
+              barTone[s.tier],
+              growClass[s.grow],
+              i === 0 && "rounded-l-full",
+              i === segments.length - 1 && "rounded-r-full",
+            )}
+          />
+        ))}
+      </TooltipTrigger>
+      <TooltipContent className="flex-col items-start gap-0.5">
+        {segments.map((s) => (
+          <span key={s.tier} className="flex items-center gap-1.5">
+            <span aria-hidden className={cn("size-2 rounded-[2px]", barTone[s.tier])} />
+            {segmentText(s)}
+          </span>
+        ))}
+      </TooltipContent>
+    </Tooltip>
   );
 }

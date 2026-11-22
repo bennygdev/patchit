@@ -11,11 +11,13 @@ import {
   tallyText,
 } from "./new-since.ts";
 
-const counts = (open: number, newSinceLast: number): FindingCounts => ({
+const counts = (open: number, newSinceLast: number, firstScan = false): FindingCounts => ({
   open,
   newSinceLast,
   malicious: 0,
   kev: 0,
+  tiers: { malicious: 0, kev: 0, leaked_secret: 0, likely_exploited: 0, other: open },
+  firstScan,
 });
 
 const scan = (
@@ -50,49 +52,12 @@ test("two scans started at the same moment break the tie by ID, as the server do
   assert.deepEqual([...ids], ["x"]);
 });
 
-type RepoBits = Parameters<typeof onFirstScan>[0];
-const last = (id: string, status: ScanSummary["status"]) => ({ id, status });
-const base = (scanId: string, isFirstScan: boolean) => ({
-  scanId,
-  setAt: "2026-11-21T10:00:00Z",
-  isFirstScan,
-});
-
-test("a repository is on its first scan when its newest finished scan is the first", () => {
-  const first: RepoBits = {
-    lastScan: last("s1", "done"),
-    baseline: base("s1", true),
-    counts: counts(15, 15),
-  };
-  assert.equal(onFirstScan(first), true);
-  const second: RepoBits = {
-    lastScan: last("s2", "done"),
-    baseline: base("s1", true),
-    counts: counts(15, 2),
-  };
-  assert.equal(onFirstScan(second), false);
-  const moved: RepoBits = {
-    lastScan: last("s2", "done"),
-    baseline: base("s2", false),
-    counts: counts(15, 0),
-  };
-  assert.equal(onFirstScan(moved), false);
-  assert.equal(onFirstScan({ lastScan: null, baseline: null, counts: null }), false);
-});
-
-test("while a newer scan runs or after it failed, all new is read as the first scan", () => {
-  const running: RepoBits = {
-    lastScan: last("s2", "running"),
-    baseline: base("s1", true),
-    counts: counts(15, 15),
-  };
-  assert.equal(onFirstScan(running), true);
-  const failed: RepoBits = {
-    lastScan: last("s3", "failed"),
-    baseline: base("s1", true),
-    counts: counts(15, 2),
-  };
-  assert.equal(onFirstScan(failed), false);
+test("a repository is on its first scan exactly when the server says its counted scan was", () => {
+  assert.equal(onFirstScan({ counts: counts(15, 15, true) }), true);
+  assert.equal(onFirstScan({ counts: counts(15, 2) }), false);
+  // A second scan that finds the same 15 as new is still not a first scan
+  assert.equal(onFirstScan({ counts: counts(15, 15) }), false);
+  assert.equal(onFirstScan({ counts: null }), false);
 });
 
 test("a scan row says first scan instead of a new count", () => {

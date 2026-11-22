@@ -9,7 +9,7 @@ import type {
 } from "@patchit/core/api/scans";
 import type { ApiClient, ApiResult, ScanEventListener } from "../client.ts";
 import type { FakeContext } from "./client.ts";
-import { scanData, versions } from "./repos.ts";
+import { fakeCounts, scanData, versions } from "./repos.ts";
 import { runScanSim, type SimControl } from "./scan-sim.ts";
 import { getScenario } from "./scenario.ts";
 import { consentNeeded, rerank } from "./store.ts";
@@ -102,7 +102,11 @@ export function scansApi(ctx: FakeContext): ScansApi {
         }
       }
       rerank(store, detail.repoId);
-      detail.counts = repo?.counts ?? { open: 0, newSinceLast: 0, malicious: 0, kev: 0 };
+      const firstScan = !store.scans.some(
+        (s) => s.repoId === detail.repoId && s.status === "done" && s.id !== detail.id,
+      );
+      if (repo?.counts) repo.counts = { ...repo.counts, firstScan };
+      detail.counts = repo?.counts ?? fakeCounts(0, {}, firstScan);
     }
     const summary = store.scans.find((s) => s.id === detail.id);
     if (summary) Object.assign(summary, toSummary(detail));

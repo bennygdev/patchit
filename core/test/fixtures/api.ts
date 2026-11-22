@@ -27,7 +27,14 @@ export const scanSummaryExample: ScanSummary = {
     commit: ids.commit,
     history: false,
   },
-  counts: { open: 10, newSinceLast: 3, malicious: 1, kev: 1 },
+  counts: {
+    open: 10,
+    newSinceLast: 3,
+    malicious: 1,
+    kev: 1,
+    tiers: { malicious: 1, kev: 1, leaked_secret: 2, likely_exploited: 1, other: 5 },
+    firstScan: false,
+  },
   error: null,
 };
 
@@ -96,7 +103,14 @@ export const repoExample: RepoSummary = {
   local: null,
   lastScan: scanSummaryExample,
   baseline: { scanId: ids.scan, setAt: "2026-10-02T09:16:00Z", isFirstScan: true },
-  counts: { open: 10, newSinceLast: 3, malicious: 1, kev: 1 },
+  counts: {
+    open: 10,
+    newSinceLast: 3,
+    malicious: 1,
+    kev: 1,
+    tiers: { malicious: 1, kev: 1, leaked_secret: 2, likely_exploited: 1, other: 5 },
+    firstScan: false,
+  },
 };
 
 export const ignoreExample: Ignore = {

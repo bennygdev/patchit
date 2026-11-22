@@ -40,18 +40,32 @@ export type Segment = { tier: Tier; count: number; grow: number };
 // Widths are shared out in 24ths, so each segment maps to one of a fixed set of grow classes
 export const GROW_STEPS = 24;
 
-// The triage line: open findings (the ones with a rank) counted per tier, empty tiers left out
-export function triageSegments(findings: readonly Pick<FindingView, "tier" | "rank">[]): Segment[] {
-  const counts = new Map<Tier, number>();
-  for (const f of findings) {
-    if (f.rank !== null) counts.set(f.tier, (counts.get(f.tier) ?? 0) + 1);
-  }
-  const total = [...counts.values()].reduce((sum, n) => sum + n, 0);
+// Tiers with a count, in tier order, each with its share of the width; empty tiers left out
+export function tierSegments(counts: Readonly<Partial<Record<Tier, number>>>): Segment[] {
+  const total = TIER_ORDER.reduce((sum, tier) => sum + (counts[tier] ?? 0), 0);
   return TIER_ORDER.flatMap((tier) => {
-    const count = counts.get(tier) ?? 0;
+    const count = counts[tier] ?? 0;
     if (count === 0) return [];
     return [{ tier, count, grow: Math.max(1, Math.round((count / total) * GROW_STEPS)) }];
   });
+}
+
+// The triage line: open findings (the ones with a rank) counted per tier
+export function triageSegments(findings: readonly Pick<FindingView, "tier" | "rank">[]): Segment[] {
+  const counts: Partial<Record<Tier, number>> = {};
+  for (const f of findings) {
+    if (f.rank !== null) counts[f.tier] = (counts[f.tier] ?? 0) + 1;
+  }
+  return tierSegments(counts);
+}
+
+// A segment in words, as the strip's label and tooltip say it: "2 leaked secrets"
+export const segmentText = (s: Segment): string =>
+  `${s.count} ${s.tier === "leaked_secret" ? lineWord(s.tier, s.count) : tierName[s.tier]}`;
+
+export function stripLabel(segments: readonly Segment[]): string {
+  const total = segments.reduce((sum, s) => sum + s.count, 0);
+  return `${total} open: ${segments.map(segmentText).join(", ")}`;
 }
 
 export const EPSS_GAUGE_FLOOR = 0.001;

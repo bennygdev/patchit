@@ -6,12 +6,28 @@ import {
   ladderCells,
   lineWord,
   movedNote,
+  stripLabel,
   stubWord,
+  tierSegments,
   triageSegments,
 } from "./triage.ts";
 
 const open = (tier: Tier, n: number) =>
   Array.from({ length: n }, (_, i) => ({ tier, rank: i + 1 }) as const);
+
+describe("tierSegments", () => {
+  test("a summary's tier counts make the same segments as its findings would", () => {
+    const counts = { malicious: 1, kev: 1, leaked_secret: 2, likely_exploited: 3, other: 3 };
+    const findings = Object.entries(counts).flatMap(([tier, n]) => open(tier as Tier, n));
+    assert.deepEqual(tierSegments(counts), triageSegments(findings));
+    assert.deepEqual(tierSegments({ malicious: 0, other: 0 }), []);
+  });
+
+  test("the strip's label names every tier's count in tier order", () => {
+    const segments = tierSegments({ other: 5, leaked_secret: 1, kev: 2 });
+    assert.equal(stripLabel(segments), "8 open: 2 known exploited, 1 leaked secret, 5 other");
+  });
+});
 
 describe("triageSegments", () => {
   test("counts open findings per tier in tier order and shares the width out by count", () => {

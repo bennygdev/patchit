@@ -1,4 +1,4 @@
-import type { Lifecycle, ReopenReason, Tier, Triage } from "../api/common.ts";
+import type { Lifecycle, ReopenReason, Tier, TierCounts, Triage } from "../api/common.ts";
 import type { DoneView, Ignore, RankReason } from "../api/findings.ts";
 import type { ThreatLookup } from "../threat/lookup.ts";
 import { type AiSuggestion, aiSuggestionFor, type UnitExplanation } from "./ai-suggestion.ts";
@@ -57,7 +57,25 @@ export type EvaluatedFinding = {
 };
 
 export type TabCounts = Record<Tab, number> & { provisionallyIgnored: number };
-export type SummaryCounts = { open: number; newSinceLast: number; malicious: number; kev: number };
+export type SummaryCounts = {
+  open: number;
+  newSinceLast: number;
+  malicious: number;
+  kev: number;
+  tiers: TierCounts;
+};
+
+function tierCountsOf(open: readonly EvaluatedFinding[]): TierCounts {
+  const tiers: TierCounts = {
+    malicious: 0,
+    kev: 0,
+    leaked_secret: 0,
+    likely_exploited: 0,
+    other: 0,
+  };
+  for (const e of open) tiers[e.tier] += 1;
+  return tiers;
+}
 
 export type ReadResult = {
   // Open findings in rank order, then Ignored, Suppressed in code and Fixed
@@ -161,6 +179,7 @@ export function readFindings(input: ReadInput): ReadResult {
       newSinceLast: openFindings.filter((e) => e.newSinceLast).length,
       malicious: openFindings.filter((e) => e.tier === "malicious").length,
       kev: openFindings.filter((e) => e.tier === "kev").length,
+      tiers: tierCountsOf(openFindings),
     },
     threatAvailable: ctx.available,
   };

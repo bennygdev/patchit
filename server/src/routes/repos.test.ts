@@ -3,6 +3,7 @@ import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, test } from "node:test";
 import { repoListResponse, repoResponse } from "@patchit/core/api/repos";
+import { scanListResponse } from "@patchit/core/api/scans";
 import { pkg, secret } from "../../test/fixtures/api/findings.ts";
 import { type Api, addLocal, json, openApi, scanAndWait } from "../../test/fixtures/api/harness.ts";
 import { errorCode } from "../http/test-app.ts";
@@ -114,6 +115,51 @@ describe("repositories", () => {
     assert.equal(await errorCode(missing), "not_found");
     const badRef = await api.call("POST", "/api/repos", { ...body, name: "x", ref: "a..b" });
     assert.equal(await errorCode(badRef), "invalid_request");
+  });
+
+  test("counts say their tiers and whether they come from the first scan, even mid-scan", async () => {
+    api = await openApi();
+    api.lanes.osv = [pkg()];
+    api.lanes.tree = [secret()];
+    const id = await addLocal(api);
+    const summary = async () =>
+      repoResponse.parse(await (await api.call("GET", `/api/repos/${id}`)).json()).repo;
+    const first = await scanAndWait(api, id);
+    const one = await summary();
+    assert.equal(one.counts?.firstScan, true);
+    assert.deepEqual(one.counts?.tiers, {
+      malicious: 0,
+      kev: 0,
+      leaked_secret: 1,
+      likely_exploited: 0,
+      other: 1,
+    });
+
+    api.lanes.osv = [pkg(), pkg({ name: "evil", ids: ["MAL-2026-1"], aliases: [] })];
+    const second = await scanAndWait(api, id);
+    const two = await summary();
+    assert.equal(two.counts?.firstScan, false);
+    assert.equal(two.counts?.newSinceLast, 1);
+    assert.equal(two.counts?.tiers.malicious, 1);
+
+    // A newer scan still running doesn't change which finished scan the counts come from
+    let release = (): void => undefined;
+    api.lanes.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await api.call("POST", `/api/repos/${id}/scans`, { history: false, trigger: "user" });
+    const running = await summary();
+    assert.equal(running.lastScan?.status === "done", false);
+    assert.equal(running.counts?.firstScan, false);
+    release();
+    await api.s.scans.idle();
+
+    const list = scanListResponse.parse(
+      await (await api.call("GET", `/api/repos/${id}/scans`)).json(),
+    );
+    const flags = new Map(list.scans.map((s) => [s.id, s.counts?.firstScan]));
+    assert.equal(flags.get(first), true);
+    assert.equal(flags.get(second), false);
   });
 
   test("Forget removes the repository, its scans and triage, and nothing else", async () => {

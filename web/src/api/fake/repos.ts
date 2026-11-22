@@ -1,3 +1,4 @@
+import type { FindingCounts, TierCounts } from "@patchit/core/api/common";
 import type { RepoSummary } from "@patchit/core/api/repos";
 import type { LaneStatus, ScanDetail, ScanSummary } from "@patchit/core/api/scans";
 import { commits, repoIds, scanIds } from "./ids.ts";
@@ -9,7 +10,24 @@ const checkoutSource = {
   history: false,
 } as const;
 
-export const checkoutCounts = { open: 10, newSinceLast: 3, malicious: 1, kev: 1 };
+// Counts as the server reads them, with the open total and the top two tiers taken from `tiers`
+export function fakeCounts(
+  newSinceLast: number,
+  tiers: Partial<TierCounts>,
+  firstScan = false,
+): FindingCounts {
+  const all = { malicious: 0, kev: 0, leaked_secret: 0, likely_exploited: 0, other: 0, ...tiers };
+  const open = Object.values(all).reduce((sum, n) => sum + n, 0);
+  return { open, newSinceLast, malicious: all.malicious, kev: all.kev, tiers: all, firstScan };
+}
+
+export const checkoutCounts = fakeCounts(3, {
+  malicious: 1,
+  kev: 1,
+  leaked_secret: 2,
+  likely_exploited: 1,
+  other: 5,
+});
 
 // Every scan of every repository, newest first
 export const scans: ScanSummary[] = [
@@ -32,7 +50,7 @@ export const scans: ScanSummary[] = [
     startedAt: "2026-11-21T00:01:15Z",
     finishedAt: "2026-11-21T00:01:58Z",
     source: { kind: "local", label: "invoice-api", ref: null, commit: null, history: false },
-    counts: { open: 0, newSinceLast: 0, malicious: 0, kev: 0 },
+    counts: fakeCounts(0, {}),
     error: null,
   },
   {
@@ -43,7 +61,7 @@ export const scans: ScanSummary[] = [
     startedAt: "2026-11-20T00:00:03Z",
     finishedAt: "2026-11-20T00:01:09Z",
     source: { ...checkoutSource, commit: commits.previous },
-    counts: { open: 8, newSinceLast: 0, malicious: 0, kev: 0 },
+    counts: fakeCounts(0, { leaked_secret: 2, likely_exploited: 1, other: 5 }),
     error: null,
   },
   {
@@ -79,7 +97,7 @@ export const scans: ScanSummary[] = [
     startedAt: "2026-11-16T07:41:00Z",
     finishedAt: "2026-11-16T07:41:26Z",
     source: { kind: "upload", label: "design-tokens", ref: null, commit: null, history: false },
-    counts: { open: 0, newSinceLast: 0, malicious: 0, kev: 0 },
+    counts: fakeCounts(0, {}, true),
     error: null,
   },
   {
@@ -90,7 +108,7 @@ export const scans: ScanSummary[] = [
     startedAt: "2026-10-02T09:14:40Z",
     finishedAt: "2026-10-02T09:16:02Z",
     source: { ...checkoutSource, commit: commits.first },
-    counts: { open: 7, newSinceLast: 7, malicious: 0, kev: 0 },
+    counts: fakeCounts(7, { leaked_secret: 2, other: 5 }, true),
     error: null,
   },
 ];
@@ -130,7 +148,7 @@ export const repos: RepoSummary[] = [
     local: { path: "C:\\Users\\sam\\code\\invoice-api" },
     lastScan: byId(scanIds.invoicesLatest),
     baseline: { scanId: scanIds.invoicesLatest, setAt: "2026-11-10T08:00:00Z", isFirstScan: false },
-    counts: { open: 0, newSinceLast: 0, malicious: 0, kev: 0 },
+    counts: fakeCounts(0, {}),
   },
   {
     id: repoIds.design,
@@ -142,7 +160,7 @@ export const repos: RepoSummary[] = [
     local: null,
     lastScan: byId(scanIds.designLatest),
     baseline: { scanId: scanIds.designLatest, setAt: "2026-11-16T07:41:26Z", isFirstScan: true },
-    counts: { open: 0, newSinceLast: 0, malicious: 0, kev: 0 },
+    counts: fakeCounts(0, {}, true),
   },
 ];
 

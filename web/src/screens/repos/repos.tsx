@@ -1,23 +1,31 @@
 import type { RepoSummary } from "@patchit/core/api/repos";
-import { Play, Plus, Upload } from "lucide-react";
+import { Ellipsis, History, Play, Plus, Trash2, Upload } from "lucide-react";
 import { useId, useState } from "react";
 import { usePatchRepo, useStartScan } from "@/api/mutations-sources";
 import { useRepos } from "@/api/queries";
 import { Failure, PageHeader } from "@/components/bits";
 import { ForgetRepo } from "@/components/forget-repo";
-import { HistoryScanButton } from "@/components/history-scan";
+import { HistoryScanDialog } from "@/components/history-scan";
 import { NewChip, ScanStatusText } from "@/components/signals";
 import { SourceIcon } from "@/components/source-icon";
 import { PageSkeleton, QueryFailure } from "@/components/states";
 import { TierGlyph } from "@/components/tier-glyph";
 import { textTone } from "@/components/tier-tone";
 import { Toggle } from "@/components/toggle";
+import { TriageStrip } from "@/components/triage-line";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ago } from "@/lib/format";
 import { hasHistory } from "@/lib/history-scan";
 import { href } from "@/lib/nav";
 import { onFirstScan, repoNewText } from "@/lib/new-since";
+import { tierSegments } from "@/lib/triage";
 import { go } from "@/lib/use-route";
 import { Welcome } from "@/screens/sources/welcome";
 
@@ -34,6 +42,7 @@ function TierCount({ tier, text }: { tier: "malicious" | "kev"; text: string }) 
 function RepoCard({ repo }: { repo: RepoSummary }) {
   const id = useId();
   const [forgetting, setForgetting] = useState(false);
+  const [history, setHistory] = useState(false);
   const scan = useStartScan();
   const patch = usePatchRepo();
   const scanNow = () =>
@@ -57,6 +66,9 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
             <span className="truncate font-display text-[15.5px] font-semibold">{repo.label}</span>
             {repo.github?.private && <Badge variant="outline">Private</Badge>}
           </div>
+          {counts && (
+            <TriageStrip segments={tierSegments(counts.tiers)} className="mt-2 max-w-72" />
+          )}
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             {last ? (
               <span className="flex items-center gap-1.5">
@@ -93,26 +105,46 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
           </label>
         )}
         {hasHistory(repo.kind) ? (
-          <>
-            <Button variant="outline" onClick={scanNow} disabled={scan.isPending}>
-              <Play />
-              Scan now
-            </Button>
-            <HistoryScanButton repo={{ id: repo.id, kind: repo.kind, label: repo.label }} />
-          </>
+          <Button variant="outline" onClick={scanNow} disabled={scan.isPending}>
+            <Play />
+            Scan now
+          </Button>
         ) : (
           <Button variant="outline" onClick={() => go({ name: "upload", repoId: repo.id })}>
             <Upload />
             Pick the folder again
           </Button>
         )}
-        <Button variant="ghost" className="text-destructive" onClick={() => setForgetting(true)}>
-          Forget
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button variant="ghost" size="icon" aria-label={`More for ${repo.label}`} />}
+          >
+            <Ellipsis />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-max">
+            {hasHistory(repo.kind) && (
+              <DropdownMenuItem onClick={() => setHistory(true)}>
+                <History />
+                Scan with history
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem variant="destructive" onClick={() => setForgetting(true)}>
+              <Trash2 />
+              Forget
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {scan.error && <Failure failure={scan.error.failure} />}
       {patch.error && <Failure failure={patch.error.failure} />}
       <ForgetRepo repo={repo} open={forgetting} onOpenChange={setForgetting} />
+      {hasHistory(repo.kind) && (
+        <HistoryScanDialog
+          repo={{ id: repo.id, kind: repo.kind, label: repo.label }}
+          open={history}
+          onOpenChange={setHistory}
+        />
+      )}
     </li>
   );
 }

@@ -75,7 +75,14 @@ describe("a scan through the manager", () => {
     assert.ok(last?.event.event === "scan.done");
     assert.deepEqual(last.event.data, {
       status: "done",
-      counts: { open: 3, newSinceLast: 3, malicious: 0, kev: 0 },
+      counts: {
+        open: 3,
+        newSinceLast: 3,
+        malicious: 0,
+        kev: 0,
+        tiers: { malicious: 0, kev: 0, leaked_secret: 1, likely_exploited: 0, other: 2 },
+        firstScan: true,
+      },
     });
     await api.s.scans.idle();
     assert.equal(api.s.scans.isBusy(), false);

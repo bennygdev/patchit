@@ -16,7 +16,8 @@ export function aiStatusOf(state: PassState): AiPassStatus {
 }
 
 export function countsOf(read: ScanRead | null): FindingCounts | null {
-  return read === null || read.scan.status !== "done" ? null : read.read.summary;
+  if (read === null || read.scan.status !== "done") return null;
+  return { ...read.read.summary, firstScan: read.previousScanId === null };
 }
 
 export function scanSummaryOf(scan: ScanFile, counts: FindingCounts | null): ScanSummary {

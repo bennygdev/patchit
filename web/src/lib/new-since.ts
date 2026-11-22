@@ -21,16 +21,8 @@ export function firstScanIds(scans: readonly ScanRef[]): Set<string> {
 }
 
 // Whether a repository's counts come from its first finished scan, with nothing to be new against
-export function onFirstScan(
-  repo: Pick<RepoSummary, "baseline" | "counts"> & {
-    lastScan: Pick<ScanSummary, "id" | "status"> | null;
-  },
-): boolean {
-  const { lastScan, baseline, counts } = repo;
-  if (counts === null || baseline === null || !baseline.isFirstScan) return false;
-  if (lastScan?.status === "done") return lastScan.id === baseline.scanId;
-  // A newer scan is running or failed, so which finished scan counted is unknown: all new is first
-  return counts.newSinceLast === counts.open;
+export function onFirstScan(repo: Pick<RepoSummary, "counts">): boolean {
+  return repo.counts?.firstScan ?? false;
 }
 
 export function scanCountText(

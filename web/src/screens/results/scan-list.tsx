@@ -6,10 +6,12 @@ import { Blankslate, PageHeader } from "@/components/bits";
 import { Choice } from "@/components/choice";
 import { ScanStatusText } from "@/components/signals";
 import { PageSkeleton, QueryFailure } from "@/components/states";
+import { TriageStrip } from "@/components/triage-line";
 import { Button } from "@/components/ui/button";
-import { formatDateTime } from "@/lib/format";
+import { duration, formatDateTime } from "@/lib/format";
 import { href } from "@/lib/nav";
 import { firstScanIds, scanCountText } from "@/lib/new-since";
+import { tierSegments } from "@/lib/triage";
 import { go } from "@/lib/use-route";
 
 const triggerText = { user: "You", verify: "Rescan to verify", daily: "Daily" } as const;
@@ -35,15 +37,23 @@ export function ScanRows({
             className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-muted/50"
           >
             {showLabel && (
-              <span className="min-w-0 flex-1 truncate font-medium">{scan.source.label}</span>
+              <span className="min-w-0 flex-1 truncate font-medium max-sm:basis-full">
+                {scan.source.label}
+              </span>
             )}
             <ScanStatusText status={scan.status} />
             <span className="text-sm text-muted-foreground">
               {triggerText[scan.trigger]} · {formatDateTime(scan.startedAt)}
               {scan.source.history ? " · with history" : ""}
+              {scan.status === "done" && scan.finishedAt !== null
+                ? ` · took ${duration(scan.startedAt, scan.finishedAt)}`
+                : ""}
             </span>
-            <span className="w-full text-sm text-muted-foreground sm:ml-auto sm:w-36 sm:text-right">
+            <span className="flex w-full flex-col gap-1.5 text-sm text-muted-foreground sm:ml-auto sm:w-40 sm:items-end sm:text-right">
               {scanCountText(scan, firstIds.has(scan.id))}
+              {scan.status === "done" && scan.counts && (
+                <TriageStrip segments={tierSegments(scan.counts.tiers)} className="w-full" />
+              )}
             </span>
           </a>
           {extra?.(scan)}

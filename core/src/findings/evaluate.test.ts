@@ -242,13 +242,25 @@ test("an AI false-positive call is a label on an open finding until dismissed", 
   assert.equal(one(ignoredNow, f).aiSuggestion, null);
 });
 
-test("summary counts cover open findings only", () => {
+test("summary counts cover open findings only, per tier as they rank now", () => {
   const mal = stored(pkg({ recordIds: ["MAL-2026-1"], name: "evil" }));
   const kev = stored(pkg({ aliases: ["CVE-2026-5001"], name: "kev" }));
   const kevIgnored = stored(pkg({ aliases: ["CVE-2026-5001"], name: "kev2" }));
-  const result = read([mal, kev, kevIgnored], {
-    lookup: lookupOf({ kev: { "CVE-2026-5001": { dateAdded: "2026-11-01", ransomware: false } } }),
+  const likely = stored(pkg({ aliases: ["CVE-2026-5002"], name: "likely" }));
+  const leak = stored(secret({ path: "src/a.ts" }));
+  const plain = stored(workflow({}));
+  const result = read([mal, kev, kevIgnored, likely, leak, plain], {
+    lookup: lookupOf({
+      kev: { "CVE-2026-5001": { dateAdded: "2026-11-01", ransomware: false } },
+      epss: { "CVE-2026-5002": 0.41 },
+    }),
     triage: triage({ ignores: [ignoreOf(kevIgnored, { tierAtIgnore: "kev" })] }),
   });
-  assert.deepEqual(result.summary, { open: 2, newSinceLast: 0, malicious: 1, kev: 1 });
+  assert.deepEqual(result.summary, {
+    open: 5,
+    newSinceLast: 0,
+    malicious: 1,
+    kev: 1,
+    tiers: { malicious: 1, kev: 1, leaked_secret: 1, likely_exploited: 1, other: 1 },
+  });
 });

@@ -1,4 +1,5 @@
 import type { Explanation } from "@patchit/core/api/ai";
+import type { TierCounts } from "@patchit/core/api/common";
 import type { FindingView, UnitView } from "@patchit/core/api/findings";
 import type { GithubStatus } from "@patchit/core/api/github";
 import type { KeysResponse } from "@patchit/core/api/keys";
@@ -9,7 +10,7 @@ import { tabOf } from "../../lib/findings.ts";
 import { explanations } from "./ai.ts";
 import { checkoutFindings } from "./findings.ts";
 import { repoIds } from "./ids.ts";
-import { finishedDetail, repos, scans } from "./repos.ts";
+import { fakeCounts, finishedDetail, repos, scans } from "./repos.ts";
 import type { AiOutcome } from "./scenario.ts";
 import { connectedGithub, initialKeys, initialSettings } from "./system.ts";
 import { checkoutUnits } from "./units.ts";
@@ -88,12 +89,10 @@ export function rerank(store: Store, repoId: string): void {
   store.units.set(repoId, units);
   const repo = store.repos.find((r) => r.id === repoId);
   if (repo) {
-    repo.counts = {
-      open: open.length,
-      newSinceLast: open.filter((f) => f.newSinceLast).length,
-      malicious: open.filter((f) => f.tier === "malicious").length,
-      kev: open.filter((f) => f.kev !== null).length,
-    };
+    const tiers: Partial<TierCounts> = {};
+    for (const f of open) tiers[f.tier] = (tiers[f.tier] ?? 0) + 1;
+    const newCount = open.filter((f) => f.newSinceLast).length;
+    repo.counts = fakeCounts(newCount, tiers, repo.counts?.firstScan ?? true);
     if (repo.lastScan) repo.lastScan.counts = repo.counts;
   }
 }

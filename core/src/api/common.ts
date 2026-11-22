@@ -90,11 +90,24 @@ export type SkipReason = z.infer<typeof skipReason>;
 // A path relative to the scan root, as DESIGN.md §3.1 stores it
 export const repoPath = z.string().min(1).max(1024);
 
+// Open findings per rank tier, ranked at read time like the findings list (DESIGN.md §3.5)
+export const tierCounts = z.strictObject({
+  malicious: z.int().min(0),
+  kev: z.int().min(0),
+  leaked_secret: z.int().min(0),
+  likely_exploited: z.int().min(0),
+  other: z.int().min(0),
+});
+export type TierCounts = z.infer<typeof tierCounts>;
+
 export const findingCounts = z.strictObject({
   open: z.int().min(0),
   newSinceLast: z.int().min(0),
   malicious: z.int().min(0),
   kev: z.int().min(0),
+  tiers: tierCounts,
+  // The counted scan had no finished scan before it, so nothing in it is new
+  firstScan: z.boolean(),
 });
 export type FindingCounts = z.infer<typeof findingCounts>;
 
