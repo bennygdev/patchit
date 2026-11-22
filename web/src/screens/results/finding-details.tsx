@@ -35,6 +35,11 @@ function Evidence({ f }: { f: FindingDetail }) {
   if ("redactedMatch" in evidence) {
     return (
       <div className="flex flex-col gap-3">
+        {f.secret && (
+          <p className="text-sm text-muted-foreground">
+            Rule <span className="font-mono">{f.secret.ruleId}</span>: {f.secret.description}
+          </p>
+        )}
         <Field label="Match (the secret itself is never stored)">
           <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs break-all">
             {evidence.redactedMatch}

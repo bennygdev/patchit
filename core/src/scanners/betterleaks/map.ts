@@ -17,6 +17,7 @@ import {
 } from "../../findings/suppressed.ts";
 import { stripControl } from "../run/output.ts";
 import type { BetterleaksHit } from "./report.ts";
+import { secretTitle } from "./title.ts";
 
 const DESCRIPTION_MAX = 300;
 const MATCH_MAX = 1000;
@@ -54,7 +55,7 @@ function redactedMatchOf(match: string): string {
 function describe(hit: BetterleaksHit): { description: string; title: string } {
   const text = stripControl(hit.description).replace(/\s+/g, " ").trim();
   const description = clip(text === "" ? hit.ruleId : text, DESCRIPTION_MAX);
-  return { description, title: clip(description, TITLE_MAX) };
+  return { description, title: clip(secretTitle(text, hit.ruleId), TITLE_MAX) };
 }
 
 async function suppressions(

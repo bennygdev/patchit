@@ -1,9 +1,11 @@
 import type { DoneView, FindingView } from "@patchit/core/api/findings";
 import { cn } from "cn";
 import type { ReactNode } from "react";
+import { CodeSpans } from "@/components/code-spans";
 import { DoneTick, MarkDoneButton } from "@/components/done-tick";
 import { TriageStub } from "@/components/triage-stub";
 import { Button } from "@/components/ui/button";
+import { plainText } from "@/lib/code-spans";
 
 // A finding in the list; the title's link covers the whole tag, and the buttons sit above it
 export function TriageTag({
@@ -60,7 +62,7 @@ export function TriageTag({
             href={href}
             className="break-words outline-none after:absolute after:inset-0 after:rounded-[10px] after:outline-offset-2 after:outline-foreground focus-visible:after:outline-2"
           >
-            {f.title}
+            <CodeSpans text={f.title} />
           </a>
           {pill && (
             <span className="rounded-full border border-foreground/20 px-[7px] font-sans text-[11px] font-medium text-foreground/75">
@@ -74,11 +76,11 @@ export function TriageTag({
       {actions && (
         <div className="relative z-10 hidden items-center gap-1 py-3 pr-4 md:flex">
           {!done && onMarkDone && (
-            <MarkDoneButton onClick={onMarkDone} disabled={busy} title={f.title} />
+            <MarkDoneButton onClick={onMarkDone} disabled={busy} title={plainText(f.title)} />
           )}
           {onFix && (
             <Button variant="outline" onClick={onFix}>
-              Fix<span className="sr-only">: {f.title}</span>
+              Fix<span className="sr-only">: {plainText(f.title)}</span>
             </Button>
           )}
         </div>

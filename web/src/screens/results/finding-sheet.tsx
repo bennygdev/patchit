@@ -10,6 +10,7 @@ import {
 } from "@/api/mutations-results";
 import { useFinding } from "@/api/queries";
 import { Failure, OutLink, UntrustedText } from "@/components/bits";
+import { CodeSpans } from "@/components/code-spans";
 import { LineSkeleton, QueryFailure } from "@/components/states";
 import { TriageStub } from "@/components/triage-stub";
 import { Button } from "@/components/ui/button";
@@ -82,7 +83,7 @@ function Header({ f }: { f: FindingDetail }) {
       />
       <div className="grid min-w-0 content-center gap-1.5 py-4 pr-12 pl-4 md:pl-[18px]">
         <SheetTitle className="font-display text-lg leading-[1.25] font-[650] break-words">
-          {f.title}
+          <CodeSpans text={f.title} />
         </SheetTitle>
         <SheetDescription
           render={<div />}

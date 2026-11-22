@@ -57,6 +57,11 @@ test("long texts are capped without splitting a character", () => {
   assert.equal(toHit(result({ desc: "  " }), ctx)?.finding.title, "unpinned-uses");
 });
 
+test("titles start with a capital", () => {
+  const hit = toHit(result({ desc: "overly broad permissions" }), ctx);
+  assert.equal(hit?.finding.title, "Overly broad permissions");
+});
+
 test("no route anchors on the start line, and the route field is null", () => {
   const hit = toHit(result({ locations: [at({ route: [] })] }), ctx);
   const want = fingerprintOf({

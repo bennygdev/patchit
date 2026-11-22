@@ -1,5 +1,6 @@
 import { TITLE_MAX } from "../../api/findings.ts";
 import { fingerprintOf, workflowAnchor } from "../../findings/fingerprint.ts";
+import { capitalise } from "../../findings/format.ts";
 import {
   type ReportedFinding,
   reportedFinding,
@@ -71,7 +72,8 @@ export function toHit(result: ZizmorResult, ctx: HitContext): ZizmorHit | null {
     scanner: { name: "zizmor", version: ctx.version.replace(/^v/, "") },
     primaryId: ruleId,
     ids: [ruleId],
-    title: capped(result.desc.trim() || ruleId, TITLE_MAX),
+    // zizmor's descriptions are lower-case phrases ("overly broad permissions")
+    title: capped(capitalise(result.desc.trim()) || ruleId, TITLE_MAX),
     location: { path, line, endLine },
     package: null,
     secret: null,

@@ -48,9 +48,11 @@ describe("mapHits for the working tree", async () => {
     assert.equal(app?.kind, "secret");
     if (app?.kind !== "secret") return;
     assert.deepEqual(app.location, { path: "app.js", line: 2, endLine: 2 });
+    assert.equal(app.title, "GitHub personal access token");
+    assert.ok(app.secret.description.startsWith("Uncovered a GitHub Personal Access Token"));
     assert.deepEqual(app.secret, {
       ruleId: "github-pat",
-      description: app.title,
+      description: app.secret.description,
       redactedMatch: "REDACTED",
       tracked: "tracked",
       commits: [],
