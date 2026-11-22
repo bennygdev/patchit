@@ -106,12 +106,13 @@ jobs:
           (cd "$docker" && sha256sum install-scanners.mjs scanner-assets/* > SHA256SUMS && cat SHA256SUMS)
           echo "release=$(sha256sum < "$release/SHA256SUMS" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
           echo "docker=$(sha256sum < "$docker/SHA256SUMS" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      # The release job may run weeks later, once npm's staged version is approved (30-day limit)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-files
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 30
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docker-inputs
@@ -212,8 +213,9 @@ jobs:
         if: always()
         run: docker logout ghcr.io
 
+  # npm only stages the tarball: it isn't installable until the maintainer approves it with 2FA
   npm:
-    name: Publish to npm
+    name: Stage on npm
     needs: [build, image]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -224,8 +226,9 @@ jobs:
       attestations: write # store the attestation with the repository
     env:
       VERSION: ${{ needs.build.outputs.version }}
+      COMMIT: ${{ needs.build.outputs.commit }}
     steps:
-      # Trusted publishing needs npm 11.5.1 or later; Node 24.22.3 ships npm 11.19.1
+      # Staged publishing needs npm 11.15.0 or later; Node 24.22.3 ships npm 11.19.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -244,17 +247,45 @@ jobs:
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/release/patchit-cli-${{ env.VERSION }}.tgz
-      # DESIGN.md §18.3: OIDC, no token; with --provenance, an unsigned publish fails instead
-      - name: Publish to npm
+      # DESIGN.md §18.3: OIDC, no token, stage only; with --provenance, an unsigned stage fails
+      - name: Stage the tarball on npm
         working-directory: ${{ runner.temp }}/release
         run: |
           npm_version="$(npm --version)"
-          if [ "$(printf '%s\n' 11.5.1 "$npm_version" | sort -V | head -n 1)" != 11.5.1 ]; then
-            echo "::error::npm $npm_version is too old for trusted publishing (11.5.1 or later)."
+          if [ "$(printf '%s\n' 11.15.0 "$npm_version" | sort -V | head -n 1)" != 11.15.0 ]; then
+            echo "::error::npm $npm_version is too old for staged publishing (11.15.0 or later)."
             exit 1
           fi
-          npm publish "./patchit-cli-$VERSION.tgz" --access public --provenance --ignore-scripts
+          tarball="patchit-cli-$VERSION.tgz"
+          npm stage publish "./$tarball" --access public --provenance --ignore-scripts --json |
+            tee "$RUNNER_TEMP/stage.json"
+          integrity="sha512-$(openssl dgst -sha512 -binary "$tarball" | base64 --wrap=0)"
+          shasum="$(sha1sum < "$tarball" | cut -d ' ' -f 1)"
+          staged="$(jq -c '."patchit-cli"' "$RUNNER_TEMP/stage.json")"
+          if [ "$(jq -r '.id + " " + .integrity + " " + .shasum' <<< "$staged")" != \
+            "patchit-cli@$VERSION $integrity $shasum" ]; then
+            echo "::error::npm staged another file: reject patchit-cli@$VERSION's stage on npmjs.com."
+            exit 1
+          fi
+          stage_id="$(jq -r '.stageId // empty' <<< "$staged")"
+          if [[ ! "$stage_id" =~ ^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$ ]]; then
+            stage_id="(not in npm's answer: see Staged Packages on npmjs.com)"
+          fi
+          {
+            echo "### patchit-cli@$VERSION is staged on npm"
+            echo
+            echo "It isn't installable until the maintainer approves it on npmjs.com (Staged Packages,"
+            echo "two-factor authentication). Approve it only if its SHASUM there is \`$shasum\`"
+            echo "(\`npm stage download <stage ID> --json\` shows its integrity too). Then approve"
+            echo "this run's release job: it checks that npm serves this exact file."
+            echo
+            echo "- Stage ID: \`$stage_id\`"
+            echo "- Built from: \`$COMMIT\`"
+            echo "- Integrity: \`$integrity\`"
+            echo "- SHA-1 (npm's SHASUM): \`$shasum\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
+  # Approve after the staged npm version: npm serves it only once the maintainer approves it
   release:
     name: Publish the GitHub release
     needs: [build, image, npm]
@@ -303,7 +334,12 @@ jobs:
             sleep 10
           done
           if [ "$served" != "$expected" ]; then
-            echo "::error::npm doesn't serve patchit-cli@$VERSION with the tarball's integrity yet."
+            if [ -z "$served" ]; then
+              echo "::error::npm doesn't serve patchit-cli@$VERSION yet: approve its staged version" \
+                "on npmjs.com, then re-run this job."
+            else
+              echo "::error::npm serves another file as patchit-cli@$VERSION: don't release it."
+            fi
             exit 1
           fi
           echo "integrity=$expected" >> "$GITHUB_OUTPUT"
@@ -321,9 +357,11 @@ jobs:
 
           ## Check what you downloaded
 
-          `patchit-cli-__VERSION__.tgz` below is the file npm serves (integrity `__INTEGRITY__`;
-          `npm pack patchit-cli@__VERSION__` fetches it), and `SHA256SUMS` lists its SHA-256.
-          Check its build provenance:
+          This workflow only stages the npm package: npm published it once the maintainer
+          approved it on npmjs.com with two-factor authentication. `patchit-cli-__VERSION__.tgz`
+          below is the file npm serves: `npm view patchit-cli@__VERSION__ dist.integrity` prints
+          `__INTEGRITY__`, `npm pack patchit-cli@__VERSION__` fetches it, and `SHA256SUMS` lists
+          its SHA-256. Check its build provenance:
 
           ```sh
           gh attestation verify patchit-cli-__VERSION__.tgz --repo bennygdev/patchit \
