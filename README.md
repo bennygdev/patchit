@@ -8,7 +8,7 @@ What it looks for, most urgent first:
 2. **Exploited packages:** vulnerable versions that are being exploited now ([CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)), then those likely to be ([EPSS](https://www.first.org/epss/)).
 3. **Leaked secrets** and **risky GitHub Actions workflows:** the tokens and unpinned actions that attackers use to get into a project and its releases.
 
-![The ranked list of findings for a repository: a malicious package first, then a known exploited one, then leaked secrets](docs/images/findings.png)
+![The ranked list of findings for a repository: a bar counting the open findings in each tier, then a malicious package first, a known exploited one, and leaked secrets, one of them marked done with a green tick](docs/images/findings.png)
 
 - **Proven scanners, not detection of its own:** [OSV-Scanner](https://github.com/google/osv-scanner) for packages, [Betterleaks](https://github.com/betterleaks/betterleaks) for secrets and [zizmor](https://docs.zizmor.sh/) for workflows. Each is a pinned release, checked by SHA-256 before every run.
 - **Your code stays with you.** There's no patchit server, no account and no telemetry. [What leaves your machine](#what-leaves-your-machine) is short.
@@ -113,16 +113,17 @@ patchit refreshes KEV and EPSS once a day and re-scans your saved GitHub reposit
 
 ### The ranked list
 
-Open findings are sorted by tier first: malicious, then known exploited (KEV), then leaked secrets, then likely exploited (EPSS 5% or more), then everything else. Inside the first four tiers, the EPSS score and then the severity decide; in the last, severity comes first. Each finding says why it has its rank, and notes when the rank changed, for example "Rank changed: added to KEV on 2026-11-19".
+Open findings are sorted by tier first: malicious, then known exploited (KEV), then leaked secrets, then likely exploited (EPSS 5% or more), then everything else. Inside the first four tiers, the EPSS score and then the severity decide; in the last, severity comes first. Each finding says why it has its rank, and notes when the rank changed, for example "Moved up: added to KEV on 2026-11-19". The bar above the list counts the open findings in each tier: click a part of it to show only that tier.
 
+- **Mark done:** the Open tab works as a to-do list. When you've fixed a finding, "Mark done" ticks it and greys it out. The next scan settles it: a finding it no longer sees moves to Fixed, and one it still finds says so, so you can check the fix or unmark it.
 - **Ignores:** pick a reason (Not affected, False positive, Tolerable risk, Fix started, No time). Not affected and False positive need a comment. An ignore can lapse on a date or when a fix becomes available, and lapses by itself if the finding becomes malicious or known exploited.
 - **Baselines:** "new since first scan" counts from the repository's first scan until you pick another scan to count from.
 
 ### Fix prompts
 
-![A finding's Fix tab: the upgrade target, the warning to review the change, and the fix prompt with Copy prompt and Download buttons](docs/images/fix-prompt.png)
+![A finding's details at the fix patchit worked out: the upgrade from the old version to the new one, the fix prompt, the warning to review the change, and the Download and Copy prompt buttons](docs/images/fix-prompt.png)
 
-Every unit of fix (one package upgrade, or one file) gets one prompt that names every open finding in it. Copy it, or download it, and paste it into the coding agent you already use: Claude Code, Codex, Copilot, Cursor or any other. To fix several at once, select findings ("Select all" takes every open one), then "Fix prompts": one text with every unit in rank order, in parts small enough to paste. No AI is needed for the prompt: patchit works out the target version and the steps itself.
+Every unit of fix (one package upgrade, or one file) gets one prompt that names every open finding in it. Copy it, or download it, and paste it into the coding agent you already use: Claude Code, Codex, Copilot, Cursor or any other. To fix several at once, "Copy all prompts" on the Open tab copies one text with every open unit in rank order, leaving out the ones you've marked done and are waiting on the next scan. Past 20 units or 120,000 characters, it opens the text in parts small enough to paste, to copy one at a time. No AI is needed for the prompt: patchit works out the target version and the steps itself.
 
 The prompt quotes code, advisory text and any AI explanation in fenced data blocks, and tells your agent never to follow instructions inside them. That lowers the risk; it can't remove it (see [Known limits](#known-limits)). As the app says beside every prompt:
 
@@ -132,7 +133,7 @@ After your agent's change, "Rescan to verify" checks it. For a GitHub repository
 
 ### AI explanations (optional)
 
-![An AI explanation in the dark theme: a summary, the risk for this finding, fix notes and the model's confidence](docs/images/ai-explanation.png)
+![An AI explanation in a finding's details, in the dark theme: a summary, the risk for this finding, fix notes and the model's confidence](docs/images/ai-explanation.png)
 
 With your own API key, patchit explains each unit of fix in plain words: what the risk is here, how likely it's exploitable, and what to watch for when fixing it. The scanners and the prompts work the same without it.
 

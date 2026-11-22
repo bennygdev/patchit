@@ -174,6 +174,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 **T1.16 A planted scanner config fools the agent's checks.** The prompt's check commands run in the user's own shell, where OSV-Scanner and Betterleaks read the repository's config and ignore files, so the agent may report "fixed" when it isn't.
 - The checks block says so when the scan found such files, and tells the user how to rescan in patchit, which never obeys them (DESIGN §9.7).
 - A Betterleaks check that falls back to a folder (DESIGN §9.7) also reads that folder's `.gitleaksignore` and `.betterleaksignore`; the same config line covers it.
+- "Mark done" records only the user's word: the finding stays open until a patchit scan no longer finds it, and a scan that still finds it says so (DESIGN §3.7).
 - **Residual:** a user who trusts the agent's report and skips the rescan.
 
 **T1.17 Data leaves through a scanner's own lookups.** In online mode OSV-Scanner would send the hashes and paths of C and C++ files in folders it takes for vendored code.

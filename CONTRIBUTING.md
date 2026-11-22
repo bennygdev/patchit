@@ -118,6 +118,13 @@ The [design](docs/DESIGN.md) and the [threat model](docs/THREAT_MODEL.md) are th
 - **Repository content is data,** never instructions: code, file names, configs and advisories can't pick a path outside the scan folder or change patchit's scanner configs.
 - **Secrets stay redacted** everywhere: findings, logs, prompts, SARIF and error messages.
 
+### The web app
+
+- **The shell is shadcn/ui on Base UI** (sidebar, buttons, fields, dialogs, menus) in its neutral palette. The findings use patchit's own components in `web/src/components/`: the triage tag, the triage line, the EPSS gauge, the CVSS ladder and the rest.
+- **Colour means a rank tier and nothing else.** The tier colours are CSS variables in `web/src/index.css`, and every tier also has its glyph and its word, so it reads without colour.
+- **No inline scripts or styles:** the CSP blocks them ([DESIGN §13.6](docs/DESIGN.md#136-csp-and-headers)). Use Tailwind classes and those variables.
+- **Both themes and both widths:** check a change in light and dark, on a wide screen and at 375 px.
+
 ### Comments
 
 - **One line each,** at most 100 characters, before a section or a tricky block. Two lines only for a security or correctness rule.

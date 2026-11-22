@@ -39,7 +39,7 @@ This is the contract patchit's code is built from. It describes v0.1. When the c
   - [Betterleaks](https://github.com/betterleaks/betterleaks) for leaked secrets;
   - [zizmor](https://docs.zizmor.sh/) for unsafe GitHub Actions workflows.
 - Ranks findings: malicious packages, then known exploited (CISA KEV), then leaked secrets, then likely exploited (EPSS), then the rest (§3.5).
-- Keeps every scan, tracks each finding's lifecycle, and records ignores with reasons.
+- Keeps every scan, tracks each finding's lifecycle, records ignores with reasons, and lets the user mark findings done until a scan confirms the fix.
 - Refreshes threat data daily and re-scans saved repositories.
 - Explains findings with the user's own AI key, after showing what it will send.
 - Writes a fix prompt per unit of fix, for the user's own coding agent.
@@ -116,7 +116,7 @@ scripts/  bump-pins, the maintainer's tool for scanner pins (§4.7)
 6. `core` turns their output into findings, joins KEV and EPSS, works out fingerprints, lifecycle and units (§3).
 7. The server writes the scan to the data folder (§12) and streams progress over SSE (§16.10).
 8. If the user has set up AI, the automatic pass explains units in rank order, after the first-send preview (§10).
-9. The user reads the ranked findings, ignores some, and copies fix prompts (§9).
+9. The user reads the ranked findings, ignores some, copies fix prompts (§9), and marks done what they've fixed, which the next scan confirms (§3.7).
 
 ### 2.4 What leaves the machine
 
@@ -191,9 +191,9 @@ A fingerprint identifies a finding across scans and scanner versions.
 - **Across scans:** two findings are the same finding when:
   - their fingerprints are equal, or one's fingerprint is in the other's `previousFingerprints`; or
   - both are `package` findings on the same ecosystem, name, version and path, and their `ids` share at least one ID.
-- This one rule (`core/src/findings/match`) is used for the lifecycle, ignores, resolutions and AI explanations. So a finding keeps its history and its ignore when OSV merges a new record into its group.
+- This one rule (`core/src/findings/match`) is used for the lifecycle, ignores, resolutions, done marks and AI explanations. So a finding keeps its history and its ignore when OSV merges a new record into its group.
 - When two findings match by IDs but not by fingerprint, the newer fingerprint is kept, and the older one is listed in `previousFingerprints`.
-- **Triage records** (ignores, resolutions, dismissals) keep only `{ fingerprint, ids }`. So the package rule is checked by rebuilding the record's fingerprint from the finding's ecosystem, name, version and path, once with each of the record's IDs as `primaryId`.
+- **Triage records** (ignores, resolutions, done marks, dismissals) keep only `{ fingerprint, ids }`. So the package rule is checked by rebuilding the record's fingerprint from the finding's ecosystem, name, version and path, once with each of the record's IDs as `primaryId`.
 - **One new finding can match several old ones** (when OSV merges groups). It takes over all of them: the earliest `firstSeenAt`, and every old fingerprint in `previousFingerprints`.
 
 ### 3.4 Severity score
@@ -247,6 +247,7 @@ The order is strict and public. Open findings are sorted by these keys, in order
 - A note appears when the tier changed, or when the EPSS probability moved by 0.05 or more **(default)**. Examples: "Rank changed: EPSS 2% → 41%", "Rank changed: added to KEV on 2026-11-19".
   - The text names a KEV or malicious change first, then "EPSS a → b", joined with "; ".
   - No note at all unless both KEV and EPSS are available now.
+  - The UI shows the note as "Moved up: …" or "Moved down: …" (up when the tier rose, or, with the tier unchanged, when EPSS rose), beside a small triangle in the tier's colour.
 - Notes are derived, never stored.
 
 ### 3.7 Lifecycle
@@ -265,6 +266,11 @@ States: `new`, `persisting`, `reopened`, `not_observed`, `resolved`. "Not observ
 - **Read time** adds two things:
   - `resolved`: the finding is `not_observed` and the user marked it resolved after it was last seen;
   - `reopened` with reason `ignore_expired`, `fix_available` or `tier_rose`, when its ignore lapsed (§3.9).
+- **Mark done** (Open-tab findings only): after fixing a finding, the user can mark it done, so the Open tab works as a to-do list. The mark is a triage record (§12.3), matched by §3.3, and never changes the lifecycle or the rank.
+  - The view's `done.state` is derived: `still_found` when the scan being read is finished, started after the mark (not just finished after it: a scan already running may have read the code before the fix), and observed the finding with one of its lanes `done`; otherwise `waiting`.
+  - A later scan that no longer finds it makes it `not_observed` (Fixed) as usual. The mark is kept but not shown: `done` is `null` outside the Open tab.
+  - Marking again replaces the finding's older mark, so a `still_found` finding can wait for the next scan again. Unmarking deletes it.
+  - A finding that went to Fixed and later comes back matches its old mark again, so it reads `still_found` until the user unmarks it.
 
 ### 3.8 Baselines
 
@@ -288,7 +294,7 @@ States: `new`, `persisting`, `reopened`, `not_observed`, `resolved`. "Not observ
 - **Expiry:** none, a date (`YYYY-MM-DD`, lapses at the start of that day, UTC), or `fix_available` ("until a fix is available").
   - A date must be after today (UTC) when the ignore is made, so it can't lapse at once.
   - `fix_available` is offered only for `package` findings with no fixed version.
-- **Scope:** one finding (matched by §3.3). Bulk ignores create one ignore per finding. There are no rule-wide or repository-wide ignores in v0.1.
+- **Scope:** one finding (matched by §3.3). Bulk ignores create one ignore per finding; the UI ignores one finding at a time, and bulk ignores stay in the API (§16.11). There are no rule-wide or repository-wide ignores in v0.1.
 - **An ignore lapses**, and the finding is shown as `reopened`, when:
   - its date has passed (`ignore_expired`);
   - it's `fix_available` and the latest scan reports a fixed version (`fix_available`);
@@ -333,7 +339,7 @@ Scanners run with inline suppressions off (§5.6, §5.7). patchit then marks the
 
 | Tab | Holds |
 |---|---|
-| Open | Lifecycle `new`, `persisting` or `reopened`, not ignored, not suppressed. Includes provisionally ignored findings |
+| Open | Lifecycle `new`, `persisting` or `reopened`, not ignored, not suppressed. Includes provisionally ignored findings and findings marked done (§3.7) |
 | Ignored | An active ignore |
 | Suppressed in code | `suppressedInCode` set |
 | Fixed | Lifecycle `not_observed` or `resolved` |
@@ -1122,7 +1128,8 @@ From a table in `core/src/prompts/steps/`, per unit kind.
 
 ### 9.9 Batches
 
-- **A batch is a list of units in rank order.** "Select all" on the Open tab, then "Fix prompts", takes every open unit (a single part copies with "Copy all").
+- **A batch is a list of units in rank order.** "Copy all prompts" on the Open tab takes every open unit in rank order, except units whose findings are all marked done and waiting (§3.7); the page says how many it left out. It asks for at most 1,000 units (the batch route's cap, §16.12), the first 1,000 in rank order.
+- One part goes to the clipboard at once. Several parts, or a clipboard the browser refuses, open a dialog that copies or downloads one part at a time.
 - Each part holds at most 20 units or 120,000 characters, whichever comes first **(default)**, so a part stays small enough to paste. Each part is headed: "Work through the units below one at a time, in order. Finish each unit's checks and report before you start the next."
 - Each unit inside is a full prompt (§9.2), separated by `---`.
 
@@ -1409,7 +1416,7 @@ Keys from 1 and 2 are "managed outside patchit": the UI shows the source and can
   repos/<repoId>/repo.json
   repos/<repoId>/scans/<scanId>.json   every scan, kept with no limit
   repos/<repoId>/baseline.json         { scanId, setAt }
-  repos/<repoId>/triage.json           ignores, resolutions, AI suggestion dismissals
+  repos/<repoId>/triage.json           ignores, resolutions, done marks, AI suggestion dismissals
   repos/<repoId>/explanations.json     AI explanations per unit
   cache/scanners/…                     §4.5 (npx)
   cache/downloads/                     temp downloads (§4.3)
@@ -1423,7 +1430,7 @@ IDs (`repoId`, `scanId`) are UUIDs from `crypto.randomUUID()`, so they're safe a
 
 ### 12.3 Files
 
-Every file has `"schema": 1`. Each schema lives next to the code that writes it.
+Every file has `"schema": 1`, except `triage.json`, which is 2: schema 2 added `doneMarks`, and a schema 1 file reads with none and is written back as 2. Each schema lives next to the code that writes it, and each file's spec names the newest version this patchit writes (§12.5).
 
 - **`settings.json`:** the settings in §16.14, plus `installId` (32 hex characters from `crypto.randomBytes(16)`, server-only; it's the OpenAI `safety_identifier`), and the GitHub login.
 - **`repo.json`:** `{ id, kind, label, createdAt, dailyRescan }` plus one part for its kind: `github: { owner, name, defaultBranch, ref, private, installationId }`, `local: { path }` or `upload: { folderName }`. `ref` is `null` for the default branch; `installationId` is `null` with a PAT. GitHub names are saved with GitHub's own casing.
@@ -1437,6 +1444,7 @@ Every file has `"schema": 1`. Each schema lives next to the code that writes it.
 - **`triage.json`:**
   - `ignores[]`: `{ id, fingerprint, ids[], reason, justification, comment, expiry, createdAt, fromAiSuggestion, tierAtIgnore }`;
   - `resolutions[]`: `{ fingerprint, ids[], resolvedAt }`;
+  - `doneMarks[]`: `{ fingerprint, ids[], markedAt }` (§3.7);
   - `dismissedSuggestions[]`: `{ fingerprint, inputHash, at }`.
 - **`explanations.json`:** `{ schema: 1, units: { [unitId]: { inputHash, provider, model, baseUrl, trainsOnInput, createdAt, state, output, declined, error, sentSystemPromptVersion, sentPayload } } }`. `output`, `declined` and `error` are `null` when they don't apply.
 
@@ -1472,7 +1480,7 @@ Every file has `"schema": 1`. Each schema lives next to the code that writes it.
 
 - **Statistics are derived from scan history** (`GET /api/repos/:repoId/stats`):
   - open findings per finished scan, oldest first (`at` is its `finishedAt`), by tier: the Open tab (§3.13) worked out with that scan's own `threatAtScan` and the ignores and resolutions that existed then;
-  - the median time to fix, rounded to 0.1 day: days from `firstSeenAt` to the earlier of the first finished scan after `lastSeenAt` that shows it `not_observed`, and the user's resolution.
+  - the median time to fix, rounded to 0.1 day: days from `firstSeenAt` to the earlier of the first finished scan after `lastSeenAt` that shows it `not_observed`, and the user's resolution or done mark (one later than `lastSeenAt`).
 - **They never leave the machine.** patchit has no telemetry, no crash reporting, and no update check.
 
 ## 13. The localhost server
@@ -1603,7 +1611,7 @@ The API can set a key, delete it, and say whether one is set and where from (§1
 
 - `{ "schema": "patchit-findings/1", generatedAt, patchitVersion, repo, scan, data, findings[], units[] }`.
 - `repo` leaves out a local folder's path: an export is made to be shared. `scan` includes its `lanes`, whose messages are exported as stored (§5.8), and `data` includes `threatAvailable`.
-- Findings are as in the API view (§16.11), including triage and rank. Every tab is included.
+- Findings are as in the API view (§16.11), including triage, rank and `done`. Every tab is included.
 - Each unit's AI explanation is included under `ai`, marked `"untrusted": true`.
 - No secret values (they were never stored), no redacted matches, and no excerpts.
 
@@ -1782,6 +1790,7 @@ type FindingView = {
   workflow: { ruleId: string; confidence: "low" | "medium" | "high" | "unknown" } | null
   lifecycle: Lifecycle; reopenReason: ReopenReason | null
   triage: Triage; ignore: Ignore | null
+  done: { markedAt: string; state: "waiting" | "still_found" } | null   // §3.7
   suppressedInCode: { marker: string; path: string; line: number } | null
   aiSuggestion: { kind: "false_positive"; reason: string } | null
   newSinceLast: boolean; newSinceBaseline: boolean; notCheckedInLatest: boolean
@@ -1924,7 +1933,7 @@ type UnitView = {
 - **When the stream closes:** right after `scan.done` when there's no AI pass; otherwise when the pass reaches `done`, `stopped`, `failed` or `awaiting_consent`. A pass that resumes later (a rate-limit pause, or consent) can be followed by opening the stream again, or with `GET /api/scans/:scanId`.
 - Connecting to a finished scan sends `snapshot`, then `stream.end`.
 
-### 16.11 Findings, ignores, baseline and resolutions
+### 16.11 Findings, ignores, baseline, resolutions and done marks
 
 | Route | Request | Response |
 |---|---|---|
@@ -1935,9 +1944,12 @@ type UnitView = {
 | `POST /api/repos/:repoId/findings/:fingerprint/dismiss-suggestion` | `{}` | 204 |
 | `POST /api/repos/:repoId/resolutions` | `{ fingerprints: string[] (1 to 1,000) }` | 201 `{ resolved: string[] }` |
 | `DELETE /api/repos/:repoId/resolutions/:fingerprint` | | 204 |
+| `POST /api/repos/:repoId/done` | `{ fingerprints: string[] (1 to 1,000) }` | 201 `{ marked: string[] }` |
+| `DELETE /api/repos/:repoId/done/:fingerprint` | | 204 (404 when there's no mark) |
 | `PUT /api/repos/:repoId/baseline` | `{ scanId }` | `{ baseline: { scanId, setAt, isFirstScan } }` |
 
-- **`findings` returns every finding of the scan,** in all tabs, with rank order for open ones. The web filters, groups and counts. Bulk actions name their scope from those counts ("12 matching findings").
+- **`findings` returns every finding of the scan,** in all tabs, with rank order for open ones. The web filters, groups and counts (the triage line and the tab counts).
+- **The UI acts on one finding at a time:** it ignores, marks resolved and marks done one finding per request. The routes take up to 1,000 for other clients.
 - **`threatAvailable`** says whether KEV and EPSS data were there when the findings were ranked (§3.5); the page warns when either wasn't.
 - **`FindingDetail`** is `FindingView` plus:
   - `advisories`: full records, cleaned;
@@ -1956,6 +1968,7 @@ type UnitView = {
   - Each failure is 400 `invalid_request` with the field in `details`.
   - `fromAiSuggestion: true` needs a current AI suggestion on every finding named, else 422 `invalid_state`.
 - **Resolutions** are allowed only on `not_observed` findings. Otherwise 422 `invalid_state`.
+- **Done marks** are allowed only on Open-tab findings of the latest scan. Otherwise 422 `invalid_state`; a fingerprint that isn't in that scan is 400 `invalid_request`, with the field in `details`.
 
 ### 16.12 Prompts
 
@@ -2084,12 +2097,12 @@ type Doctor = {
 
 | Screen | Routes |
 |---|---|
-| 1. Welcome ("Scan a folder", "Connect GitHub (read-only)"), and the repository list once one is saved ("Scan now", "Scan with history", Daily, Forget) | `GET /api/app`, `GET /api/repos`, `GET /api/github`, `POST /api/repos` (local), `POST /api/uploads` and its batch and finish routes, `POST /api/repos/:repoId/scans` (`history: true` only from the history dialog, §6.6), `PATCH` and `DELETE /api/repos/:repoId` |
+| 1. Welcome ("Scan a folder", "Connect GitHub (read-only)"), and the repository list once one is saved (cards with a source icon and the malicious and KEV counts beside their tier glyphs; "Scan now", "Scan with history", Daily, Forget) | `GET /api/app`, `GET /api/repos`, `GET /api/github`, `POST /api/repos` (local), `POST /api/uploads` and its batch and finish routes, `POST /api/repos/:repoId/scans` (`history: true` only from the history dialog, §6.6), `PATCH` and `DELETE /api/repos/:repoId` |
 | 2. Connect GitHub (code, countdown, Expired, Cancelled, repository choice) | `POST /api/github/device`, `GET` and `DELETE /api/github/device/:flowId`, `POST /api/github/pat`, `GET /api/github`, `GET /api/github/repos`, `POST /api/repos` |
 | 3. Scan run (a row per lane plus the AI pass, data dates, "listed, not obeyed") | `POST /api/repos/:repoId/scans`, `GET /api/scans/:scanId`, `GET /api/scans/:scanId/events`, `POST .../cancel`, `POST .../ai/resume` and `.../ai/stop`, `POST /api/ai/preview`, `POST /api/ai/consent` |
-| 4. Findings (four tabs, grouping, rank tooltip, new since last scan and baseline, bulk actions, "Scan now" and "Scan with history") | `GET /api/repos/:repoId/findings`, `POST /api/repos/:repoId/ignores`, `PUT /api/repos/:repoId/baseline`, `POST /api/repos/:repoId/prompts/batch`, `GET /api/repos/:repoId/export`, `POST /api/repos/:repoId/scans` |
-| 5. Finding detail (Risk and Fix tabs, AI explanation, prompt, Rescan to verify) | `GET /api/repos/:repoId/findings/:fingerprint`, `GET /api/repos/:repoId/prompts/:unitId`, `POST /api/ai/preview`, `POST /api/ai/consent`, `POST /api/ai/explain`, `GET /api/repos/:repoId/explanations/:unitId`, ignore, resolution and dismiss-suggestion routes, `POST /api/repos/:repoId/scans` with `trigger: "verify"` |
-| 6. Settings (AI, data and scanner health with the EPSS and KEV attribution of §7.2, saved repositories and schedule, GitHub) | `GET` and `PATCH /api/settings`, `GET`, `PUT` and `DELETE /api/keys/...`, `GET /api/ai/providers`, `GET /api/ai/models`, `DELETE /api/ai/consent`, `GET /api/doctor`, `POST /api/doctor/install`, `POST /api/threat/refresh`, `GET` and `POST /api/daily...`, `GET`, `PATCH` and `DELETE /api/repos/...`, `GET /api/repos/:repoId/stats`, `GET /api/repos/:repoId/export`, `DELETE /api/github` |
+| 4. Findings (a source icon by the repository's name; the triage line, whose segments filter by tier; four tabs; filters and grouping in the Filter menu; a triage tag per finding with its "why" line, "Mark done" and "Fix" (on phones, both in the sheet); "Copy all prompts"; new since last scan and baseline; "Scan now" and "Scan with history") | `GET /api/repos/:repoId/findings`, `GET /api/repos/:repoId`, `GET /api/repos/:repoId/scans`, `POST /api/repos/:repoId/done`, `DELETE /api/repos/:repoId/done/:fingerprint`, `PUT /api/repos/:repoId/baseline`, `POST /api/repos/:repoId/prompts/batch`, `GET /api/repos/:repoId/export`, `POST /api/repos/:repoId/scans` |
+| 5. Finding detail: a side sheet headed by the finding's tier stub, in one scroll: Mark done and Ignore, why it's ranked here (an EPSS gauge, a CVSS ladder), the fix patchit worked out, the prompt, Rescan to verify, the AI explanation, evidence, advisories, history | `GET /api/repos/:repoId/findings/:fingerprint`, `GET /api/repos/:repoId/prompts/:unitId`, `POST /api/ai/preview`, `POST /api/ai/consent`, `POST /api/ai/explain`, `GET /api/repos/:repoId/explanations/:unitId`, ignore, resolution, done and dismiss-suggestion routes, `POST /api/repos/:repoId/scans` with `trigger: "verify"` |
+| 6. Settings (AI, data and scanner health with the EPSS and KEV attribution of §7.2, saved repositories and schedule, GitHub: four sections set apart by their headings and space, with no boxes) | `GET` and `PATCH /api/settings`, `GET`, `PUT` and `DELETE /api/keys/...`, `GET /api/ai/providers`, `GET /api/ai/models`, `DELETE /api/ai/consent`, `GET /api/doctor`, `POST /api/doctor/install`, `POST /api/threat/refresh`, `GET` and `POST /api/daily...`, `GET`, `PATCH` and `DELETE /api/repos/...`, `GET /api/repos/:repoId/stats`, `GET /api/repos/:repoId/export`, `DELETE /api/github` |
 
 ## 17. The network allowlist
 
@@ -2190,7 +2203,8 @@ patchit's own supply chain gets the same care as the scanners it runs.
 - **The npm package `patchit-cli` is one bundle,** so a user's `npx` resolves nothing from version ranges: `cli/scripts/build.ts` bundles server, core, web and every pure-JS dependency with Rolldown (Vite's own, already in the lockfile), with no source maps, into `dist/patchit.mjs`, beside `dist/web/`, `dist/pins.json` and `dist/THIRD-PARTY-NOTICES.txt`.
   - `@napi-rs/keyring` is the one dependency left out (it loads a native module per platform). It's an exact `dependencies` entry, and its per-platform packages are exact optional dependencies of its own, with no install scripts. The build fails if `dependencies` holds anything else.
   - `PATCHIT_VERSION` in the bundle is the package's own version, set at build time; the source constant stays for dev and tests.
-  - **The licence gate:** the notices list every package behind a bundled module, with its version and full licence text. The build fails on a module it can't attribute to a package (or to the bundler's own helpers), a package with no licence file, or a licence outside MIT, ISC, Apache-2.0, BSD-2-Clause, BSD-3-Clause, 0BSD and BlueOak-1.0.0. An `OR` expression fails too.
+  - **The licence gate:** the notices list every package behind a bundled module, with its version and full licence text. The build fails on a module it can't attribute to a package (or to the bundler's own helpers), a package with no licence file, or a licence outside MIT, ISC, Apache-2.0, BSD-2-Clause, BSD-3-Clause, 0BSD, BlueOak-1.0.0 and OFL-1.1 (the web app's fonts). An `OR` expression fails too.
+  - **The web app's fonts,** Archivo and Martian Mono, come from `@fontsource-variable/archivo` and `@fontsource-variable/martian-mono` 5.3.0 (OFL-1.1). Vite bundles their files into `web/dist/assets/`, so the CSP's `font-src 'self'` holds and no font host is ever called (§13.6).
   - **Code copied in, not installed,** gets a notice from a committed licence file whose header names the exact version: shadcn/ui 4.23.0's MIT licence beside `web/src/components/ui/` (which also covers `web/src/shadcn.css`). The build fails if that header names another version.
   - `standardwebhooks` ships no licence file, and its `fast-sha256` code is Unlicense. The Anthropic SDK imports it only for `webhooks.unwrap()`, which patchit never calls, so the bundle gets a stub in its place that throws if it's ever used.
   - The fake API client (`web/src/api/fake/`) is for `--mode fake` only: the build fails if any of it reaches the web bundle.

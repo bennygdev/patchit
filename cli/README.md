@@ -1,6 +1,6 @@
 # patchit
 
-patchit checks a code repository for supply-chain attacks and the weaknesses they use: malicious packages first, then exploited ones (CISA KEV, then EPSS), then leaked secrets and risky GitHub Actions workflows. It runs on your own computer as a local web app, wraps three pinned and verified scanners (OSV-Scanner, Betterleaks and zizmor), ranks what they find, and writes fix prompts for the coding agent you already use. It never runs your project's code, and there's no account and no telemetry.
+patchit checks a code repository for supply-chain attacks and the weaknesses they use: malicious packages first, then exploited ones (CISA KEV, then EPSS), then leaked secrets and risky GitHub Actions workflows. It runs on your own computer as a local web app, wraps three pinned and verified scanners (OSV-Scanner, Betterleaks and zizmor), ranks what they find into a list you mark done as you fix it, and writes fix prompts for the coding agent you already use. It never runs your project's code, and there's no account and no telemetry.
 
 ## Quick start
 
