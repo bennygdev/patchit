@@ -1,5 +1,5 @@
 import type { FindingDetail, Target } from "@patchit/core/api/findings";
-import { ruleDocsUrl, ruleFix } from "@patchit/core/prompts/steps/workflow-rules";
+import { ruleDocsUrl, sheetFix } from "@patchit/core/prompts/steps/workflow-rules";
 import { RotateCw } from "lucide-react";
 import type { Ref } from "react";
 import { useStartScan } from "@/api/mutations-sources";
@@ -87,7 +87,7 @@ const ownRule = (f: FindingDetail) =>
   f.workflow && f.workflow.ruleId !== "unpinned-uses" ? f.workflow.ruleId : null;
 
 function OwnFix({ f, ruleId }: { f: FindingDetail; ruleId: string }) {
-  const fix = ruleFix(ruleId);
+  const fix = sheetFix(ruleId);
   const docs = "docsUrl" in f.evidence ? f.evidence.docsUrl : ruleDocsUrl(ruleId);
   return (
     <p className="text-[13px]">
