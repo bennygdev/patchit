@@ -1,14 +1,28 @@
 import type { RepoSummary } from "@patchit/core/api/repos";
 import type { ReactNode } from "react";
+import { CopyButton } from "@/components/bits";
 import { SourceIcon, sourceText } from "@/components/source-icon";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { shortPath } from "@/lib/short-path";
 
 // Where the repository came from, in words, before the scan's own line
 function Source({ repo }: { repo: Pick<RepoSummary, "kind" | "local"> }) {
   if (repo.kind === "local" && repo.local) {
+    const { path } = repo.local;
     return (
       <>
         {sourceText.local}{" "}
-        <span className="font-mono text-[11.5px] break-all">{repo.local.path}</span>.{" "}
+        <Tooltip>
+          <TooltipTrigger render={<span className="font-mono text-[11.5px] break-all" />}>
+            <span aria-hidden="true">{shortPath(path)}</span>
+            <span className="sr-only">{path}</span>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-lg font-mono break-all">{path}</TooltipContent>
+        </Tooltip>
+        <span className="-mr-1 inline-flex align-middle">
+          <CopyButton text={path} label="Copy the folder's path" iconOnly />
+        </span>
+        .{" "}
       </>
     );
   }

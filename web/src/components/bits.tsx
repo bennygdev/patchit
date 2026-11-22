@@ -80,10 +80,12 @@ export function CopyButton({
   text,
   label = "Copy",
   variant = "outline",
+  iconOnly = false,
 }: {
   text: string;
   label?: string;
   variant?: "outline" | "default";
+  iconOnly?: boolean;
 }) {
   const [copied, setCopied] = useState<"no" | "yes" | "failed">("no");
   const copy = async () => {
@@ -95,6 +97,14 @@ export function CopyButton({
     }
     setTimeout(() => setCopied("no"), 2000);
   };
+  if (iconOnly) {
+    const said = copied === "yes" ? "Copied" : copied === "failed" ? "Couldn't copy" : label;
+    return (
+      <Button variant="ghost" size="icon-xs" onClick={copy} aria-label={said} title={said}>
+        {copied === "yes" ? <Check /> : <Copy />}
+      </Button>
+    );
+  }
   return (
     <Button variant={variant} onClick={copy}>
       {copied === "yes" ? <Check /> : <Copy />}
