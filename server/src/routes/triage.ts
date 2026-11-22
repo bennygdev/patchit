@@ -4,11 +4,14 @@ import {
   baselineRequest,
   type CreateIgnoresResponse,
   createIgnoresRequest,
+  type DoneResponse,
+  doneRequest,
   type ResolutionsResponse,
   resolutionsRequest,
 } from "@patchit/core/api/findings";
 import { dismissal } from "@patchit/core/findings/ai-suggestion";
 import { resolveBaseline, setBaseline } from "@patchit/core/findings/baseline";
+import { markable, withDoneMarks, withoutDoneMark } from "@patchit/core/findings/done";
 import { createIgnores, ignoreView } from "@patchit/core/findings/ignores";
 import { matchesRecord } from "@patchit/core/findings/match";
 import { createResolutions, EMPTY_TRIAGE, type TriageFile } from "@patchit/core/findings/triage";
@@ -23,7 +26,14 @@ import { findingParams, latestRead } from "./findings.ts";
 const ignoreParams = z.strictObject({ repoId: z.uuid(), ignoreId: z.uuid() });
 const NEWER = "triage.json was written by a newer patchit, so this one won't change it.";
 
-// DESIGN.md §16.11: ignores, resolutions, AI-suggestion dismissals and the baseline
+const notInScan = (fingerprints: readonly string[], missing: readonly string[]) =>
+  fingerprints.flatMap((fp, i) =>
+    missing.includes(fp)
+      ? [{ path: `fingerprints.${i}`, problem: "isn't a finding in this scan" }]
+      : [],
+  );
+
+// DESIGN.md §16.11: ignores, resolutions, done marks, AI-suggestion dismissals and the baseline
 export function triageRoutes(s: Services): ApiRoute[] {
   const now = () => new Date(s.now());
   // Returns null when there was nothing to change, so the route can answer 404
@@ -126,14 +136,7 @@ export function triageRoutes(s: Services): ApiRoute[] {
         const findings = new Map(latest.read.scan.findings.map((f) => [f.fingerprint, f]));
         const made = createResolutions(body.fingerprints, findings, now());
         if (!made.ok) {
-          if (made.notFound.length > 0) {
-            const details = body.fingerprints.flatMap((fp, i) =>
-              made.notFound.includes(fp)
-                ? [{ path: `fingerprints.${i}`, problem: "isn't a finding in this scan" }]
-                : [],
-            );
-            return invalid(details);
-          }
+          if (made.notFound.length > 0) return invalid(notInScan(body.fingerprints, made.notFound));
           return apiError("invalid_state", "Only findings no longer seen can be marked resolved.");
         }
         const failed = await change(params.repoId, (t) => ({
@@ -164,6 +167,47 @@ export function triageRoutes(s: Services): ApiRoute[] {
               (finding === undefined || !matchesRecord(finding, r)),
           );
           return kept.length === t.resolutions.length ? null : { ...t, resolutions: kept };
+        });
+        return failed ?? c.body(null, 204);
+      },
+    }),
+    writeRoute({
+      method: "POST",
+      path: "/api/repos/:repoId/done",
+      params: repoParams,
+      query: noQuery,
+      body: doneRequest,
+      handle: async ({ params, body }) => {
+        const latest = await latestRead(s, params.repoId);
+        if (!latest.ok) return latest.response;
+        const findings = new Map(latest.read.read.findings.map((e) => [e.finding.fingerprint, e]));
+        const made = markable(body.fingerprints, findings);
+        if (!made.ok) {
+          if (made.notFound.length > 0) return invalid(notInScan(body.fingerprints, made.notFound));
+          return apiError("invalid_state", "Only open findings can be marked done.");
+        }
+        const failed = await change(params.repoId, (t) => ({
+          ...t,
+          doneMarks: withDoneMarks(t.doneMarks, made.findings, now()),
+        }));
+        if (failed !== null) return failed;
+        const answer: DoneResponse = { marked: made.findings.map((f) => f.fingerprint) };
+        return Response.json(answer, { status: 201 });
+      },
+    }),
+    readRoute({
+      method: "DELETE",
+      path: "/api/repos/:repoId/done/:fingerprint",
+      params: findingParams,
+      query: noQuery,
+      handle: async ({ c, params }) => {
+        const latest = await latestRead(s, params.repoId);
+        const finding = latest.ok
+          ? latest.read.scan.findings.find((f) => f.fingerprint === params.fingerprint)
+          : undefined;
+        const failed = await change(params.repoId, (t) => {
+          const kept = withoutDoneMark(t.doneMarks, params.fingerprint, finding);
+          return kept === null ? null : { ...t, doneMarks: kept };
         });
         return failed ?? c.body(null, 204);
       },

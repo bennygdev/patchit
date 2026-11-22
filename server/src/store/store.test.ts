@@ -148,13 +148,14 @@ test("concurrent updates to one file are queued, so none is lost", async () => {
     await Promise.all(
       Array.from({ length: 20 }, (_, i) =>
         store.triage.update(ids.repo, (current) => ({
-          schema: 1,
+          schema: 2,
           ignores: current?.ignores ?? [],
           resolutions: [
             ...(current?.resolutions ?? []),
             { fingerprint: "f".repeat(64), ids: ["GHSA-x"], resolvedAt: at(i) },
           ],
           dismissedSuggestions: [],
+          doneMarks: [],
         })),
       ),
     );

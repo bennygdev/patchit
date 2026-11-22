@@ -27,6 +27,8 @@ const ROUTES: [method: string, path: string, body?: unknown][] = [
   ["POST", `/api/scans/${ID}/ai/stop`, {}],
   ["GET", `/api/repos/${ID}/findings?scan=latest`],
   ["POST", `/api/repos/${ID}/resolutions`, { fingerprints: [FP] }],
+  ["POST", `/api/repos/${ID}/done`, { fingerprints: [FP] }],
+  ["DELETE", `/api/repos/${ID}/done/${FP}`],
   ["PUT", `/api/repos/${ID}/baseline`, { scanId: ID }],
   ["GET", `/api/repos/${ID}/prompts/${UNIT}`],
   [

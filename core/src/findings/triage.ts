@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fingerprint, isoTime } from "../api/common.ts";
+import { type DoneMark, doneMark } from "./done.ts";
 import { storedIgnore } from "./ignores.ts";
 import { type MatchFields, matchesRecord } from "./match.ts";
 import { ADVISORY_ID_MAX, type StoredFinding } from "./schema.ts";
@@ -17,20 +18,33 @@ export const dismissedSuggestion = z.strictObject({
 });
 export type DismissedSuggestion = z.infer<typeof dismissedSuggestion>;
 
-// DESIGN.md §12.3: triage.json
-export const triageFile = z.strictObject({
+// DESIGN.md §12.3: triage.json; schema 2 added doneMarks, and schema 1 files read without them
+export const TRIAGE_SCHEMA = 2 as const;
+
+const triageV1 = z.strictObject({
   schema: z.literal(1),
   ignores: z.array(storedIgnore),
   resolutions: z.array(resolution),
   dismissedSuggestions: z.array(dismissedSuggestion),
 });
-export type TriageFile = z.infer<typeof triageFile>;
+
+const triageV2 = triageV1.extend({
+  schema: z.literal(TRIAGE_SCHEMA),
+  doneMarks: z.array(doneMark),
+});
+
+export const triageFile = z.union([
+  triageV2,
+  triageV1.transform((t) => ({ ...t, schema: TRIAGE_SCHEMA, doneMarks: [] as DoneMark[] })),
+]);
+export type TriageFile = z.output<typeof triageFile>;
 
 export const EMPTY_TRIAGE: TriageFile = {
-  schema: 1,
+  schema: TRIAGE_SCHEMA,
   ignores: [],
   resolutions: [],
   dismissedSuggestions: [],
+  doneMarks: [],
 };
 
 // DESIGN.md §3.7: not observed, and marked resolved after it was last seen

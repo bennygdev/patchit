@@ -149,6 +149,7 @@ export const findingExample: FindingView = {
   reopenReason: null,
   triage: "open",
   ignore: null,
+  done: null,
   suppressedInCode: null,
   aiSuggestion: null,
   newSinceLast: false,

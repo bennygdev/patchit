@@ -16,6 +16,8 @@ type FindingMethods = Pick<
   | "dismissSuggestion"
   | "resolve"
   | "unresolve"
+  | "markDone"
+  | "unmarkDone"
   | "setBaseline"
   | "getPrompt"
   | "batchPrompts"
@@ -129,7 +131,7 @@ export function findingsApi(ctx: FakeContext): FindingMethods {
           active: true,
           lapsedBecause: null,
         };
-        Object.assign(f, { triage: "ignored", ignore, aiSuggestion: null });
+        Object.assign(f, { triage: "ignored", ignore, aiSuggestion: null, done: null });
         created.push(ignore);
       }
       rerank(store, repoId);
@@ -164,6 +166,30 @@ export function findingsApi(ctx: FakeContext): FindingMethods {
     async unresolve(repoId, fingerprint) {
       const f = findingsOf(repoId).find((x) => x.fingerprint === fingerprint);
       if (f?.lifecycle === "resolved") f.lifecycle = "not_observed";
+      return ctx.done();
+    },
+
+    // DESIGN.md §16.11: only Open-tab findings take a mark, and a new one waits for a scan
+    async markDone(repoId, fingerprints) {
+      const findings = fingerprints.map((fp) =>
+        findingsOf(repoId).find((f) => f.fingerprint === fp),
+      );
+      if (findings.some((f) => f === undefined)) {
+        return ctx.fail(400, "invalid_request", "That finding isn't in this scan.");
+      }
+      const chosen = findings.filter((f) => f !== undefined);
+      if (chosen.some((f) => tabOf(f) !== "open")) {
+        return ctx.fail(422, "invalid_state", "Only open findings can be marked done.");
+      }
+      const markedAt = new Date().toISOString();
+      for (const f of chosen) f.done = { markedAt, state: "waiting" };
+      return ctx.reply({ marked: [...new Set(chosen.map((f) => f.fingerprint))] });
+    },
+
+    async unmarkDone(repoId, fingerprint) {
+      const f = findingsOf(repoId).find((x) => x.fingerprint === fingerprint);
+      if (!f?.done) return ctx.fail(404, "not_found", "There's nothing like that to remove.");
+      f.done = null;
       return ctx.done();
     },
 

@@ -1,5 +1,5 @@
 import type { ConsentRequest, Explanation } from "@patchit/core/api/ai";
-import type { CreateIgnoresRequest } from "@patchit/core/api/findings";
+import type { CreateIgnoresRequest, DoneResponse } from "@patchit/core/api/findings";
 import type { BatchPromptRequest } from "@patchit/core/api/prompts";
 import type { ApiResult } from "./client.ts";
 import { useApiAction, useApiMutation } from "./mutation.ts";
@@ -112,5 +112,17 @@ export function useExplain(repoId: string, unitId: string) {
       return { ok: true, data: { kind: "explained", explanation: result.data.explanation } };
     },
     (_, outcome) => (outcome.kind === "explained" ? [k.repo(repoId)] : []),
+  );
+}
+
+export type MarkDoneVars = { fingerprint: string; done: boolean };
+
+// DESIGN.md §3.7: mark an open finding done, or take the mark off; the next scan settles it
+export function useMarkDone(repoId: string) {
+  const api = useApi();
+  return useApiMutation(
+    ({ fingerprint, done }: MarkDoneVars): Promise<ApiResult<DoneResponse | null>> =>
+      done ? api.markDone(repoId, [fingerprint]) : api.unmarkDone(repoId, fingerprint),
+    () => [k.repo(repoId)],
   );
 }

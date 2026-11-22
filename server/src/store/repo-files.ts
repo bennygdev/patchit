@@ -9,12 +9,18 @@ import {
 import { isoTime, providerId, unitId } from "@patchit/core/api/common";
 import { apiErrorBody } from "@patchit/core/api/errors";
 import { type BaselineFile, baselineFile } from "@patchit/core/findings/baseline";
-import { EMPTY_TRIAGE, type TriageFile, triageFile } from "@patchit/core/findings/triage";
+import {
+  EMPTY_TRIAGE,
+  TRIAGE_SCHEMA,
+  type TriageFile,
+  triageFile,
+} from "@patchit/core/findings/triage";
 import { z } from "zod";
 import {
   type FileSpec,
   type ReadResult,
   readJson,
+  SCHEMA_VERSION,
   type StoreContext,
   type UpdateResult,
   updateJson,
@@ -58,10 +64,15 @@ export type RepoScoped<T> = {
   update(repoId: string, change: (current: T | null) => T | null): Promise<UpdateResult<T>>;
 };
 
-function repoScoped<T>(ctx: StoreContext, name: RepoFileName, schema: z.ZodType<T>): RepoScoped<T> {
+function repoScoped<T>(
+  ctx: StoreContext,
+  name: RepoFileName,
+  schema: z.ZodType<T>,
+  version = SCHEMA_VERSION,
+): RepoScoped<T> {
   const specFor = (repoId: string): FileSpec<T> | null => {
     const rel = repoFileRel(repoId, name);
-    return rel === null ? null : { rel, schema };
+    return rel === null ? null : { rel, schema, version };
   };
   const guarded = async <R>(
     repoId: string,
@@ -96,7 +107,7 @@ export function baselinesRepo(ctx: StoreContext): RepoScoped<BaselineFile> {
 export function triageRepo(ctx: StoreContext): RepoScoped<TriageFile> & {
   getOrEmpty(repoId: string): Promise<TriageFile>;
 } {
-  const repo = repoScoped(ctx, "triage.json", triageFile);
+  const repo = repoScoped(ctx, "triage.json", triageFile, TRIAGE_SCHEMA);
   return {
     ...repo,
     // A missing or bad triage file reads as empty; the bad one stays reported in doctor

@@ -16,6 +16,7 @@ import type {
   BaselineResponse,
   CreateIgnoresRequest,
   CreateIgnoresResponse,
+  DoneResponse,
   FindingResponse,
   FindingsResponse,
   ResolutionsResponse,
@@ -131,6 +132,8 @@ export type ApiClient = {
   dismissSuggestion(repoId: string, fingerprint: string): Promise<Done>;
   resolve(repoId: string, fingerprints: string[]): Promise<ApiResult<ResolutionsResponse>>;
   unresolve(repoId: string, fingerprint: string): Promise<Done>;
+  markDone(repoId: string, fingerprints: string[]): Promise<ApiResult<DoneResponse>>;
+  unmarkDone(repoId: string, fingerprint: string): Promise<Done>;
   setBaseline(repoId: string, scanId: string): Promise<ApiResult<BaselineResponse>>;
 
   getPrompt(repoId: string, unitId: string): Promise<ApiResult<PromptResponse>>;

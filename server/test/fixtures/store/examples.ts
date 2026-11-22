@@ -213,7 +213,7 @@ export function scanExample(
 }
 
 export const triageExample: TriageFile = {
-  schema: 1,
+  schema: 2,
   ignores: [
     {
       id: ids.ignore,
@@ -230,6 +230,9 @@ export const triageExample: TriageFile = {
   ],
   resolutions: [],
   dismissedSuggestions: [],
+  doneMarks: [
+    { fingerprint: fp(2), ids: ["GHSA-aaaa-bbbb-0002"], markedAt: "2026-11-10T00:03:00Z" },
+  ],
 };
 
 export const explanationExample: StoredExplanation = {

@@ -81,6 +81,12 @@ export const ignore = z.strictObject({
 });
 export type Ignore = z.infer<typeof ignore>;
 
+// DESIGN.md §3.7: a "Mark done" on an open finding, settled by the next scan that checks it
+export const doneState = z.enum(["waiting", "still_found"]);
+export type DoneState = z.infer<typeof doneState>;
+export const doneView = z.strictObject({ markedAt: isoTime, state: doneState });
+export type DoneView = z.infer<typeof doneView>;
+
 const threatPoint = z.strictObject({ tier, epss: z.number().min(0).max(1).nullable() });
 
 export const findingView = z.strictObject({
@@ -138,6 +144,7 @@ export const findingView = z.strictObject({
   reopenReason: reopenReason.nullable(),
   triage,
   ignore: ignore.nullable(),
+  done: doneView.nullable(),
   suppressedInCode: z
     .strictObject({ marker: z.string().min(1).max(200), path: repoPath, line })
     .nullable(),
@@ -333,6 +340,13 @@ export type ResolutionsRequest = z.infer<typeof resolutionsRequest>;
 
 export const resolutionsResponse = z.strictObject({ resolved: z.array(fingerprint) });
 export type ResolutionsResponse = z.infer<typeof resolutionsResponse>;
+
+// POST /api/repos/:repoId/done
+export const doneRequest = z.strictObject({ fingerprints: bulkFingerprints });
+export type DoneRequest = z.infer<typeof doneRequest>;
+
+export const doneResponse = z.strictObject({ marked: z.array(fingerprint) });
+export type DoneResponse = z.infer<typeof doneResponse>;
 
 // PUT /api/repos/:repoId/baseline
 export const baselineRequest = z.strictObject({ scanId: uuid });

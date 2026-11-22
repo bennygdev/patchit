@@ -90,8 +90,12 @@ export function repoStats(scans: readonly ScanFile[], triage: TriageFile): Stats
   for (const f of done.at(-1)?.findings ?? []) {
     if (f.lifecycle !== "not_observed") continue;
     const gone = goneAt(f, done, index);
-    const resolvedAt = recordsFor(f, triage.resolutions)
-      .map((r) => timeOf(r.resolvedAt))
+    // A resolution, or a "Mark done" that no later scan contradicted, is when the user fixed it
+    const resolvedAt = [
+      ...recordsFor(f, triage.resolutions).map((r) => r.resolvedAt),
+      ...recordsFor(f, triage.doneMarks).map((m) => m.markedAt),
+    ]
+      .map(timeOf)
       .filter((t) => t > timeOf(f.lastSeenAt));
     const fixedAt = Math.min(...[gone, ...resolvedAt].filter((t): t is number => t !== null));
     if (Number.isFinite(fixedAt)) days.push(Math.max(0, fixedAt - timeOf(f.firstSeenAt)) / DAY_MS);

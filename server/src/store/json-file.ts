@@ -21,6 +21,8 @@ export type FileSpec<T> = {
   rel: string;
   schema: z.ZodType<T>;
   check?: (value: T) => string | null;
+  // The newest schema this patchit writes for the file; a higher one is a newer patchit's
+  version?: number;
 };
 
 export type ReadResult<T> =
@@ -39,12 +41,10 @@ function absolute(ctx: StoreContext, rel: string): string {
   return abs;
 }
 
-function newerSchema(json: unknown): number | null {
+function newerSchema(json: unknown, version: number): number | null {
   if (typeof json !== "object" || json === null || !("schema" in json)) return null;
   const { schema } = json;
-  return typeof schema === "number" && Number.isInteger(schema) && schema > SCHEMA_VERSION
-    ? schema
-    : null;
+  return typeof schema === "number" && Number.isInteger(schema) && schema > version ? schema : null;
 }
 
 function firstIssue(error: z.ZodError): string {
@@ -76,7 +76,7 @@ export async function readJson<T>(ctx: StoreContext, spec: FileSpec<T>): Promise
   } catch {
     return corrupt(ctx, abs, spec.rel, "isn't valid JSON");
   }
-  const newer = newerSchema(json);
+  const newer = newerSchema(json, spec.version ?? SCHEMA_VERSION);
   if (newer !== null) {
     ctx.problems.reportNewer(spec.rel, newer);
     return { kind: "newer", path: spec.rel, schema: newer };

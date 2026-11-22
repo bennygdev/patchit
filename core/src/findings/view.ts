@@ -46,6 +46,7 @@ export function toFindingView(e: EvaluatedFinding): FindingView {
     reopenReason: e.reopenReason,
     triage: e.triage,
     ignore: e.ignore,
+    done: e.done,
     suppressedInCode: f.suppressedInCode,
     aiSuggestion: e.aiSuggestion,
     newSinceLast: e.newSinceLast,

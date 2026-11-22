@@ -1,8 +1,9 @@
 import type { Lifecycle, ReopenReason, Tier, Triage } from "../api/common.ts";
-import type { Ignore, RankReason } from "../api/findings.ts";
+import type { DoneView, Ignore, RankReason } from "../api/findings.ts";
 import type { ThreatLookup } from "../threat/lookup.ts";
 import { type AiSuggestion, aiSuggestionFor, type UnitExplanation } from "./ai-suggestion.ts";
 import { isNewSinceBaseline, isNewSinceLast } from "./baseline.ts";
+import { doneOf, type ScanRun } from "./done.ts";
 import { ignoreState } from "./ignores.ts";
 import { createMatchIndex, type MatchIndex } from "./match.ts";
 import { assignRanks, compareRank } from "./rank.ts";
@@ -29,6 +30,8 @@ export type ReadInput = {
   explanations: ReadonlyMap<string, UnitExplanation>;
   lookup: ThreatLookup | null;
   now: Date;
+  // The scan's status, start and lanes, which settle a "Mark done"; without it marks wait
+  run?: ScanRun | null;
 };
 
 export type EvaluatedFinding = {
@@ -45,6 +48,7 @@ export type EvaluatedFinding = {
   tab: Tab;
   triage: Triage;
   ignore: Ignore | null;
+  done: DoneView | null;
   aiSuggestion: AiSuggestion | null;
   newSinceLast: boolean;
   newSinceBaseline: boolean;
@@ -76,6 +80,7 @@ function evaluateOne(f: StoredFinding, input: ReadInput, ctx: Context): Draft {
   const unitKey = unitKeyOf(f);
   // DESIGN.md §3.6: against the previous finished scan, or this scan when it's the only one
   const then = ctx.previous?.best(f) ?? f;
+  const tab = tabOf({ lifecycle: read.lifecycle, suppressed, activeIgnore });
   return {
     finding: f,
     unitKey,
@@ -90,9 +95,10 @@ function evaluateOne(f: StoredFinding, input: ReadInput, ctx: Context): Draft {
     ),
     lifecycle: read.lifecycle,
     reopenReason: read.reopenReason,
-    tab: tabOf({ lifecycle: read.lifecycle, suppressed, activeIgnore }),
+    tab,
     triage: triageOf({ suppressed, activeIgnore }),
     ignore: ignore.shown,
+    done: doneOf(f, tab, input.triage.doneMarks, input.run ?? null),
     newSinceLast: isNewSinceLast(read.lifecycle, f.notChecked),
     newSinceBaseline: isNewSinceBaseline(f, ctx.baseline),
   };

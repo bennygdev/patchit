@@ -121,3 +121,19 @@ test("corrupt settings are moved aside and replaced by defaults", async () => {
     assert.ok(names.includes("settings.json"));
   });
 });
+
+test("triage.json: schema 1 reads with no done marks, schema 3 is a newer patchit's", async () => {
+  await withStore(async (store, root) => {
+    assert.ok((await store.repos.put(githubRepo())).ok);
+    const path = join(repoDir(root), "triage.json");
+    const v1 = { schema: 1, ignores: [], resolutions: [], dismissedSuggestions: [] };
+    await writeFile(path, JSON.stringify(v1));
+    assert.deepEqual(await store.triage.get(ids.repo), {
+      kind: "ok",
+      value: { ...v1, schema: 2, doneMarks: [] },
+    });
+    await writeFile(path, JSON.stringify({ ...v1, schema: 3 }));
+    assert.equal((await store.triage.get(ids.repo)).kind, "newer");
+    assert.deepEqual(store.problems.corruptFiles(), []);
+  });
+});

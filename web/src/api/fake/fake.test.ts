@@ -11,6 +11,7 @@ import { dailyStatus, doctor } from "@patchit/core/api/doctor";
 import { type ScanEvent, scanEvent } from "@patchit/core/api/events";
 import {
   createIgnoresResponse,
+  doneResponse,
   findingResponse,
   findingsResponse,
 } from "@patchit/core/api/findings";
@@ -207,4 +208,31 @@ test("a history scan runs the history lane, and is refused as the server does wi
   const refused = await api.startScan(repoIds.checkout, { history: true, trigger: "user" });
   assert.equal(refused.ok ? null : refused.failure.error.code, "invalid_state");
   setScenario({ git: true, ai: "ask_first" });
+});
+
+test("Mark done: both states in the fake data, marked, unmarked, settled by a scan", async () => {
+  setScenario({ scan: "clean", ai: "auto_off" });
+  const api = fast();
+  const repo = repoIds.checkout;
+  const doneOf = async (fingerprint: string) =>
+    data(await api.listFindings(repo, "latest")).findings.find((f) => f.fingerprint === fingerprint)
+      ?.done ?? null;
+  assert.equal((await doneOf(fp.jwt))?.state, "waiting");
+  assert.equal((await doneOf(fp.artipacked))?.state, "still_found");
+  parses(doneResponse, data(await api.markDone(repo, [fp.kev])), "done");
+  assert.equal((await doneOf(fp.kev))?.state, "waiting");
+  data(await api.unmarkDone(repo, fp.kev));
+  assert.equal(await doneOf(fp.kev), null);
+  const again = await api.unmarkDone(repo, fp.kev);
+  assert.equal(!again.ok && again.failure.error.code, "not_found");
+  const ignored = await api.markDone(repo, [fp.imgResize]);
+  assert.equal(!ignored.ok && ignored.failure.error.code, "invalid_state");
+
+  const { scanId } = data(await api.startScan(repo, { history: false, trigger: "user" }));
+  await collect((listener) => api.watchScan(scanId, listener));
+  const after = data(await api.listFindings(repo, "latest")).findings;
+  const jwt = after.find((f) => f.fingerprint === fp.jwt);
+  assert.deepEqual([jwt?.lifecycle, jwt?.done], ["not_observed", null]);
+  assert.equal(after.find((f) => f.fingerprint === fp.artipacked)?.done?.state, "still_found");
+  setScenario({ scan: "clean", ai: "ask_first" });
 });

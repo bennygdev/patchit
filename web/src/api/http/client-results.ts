@@ -1,6 +1,7 @@
 import {
   baselineResponse,
   createIgnoresResponse,
+  doneResponse,
   findingResponse,
   findingsResponse,
   resolutionsResponse,
@@ -27,6 +28,8 @@ type ResultMethods = Pick<
   | "dismissSuggestion"
   | "resolve"
   | "unresolve"
+  | "markDone"
+  | "unmarkDone"
   | "setBaseline"
   | "getPrompt"
   | "batchPrompts"
@@ -64,6 +67,10 @@ export function resultsApi(r: Requester, events: EventDeps): ResultMethods {
       r.json("POST", api`/api/repos/${repoId}/resolutions`, resolutionsResponse, { fingerprints }),
     unresolve: (repoId, fingerprint) =>
       r.done("DELETE", api`/api/repos/${repoId}/resolutions/${fingerprint}`),
+    markDone: (repoId, fingerprints) =>
+      r.json("POST", api`/api/repos/${repoId}/done`, doneResponse, { fingerprints }),
+    unmarkDone: (repoId, fingerprint) =>
+      r.done("DELETE", api`/api/repos/${repoId}/done/${fingerprint}`),
     setBaseline: (repoId, scanId) =>
       r.json("PUT", api`/api/repos/${repoId}/baseline`, baselineResponse, { scanId }),
 

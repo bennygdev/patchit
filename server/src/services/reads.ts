@@ -119,6 +119,7 @@ export async function readScan(data: RepoData, scan: ScanFile, deps: ReadDeps): 
       ),
       lookup,
       now,
+      run: { status: scan.status, startedAt: scan.startedAt, lanes: scan.lanes },
     });
   const promptScan = promptScanOf(scan);
   const first = read(new Map());

@@ -95,8 +95,10 @@ export function scansApi(ctx: FakeContext): ScansApi {
       for (const f of findings) {
         const lane = detail.lanes.find((l) => l.lane === laneOf[f.kind]);
         f.notCheckedInLatest = lane?.state !== "done";
-        if (verifyUnitId && f.unitId === verifyUnitId && f.rank !== null) {
-          Object.assign(f, { lifecycle: "not_observed", newSinceLast: false });
+        // A waiting "Mark done" was a real fix in the fake: a scan that checks it finds it gone
+        const markFixed = f.done?.state === "waiting" && lane?.state === "done";
+        if ((verifyUnitId && f.unitId === verifyUnitId && f.rank !== null) || markFixed) {
+          Object.assign(f, { lifecycle: "not_observed", newSinceLast: false, done: null });
         }
       }
       rerank(store, detail.repoId);
