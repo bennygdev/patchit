@@ -17,7 +17,7 @@ What it looks for, most urgent first:
 2. **Exploited packages:** vulnerable versions that are being exploited now ([CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)), then those likely to be ([EPSS](https://www.first.org/epss/)).
 3. **Leaked secrets** and **risky GitHub Actions workflows:** the tokens and unpinned actions that attackers use to get into a project and its releases.
 
-![The ranked list of findings for a repository: a bar counting the open findings in each tier, then a malicious package first, a known exploited one, and leaked secrets, one of them marked done with a green tick](docs/images/findings.png)
+![The ranked list of findings for a repository: a bar counting the open findings in each tier, then a malicious package first, a known exploited one, and two leaked secrets, each with Mark done and Fix](docs/images/findings.png)
 
 - **Proven scanners, not detection of its own:** [OSV-Scanner](https://github.com/google/osv-scanner) for packages, [Betterleaks](https://github.com/betterleaks/betterleaks) for secrets and [zizmor](https://docs.zizmor.sh/) for workflows. Each is a pinned release, checked by SHA-256 before every run.
 - **Your code stays with you.** There's no patchit server, no account and no telemetry. [What leaves your machine](#what-leaves-your-machine) is short.
