@@ -277,7 +277,7 @@ States: `new`, `persisting`, `reopened`, `not_observed`, `resolved`. "Not observ
 - **Since last scan:** `newSinceLast` is true when the lifecycle is `new` or `reopened`. A carried finding (`notChecked`) wasn't checked, so it isn't new.
 - **Since baseline:** `newSinceBaseline` is true when the finding is present now (observed or carried) and wasn't in the baseline scan, observed or carried.
   - The baseline is the repository's first finished scan until the user sets another (`PUT /api/repos/:repoId/baseline`).
-  - Only the scan ID is stored (§12.2). The UI calls it "since first scan" while it's still the first scan.
+  - Only the scan ID is stored (§12.2). The UI shows "New" only for `newSinceLast`; the baseline appears only as the Filter menu's "New since <date>" and in the findings page's scans card ("Count new from here", with Undo). A first scan (`previousScanId` null, `counts.firstScan` true) shows no New pill or new count anywhere, and says "First scan" instead.
 
 ### 3.9 Ignores
 
@@ -943,7 +943,7 @@ Blocks appear in this order. A block with nothing to say is left out, except `<r
 <findings unit="<unit key>">
 1. <IDs>: <title>. Severity <label> (<score>). KEV: <yes, added YYYY-MM-DD | no | not available>.
    EPSS: <p>% (<n>th percentile) | not available. Fix: <yes | no>.
-   Found by <scanner> <version> in <path>[ line <n>].[ Git: <tracked | only in history | not tracked | unknown whether tracked>[ (<n> commits)].]
+   Found by <scanner> <version, the bare number such as 2.7.1> in <path>[ line <n>].[ Git: <tracked | only in history | not tracked | unknown whether tracked>[ (<n> commits)].]
 2. …
 </findings>
 
@@ -1137,6 +1137,8 @@ From a table in `core/src/prompts/steps/`, per unit kind.
 
 "Review the change and run your tests. Check that any new dependency name is exactly right: AI agents can suggest packages that don't exist, or look-alikes."
 
+Beside a single unit's prompt in the finding sheet, the note fits the unit: a package unit gets the caveat above; a secret's file, "Check that the value is gone from the file and that you rotated it at the provider."; a workflow file, "Review the workflow change before you push it." (a file with both gets both). "Copy all prompts" keeps the caveat.
+
 ## 10. AI explanations
 
 `core/src/ai/`. The AI explains; it never decides. Its output is untrusted text (§10.10).
@@ -1249,7 +1251,7 @@ A provider "trains on input" when §10.1's table says so: Gemini's free tier, an
   - The OK is stored per consent key: provider, base URL, and trains-on-input. Changing the Gemini tier, or the compatible URL, asks again.
   - The automatic pass waits in `awaiting_consent` and shows the first unit's preview.
 - **Withdrawing:** "Ask again before sending" in Settings (`DELETE /api/ai/consent`).
-- **Turning it off:** "Explain automatically" (`ai.autoExplain`) in Settings turns the automatic pass off. Manual Explain still works.
+- **Turning it off:** "Explain automatically" (`ai.autoExplain`) in Settings turns the automatic pass off. Manual Explain still works. Until a provider is chosen, the switch and the per-scan cap are disabled and shown off; the cap saves when the field is left, like the switches.
 - **Nothing is preselected:** until the user picks a provider, no data can be sent.
 
 ### 10.7 The automatic pass
@@ -1258,7 +1260,7 @@ Runs after each finished scan, when `ai.autoExplain` is on, a provider is set an
 - **While the scanners run,** the scan's pass is `queued` when `ai.autoExplain` is on and a provider is set, else `off` or `no_provider`, so the scan run screen says what will happen.
 - **What:** one explanation per unit of fix with open findings, in unit rank order.
 - **Skipped:** units whose current explanation, or a decline, has the same `inputHash`: the SHA-256 of the system prompt version, provider, model and the payload before the last redaction pass (§10.4), so the check needs no Betterleaks run. Unchanged units are never paid for twice, and a declined payload isn't sent again, since that repeats the refusal and counts toward OpenAI's cyber checks. Regenerate still sends.
-- **A failed attempt never replaces** a current explanation of the same inputs.
+- **A failed attempt never replaces** a good explanation, even one that's out of date (`stale`).
 - **Cap:** `ai.maxUnitsPerScan` units per scan (default 50, from 0 to 1,000). "Explain the rest" adds 50 more for that scan.
 - **One call at a time,** across every scan, in the order passes started. A newer scan's pass for the same repository stops the older one.
 - **Rate limits:** on a 429, every pass pauses until `retry-after` (capped at 24 hours), or backs off from 30 seconds doubling to 15 minutes, then resumes. The state is `paused_rate_limit`, with `pausedUntil`.
@@ -1307,6 +1309,7 @@ Runs after each finished scan, when `ai.autoExplain` is on, a provider is set an
 ### 10.10 Where AI output goes
 
 - **Shown as plain text,** labelled "AI explanation" with the provider, model, time, a "What was sent" disclosure (the stored payload) and Regenerate. It's never rendered as HTML or Markdown, and links in it aren't clickable.
+- **A failed Regenerate** leaves the last good explanation shown, with the error beside it ("The explanation above is the last one that worked.").
 - **In prompts,** only inside `<untrusted-analysis>` (§9.2).
 - **It never changes a finding's state,** rank, target, steps or checks. The only effect is the AI suggestion label (§3.11), which the user confirms or dismisses.
 - **Stored** in `explanations.json` (§12.3) with the exact payload sent.
@@ -1314,7 +1317,7 @@ Runs after each finished scan, when `ai.autoExplain` is on, a provider is set an
 ### 10.11 Models
 
 - **The user picks the provider at set-up.** Until then there's none.
-- The model list comes from the provider's own models endpoint (`GET /api/ai/models`). Listing needs the provider, its address and its key, never a model, so Gemini and `openai-compatible` list theirs before one is picked. Each provider has a suggested model, filled in only when the user picks that provider:
+- The model list comes from the provider's own models endpoint (`GET /api/ai/models`). Listing needs the provider, its address and its key, never a model, so Gemini and `openai-compatible` list theirs before one is picked. The UI asks for the list only once the provider's key is set (Anthropic, OpenAI, Gemini) or its address is saved (Ollama, `openai-compatible`). Each provider has a suggested model, filled in only when the user picks that provider:
   - Anthropic: `claude-haiku-5-5`;
   - OpenAI: `gpt-6-luna` (unverified ID);
   - Ollama: `qwen3.5:9b`;
@@ -1478,7 +1481,7 @@ Every file has `"schema": 1`, except `triage.json`, which is 2: schema 2 added `
 
 ### 12.7 Local statistics; no telemetry
 
-- **Statistics are derived from scan history** (`GET /api/repos/:repoId/stats`):
+- **Statistics are derived from scan history** (`GET /api/repos/:repoId/stats`), shown on the repository's findings page from two finished scans:
   - open findings per finished scan, oldest first (`at` is its `finishedAt`), by tier: the Open tab (§3.13) worked out with that scan's own `threatAtScan` and the ignores and resolutions that existed then;
   - the median time to fix, rounded to 0.1 day: days from `firstSeenAt` to the earlier of the first finished scan after `lastSeenAt` that shows it `not_observed`, and the user's resolution or done mark (one later than `lastSeenAt`).
 - **They never leave the machine.** patchit has no telemetry, no crash reporting, and no update check.
@@ -1595,7 +1598,7 @@ The API can set a key, delete it, and say whether one is set and where from (§1
    - a scan still unfinished after the queue was found idle twice, or after 6 hours **(default)**, is recorded as failed ("didn't finish"); a `scan_in_progress` refusal is tried twice more;
    - offline OSV mode refreshes its databases as part of these scans (§5.5); there's no separate step.
    - A failure in step 1 never stops the re-scans.
-3. **New findings** are flagged against the baseline and the last scan (§3.8). The Repositories screen shows "n new since yesterday", worked out from the scans (`counts.newSinceLast`), not stored.
+3. **New findings** are flagged against the baseline and the last scan (§3.8). The Repositories screen shows "n new since yesterday", worked out from the scans (`counts.newSinceLast`), not stored, and hides it on a repository's first scan (`counts.firstScan`).
 4. **The AI pass** runs after each re-scan, as after any scan (§10.7). Unchanged units aren't explained again.
 
 - The result (`lastRunAt`, `nextRunAt`, and per repository `ok`, `scanId` and `error`) goes in `state/daily.json`. A skipped repository is `ok: false` with the error code `reupload_required` or `github_not_connected`. Errors hold patchit's fixed texts or the scan's own scrubbed error, never what a dependency threw. A run that was stopped writes nothing.
@@ -1712,15 +1715,22 @@ type RepoSummary = {
   local: { path: string } | null
   lastScan: ScanSummary | null
   baseline: { scanId: string; setAt: string; isFirstScan: boolean } | null
-  counts: { open: number; newSinceLast: number; malicious: number; kev: number } | null
+  counts: FindingCounts | null
 }
+
+// tiers: open findings per tier, counted at read time like the findings list (§3.5);
+// firstScan: the counted scan had no finished scan before it, so nothing in it is new
+type FindingCounts = { open: number; newSinceLast: number; malicious: number; kev: number
+  tiers: { malicious: number; kev: number; leaked_secret: number; likely_exploited: number
+           other: number }
+  firstScan: boolean }
 
 type ScanSummary = {
   id: string; repoId: string; status: ScanStatus; trigger: "user" | "verify" | "daily"
   startedAt: string; finishedAt: string | null
   source: { kind: "github" | "local" | "upload"; label: string; ref: string | null
             commit: string | null; history: boolean }
-  counts: { open: number; newSinceLast: number; malicious: number; kev: number } | null
+  counts: FindingCounts | null
   error: ApiErrorBody | null
 }
 
@@ -1998,7 +2008,7 @@ type UnitView = {
 - **`explain`** waits for the provider, 120 seconds at most **(default)**. Errors:
   - `consent_required` (409, the client shows the preview first);
   - `provider_not_configured` (409), `key_missing` (409);
-  - `upstream_error` (502).
+  - `upstream_error` (502), also when the provider fails or answers in the wrong form while a good explanation exists: that one is kept and nothing is written (§10.7).
   - A refusal isn't an error: it's an `Explanation` with state `declined`.
 - **`models`:** `provider_not_configured`, `key_missing` or `upstream_error` when it can't list.
 
@@ -2097,12 +2107,12 @@ type Doctor = {
 
 | Screen | Routes |
 |---|---|
-| 1. Welcome ("Scan a folder", "Connect GitHub (read-only)"), and the repository list once one is saved (cards with a source icon and the malicious and KEV counts beside their tier glyphs; "Scan now", "Scan with history", Daily, Forget) | `GET /api/app`, `GET /api/repos`, `GET /api/github`, `POST /api/repos` (local), `POST /api/uploads` and its batch and finish routes, `POST /api/repos/:repoId/scans` (`history: true` only from the history dialog, §6.6), `PATCH` and `DELETE /api/repos/:repoId` |
+| 1. Welcome ("Scan a folder", "Connect GitHub (read-only)"), and the repository list once one is saved (cards with a source icon, a small tier strip under the name and the malicious and KEV counts beside their tier glyphs; Daily and "Scan now", with "Scan with history" and Forget in a "…" menu); the Scans list's finished rows show the same tier strip and how long the scan took | `GET /api/app`, `GET /api/repos`, `GET /api/github`, `POST /api/repos` (local), `POST /api/uploads` and its batch and finish routes, `POST /api/repos/:repoId/scans` (`history: true` only from the history dialog, §6.6), `PATCH` and `DELETE /api/repos/:repoId` |
 | 2. Connect GitHub (code, countdown, Expired, Cancelled, repository choice) | `POST /api/github/device`, `GET` and `DELETE /api/github/device/:flowId`, `POST /api/github/pat`, `GET /api/github`, `GET /api/github/repos`, `POST /api/repos` |
-| 3. Scan run (a row per lane plus the AI pass, data dates, "listed, not obeyed") | `POST /api/repos/:repoId/scans`, `GET /api/scans/:scanId`, `GET /api/scans/:scanId/events`, `POST .../cancel`, `POST .../ai/resume` and `.../ai/stop`, `POST /api/ai/preview`, `POST /api/ai/consent` |
-| 4. Findings (a source icon by the repository's name; the triage line, whose segments filter by tier; four tabs; filters and grouping in the Filter menu; a triage tag per finding with its "why" line, "Mark done" and "Fix" (on phones, both in the sheet); "Copy all prompts"; new since last scan and baseline; "Scan now" and "Scan with history") | `GET /api/repos/:repoId/findings`, `GET /api/repos/:repoId`, `GET /api/repos/:repoId/scans`, `POST /api/repos/:repoId/done`, `DELETE /api/repos/:repoId/done/:fingerprint`, `PUT /api/repos/:repoId/baseline`, `POST /api/repos/:repoId/prompts/batch`, `GET /api/repos/:repoId/export`, `POST /api/repos/:repoId/scans` |
-| 5. Finding detail: a side sheet headed by the finding's tier stub, in one scroll: Mark done and Ignore, why it's ranked here (an EPSS gauge, a CVSS ladder), the fix patchit worked out, the prompt, Rescan to verify, the AI explanation, evidence, advisories, history | `GET /api/repos/:repoId/findings/:fingerprint`, `GET /api/repos/:repoId/prompts/:unitId`, `POST /api/ai/preview`, `POST /api/ai/consent`, `POST /api/ai/explain`, `GET /api/repos/:repoId/explanations/:unitId`, ignore, resolution, done and dismiss-suggestion routes, `POST /api/repos/:repoId/scans` with `trigger: "verify"` |
-| 6. Settings (AI, data and scanner health with the EPSS and KEV attribution of §7.2, saved repositories and schedule, GitHub: four sections set apart by their headings and space, with no boxes) | `GET` and `PATCH /api/settings`, `GET`, `PUT` and `DELETE /api/keys/...`, `GET /api/ai/providers`, `GET /api/ai/models`, `DELETE /api/ai/consent`, `GET /api/doctor`, `POST /api/doctor/install`, `POST /api/threat/refresh`, `GET` and `POST /api/daily...`, `GET`, `PATCH` and `DELETE /api/repos/...`, `GET /api/repos/:repoId/stats`, `GET /api/repos/:repoId/export`, `DELETE /api/github` |
+| 3. Scan run (a row per lane plus the AI pass, data dates, "listed, not obeyed"; sections set apart by their headings, with no boxes; the "never 0 findings" note only when a lane failed or wasn't checked; default skips (§6.4) not listed) | `POST /api/repos/:repoId/scans`, `GET /api/scans/:scanId`, `GET /api/scans/:scanId/events`, `POST .../cancel`, `POST .../ai/resume` and `.../ai/stop`, `POST /api/ai/preview`, `POST /api/ai/consent` |
+| 4. Findings (a source icon by the repository's name; the triage line, whose segments filter by tier; four tabs; filters and grouping in the Filter menu; a triage tag per finding with its "why" line, "Mark done" and "Fix" (on phones, both in the sheet; "other" findings get a compact tag with a smaller stub and a dash glyph); "Copy all prompts"; "New" since the last scan (none on a first scan), the baseline in the Filter menu and the scans card; a local folder's path shortened, with the full path in a tooltip and a copy button; the repository's scans with its baseline, and open findings per scan with the median time to fix (from two finished scans); "Scan now" and "Scan with history") | `GET /api/repos/:repoId/findings`, `GET /api/repos/:repoId`, `GET /api/repos/:repoId/scans`, `POST /api/repos/:repoId/done`, `DELETE /api/repos/:repoId/done/:fingerprint`, `PUT /api/repos/:repoId/baseline`, `POST /api/repos/:repoId/prompts/batch`, `GET /api/repos/:repoId/export`, `GET /api/repos/:repoId/stats`, `POST /api/repos/:repoId/scans` |
+| 5. Finding detail: a side sheet (680 px wide on desktop) headed by the finding's tier stub, in one scroll: Mark done and Ignore, why it's ranked here (an EPSS gauge, a CVSS ladder), the fix patchit worked out (a workflow finding's own rule fix first, then "Also in this file"), the prompt (a 14-line preview with "Show the whole prompt"), Rescan to verify, the AI explanation, evidence, advisories (backtick spans as code, text only; references as "host · ID", the first 5 then "Show all"), history (from two scans up) | `GET /api/repos/:repoId/findings/:fingerprint`, `GET /api/repos/:repoId/prompts/:unitId`, `POST /api/ai/preview`, `POST /api/ai/consent`, `POST /api/ai/explain`, `GET /api/repos/:repoId/explanations/:unitId`, ignore, resolution, done and dismiss-suggestion routes, `POST /api/repos/:repoId/scans` with `trigger: "verify"` |
+| 6. Settings (AI, data and scanner health with the EPSS and KEV attribution of §7.2, the daily schedule, GitHub: four sections set apart by their headings and space, with no boxes, in one column about 670 px wide; deleting a key asks first, and saved fields say "Saved") | `GET` and `PATCH /api/settings`, `GET`, `PUT` and `DELETE /api/keys/...`, `GET /api/ai/providers`, `GET /api/ai/models`, `DELETE /api/ai/consent`, `GET /api/doctor`, `POST /api/doctor/install`, `POST /api/threat/refresh`, `GET` and `POST /api/daily...`, `GET /api/repos`, `DELETE /api/github` |
 
 - **Desktop first:** patchit runs on the user's own computer, so the screens are designed for desktop widths. Phone widths (375 px and up) work without sideways scrolling; below 768 px every switch has a 44 px tall hit area, and desktop sizes are unchanged.
 

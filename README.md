@@ -116,9 +116,9 @@ docker compose up
 
 Each scanner's row on the scan page ends **Done** with a count, **Not checked** with the reason (for example no workflows to check), or **Failed** with what to do. A failed scanner never makes earlier findings disappear: they stay, marked "Not checked in the latest scan".
 
-**Secrets in git history:** "Scan with history", on the repository list and the findings page, also runs Betterleaks over every past commit of a GitHub repository or a local git repository, so it finds secrets that were deleted but are still in every clone. It needs git, says what it does before it starts, and covers that one scan: daily re-scans never include history. On GitHub it includes pull-request branches, outside contributors' too. For a local folder, git itself reads the repository to copy its history, so scan the history only of folders you trust, with git kept up to date.
+**Secrets in git history:** "Scan with history", in a repository's "…" menu on the Repositories page and on its findings page, also runs Betterleaks over every past commit of a GitHub repository or a local git repository, so it finds secrets that were deleted but are still in every clone. It needs git, says what it does before it starts, and covers that one scan: daily re-scans never include history. On GitHub it includes pull-request branches, outside contributors' too. For a local folder, git itself reads the repository to copy its history, so scan the history only of folders you trust, with git kept up to date.
 
-patchit refreshes KEV and EPSS once a day and re-scans your saved GitHub repositories and local folders daily while it's running. Ranks move with the new data even without a new scan. Every scan is kept, with no limit; "Forget" in Settings deletes everything about one repository.
+patchit refreshes KEV and EPSS once a day and re-scans your saved GitHub repositories and local folders daily while it's running. Ranks move with the new data even without a new scan. Every scan is kept, with no limit; "Forget", in a repository's "…" menu on the Repositories page, deletes everything about it.
 
 ### The ranked list
 
@@ -126,7 +126,7 @@ Open findings are sorted by tier first: malicious, then known exploited (KEV), t
 
 - **Mark done:** the Open tab works as a to-do list. When you've fixed a finding, "Mark done" ticks it and greys it out. The next scan settles it: a finding it no longer sees moves to Fixed, and one it still finds says so, so you can check the fix or unmark it.
 - **Ignores:** pick a reason (Not affected, False positive, Tolerable risk, Fix started, No time). Not affected and False positive need a comment. An ignore can lapse on a date or when a fix becomes available, and lapses by itself if the finding becomes malicious or known exploited.
-- **Baselines:** "new since first scan" counts from the repository's first scan until you pick another scan to count from.
+- **New:** "New" marks a finding that wasn't in the last scan; a repository's first scan has nothing to compare with, so it says "First scan" instead. The Filter menu's "New since <date>" counts from a baseline: the first scan, until you pick another with "Count new from here" in the scans list on the findings page.
 
 ### Fix prompts
 
@@ -134,7 +134,7 @@ Open findings are sorted by tier first: malicious, then known exploited (KEV), t
 
 Every unit of fix (one package upgrade, or one file) gets one prompt that names every open finding in it. Copy it, or download it, and paste it into the coding agent you already use: Claude Code, Codex, Copilot, Cursor or any other. To fix several at once, "Copy all prompts" on the Open tab copies one text with every open unit in rank order, leaving out the ones you've marked done and are waiting on the next scan. Past 20 units or 120,000 characters, it opens the text in parts small enough to paste, to copy one at a time. No AI is needed for the prompt: patchit works out the target version and the steps itself.
 
-The prompt quotes code, advisory text and any AI explanation in fenced data blocks, and tells your agent never to follow instructions inside them. That lowers the risk; it can't remove it (see [Known limits](#known-limits)). As the app says beside every prompt:
+The prompt quotes code, advisory text and any AI explanation in fenced data blocks, and tells your agent never to follow instructions inside them. That lowers the risk; it can't remove it (see [Known limits](#known-limits)). As the app says beside a package's prompt:
 
 > Review the change and run your tests. Check that any new dependency name is exactly right: AI agents can suggest packages that don't exist, or look-alikes.
 
@@ -163,7 +163,7 @@ The Export menu saves the findings as JSON, or as SARIF 2.1.0 for GitHub code sc
 
 ![Settings, Scanners and data: OSV-Scanner, Betterleaks and zizmor verified, git found, and the dates of the KEV and EPSS data](docs/images/scanner-health.png)
 
-Settings shows each scanner's pinned version and whether it's verified, the age of the threat data, the AI set-up, your saved repositories with their daily re-scan switch and statistics, and the GitHub connection. "Offline OSV mode" keeps package names on your computer: OSV-Scanner then matches against downloaded databases instead of asking OSV.dev (a JavaScript project downloads about 210 MB a day).
+Settings shows each scanner's pinned version and whether it's verified, the age of the threat data, the AI set-up, the daily schedule, and the GitHub connection. Each repository's Daily switch is on the Repositories page, and its open findings per scan and median time to fix are on its findings page. "Offline OSV mode" keeps package names on your computer: OSV-Scanner then matches against downloaded databases instead of asking OSV.dev (a JavaScript project downloads about 210 MB a day).
 
 ## What leaves your machine
 
