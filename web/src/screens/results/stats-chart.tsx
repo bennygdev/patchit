@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { formatDate, formatDateTime, formatTime, plural } from "@/lib/format";
-import { nearest, plot } from "@/screens/settings/stats-geometry";
+import { nearest, plot } from "@/screens/results/stats-geometry";
 
 const TOP = 8;
 const PLOT = 64;
@@ -126,7 +126,7 @@ export function StatsChart({ stats }: { stats: StatsResponse }) {
 
   return (
     <figure className="flex flex-col gap-1.5">
-      <figcaption className="text-xs text-muted-foreground">Open findings per scan</figcaption>
+      <figcaption className="sr-only">Open findings per scan</figcaption>
       <p className="text-xs font-medium tabular-nums" aria-live="polite">
         {point ? readout(point) : ""}
       </p>

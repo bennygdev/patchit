@@ -6,6 +6,14 @@ import type { ApiFailure } from "@/api/client";
 import { useDeleteKey, useSetKey } from "@/api/mutations-system";
 import { Failure } from "@/components/bits";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -32,16 +40,72 @@ function keptIn(keyStore: Doctor["keyStore"] | null, name: SettableKeyName): str
   return "Kept in your keychain, never in patchit's files, and never shown again.";
 }
 
+function DeleteBody({
+  name,
+  provider,
+  onDone,
+}: {
+  name: SettableKeyName;
+  provider: string;
+  onDone: () => void;
+}) {
+  const deleteKey = useDeleteKey();
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="pr-8">Delete the {provider} key?</DialogTitle>
+        <DialogDescription>You'd need to paste it again.</DialogDescription>
+      </DialogHeader>
+      {deleteKey.error && <Failure failure={deleteKey.error.failure} />}
+      <DialogFooter>
+        <Button variant="outline" onClick={onDone}>
+          Keep it
+        </Button>
+        <Button
+          variant="destructive"
+          disabled={deleteKey.isPending}
+          onClick={() => deleteKey.mutate(name, { onSuccess: onDone })}
+        >
+          Delete the key
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+// Deleting a key can't be undone here, so it asks first; the body mounts only while open
+function DeleteKey({
+  name,
+  provider,
+  open,
+  onOpenChange,
+}: {
+  name: SettableKeyName;
+  provider: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {open && <DeleteBody name={name} provider={provider} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function KeySet({
   name,
+  provider,
   status,
   onReplace,
 }: {
   name: SettableKeyName;
+  provider: string;
   status: KeyStatus;
   onReplace: () => void;
 }) {
-  const deleteKey = useDeleteKey();
+  const [confirm, setConfirm] = useState(false);
   const external = status.source === "env" || status.source === "secret_file" || !status.writable;
   return (
     <div className="flex flex-col gap-2">
@@ -65,16 +129,12 @@ function KeySet({
           <Button variant="outline" onClick={onReplace}>
             Replace
           </Button>
-          <Button
-            variant="outline"
-            disabled={deleteKey.isPending}
-            onClick={() => deleteKey.mutate(name)}
-          >
+          <Button variant="outline" onClick={() => setConfirm(true)}>
             Delete
           </Button>
         </div>
       )}
-      {deleteKey.error && <Failure failure={deleteKey.error.failure} />}
+      <DeleteKey name={name} provider={provider} open={confirm} onOpenChange={setConfirm} />
     </div>
   );
 }
@@ -82,11 +142,13 @@ function KeySet({
 // Keys are write-only (DESIGN.md §11.3): the field sends the value once, then forgets it
 export function KeyField({
   name,
+  provider,
   status,
   keyStore,
   optional = false,
 }: {
   name: SettableKeyName;
+  provider: string;
   status: KeyStatus | undefined;
   keyStore: Doctor["keyStore"] | null;
   optional?: boolean;
@@ -98,7 +160,14 @@ export function KeyField({
   const setKey = useSetKey();
 
   if (status?.set && !replacing) {
-    return <KeySet name={name} status={status} onReplace={() => setReplacing(true)} />;
+    return (
+      <KeySet
+        name={name}
+        provider={provider}
+        status={status}
+        onReplace={() => setReplacing(true)}
+      />
+    );
   }
 
   return (

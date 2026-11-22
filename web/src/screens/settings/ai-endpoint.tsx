@@ -1,16 +1,17 @@
-import type { Settings, SettingsPatch } from "@patchit/core/api/settings";
+import type { Settings } from "@patchit/core/api/settings";
 import { useId } from "react";
 import { Choice } from "@/components/choice";
 import { Toggle } from "@/components/toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-type Patch = (body: SettingsPatch) => void;
+import type { SettingsSave } from "@/screens/settings/logic";
+import { SavedNote, useSaved } from "@/screens/settings/saved";
 
 // DESIGN.md §10.1, §10.5: Gemini's tier, the Ollama and compatible URLs, and training on input
-export function AiEndpoint({ ai, patch }: { ai: Settings["ai"]; patch: Patch }) {
+export function AiEndpoint({ ai, patch }: { ai: Settings["ai"]; patch: SettingsSave }) {
   const id = useId();
+  const { saved, flash } = useSaved();
   const compatible = ai.provider === "openai-compatible";
   return (
     <>
@@ -41,12 +42,12 @@ export function AiEndpoint({ ai, patch }: { ai: Settings["ai"]; patch: Patch }) 
             e.preventDefault();
             const value = new FormData(e.currentTarget).get("baseUrl");
             if (typeof value === "string" && value.trim()) {
-              patch({ ai: { baseUrl: value.trim() } });
+              patch({ ai: { baseUrl: value.trim() } }, flash);
             }
           }}
         >
           <Label htmlFor={`${id}-url`}>{compatible ? "Endpoint URL" : "Ollama's address"}</Label>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
             <Input
               key={ai.baseUrl ?? ""}
               id={`${id}-url`}
@@ -60,6 +61,7 @@ export function AiEndpoint({ ai, patch }: { ai: Settings["ai"]; patch: Patch }) 
             <Button type="submit" variant="outline">
               Save
             </Button>
+            <SavedNote saved={saved} />
           </div>
           <p className="text-xs text-muted-foreground">
             {compatible

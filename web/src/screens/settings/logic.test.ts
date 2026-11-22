@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { DailyStatus, Doctor } from "@patchit/core/api/doctor";
 import {
+  capEdit,
   dailyOutcome,
   dailyPoll,
   doctorPoll,
   modelOrNull,
+  modelsWait,
   POLL_MS,
   parseCap,
   parseGithubApp,
@@ -143,6 +145,28 @@ describe("fields", () => {
     for (const bad of ["", "-1", "1001", "2.5", "1e3", "ten", "99999"]) {
       assert.equal(parseCap(bad), null, bad);
     }
+  });
+
+  test("the cap saves only a changed, valid number", () => {
+    assert.deepEqual(capEdit(" 20 ", 20), { kind: "same" });
+    assert.deepEqual(capEdit("30", 20), { kind: "save", cap: 30 });
+    assert.deepEqual(capEdit("0", 20), { kind: "save", cap: 0 });
+    assert.deepEqual(capEdit("", 20), { kind: "bad" });
+    assert.deepEqual(capEdit("1001", 20), { kind: "bad" });
+  });
+
+  test("models are asked for only once the provider has its address and key", () => {
+    assert.equal(modelsWait(null, null, false, false), "provider");
+    assert.equal(modelsWait("anthropic", null, true, false), "key");
+    assert.equal(modelsWait("anthropic", null, true, true), "ready");
+    assert.equal(modelsWait("gemini", null, true, true), "ready");
+    assert.equal(modelsWait("ollama", null, false, false), "url");
+    assert.equal(modelsWait("ollama", "http://127.0.0.1:11434", false, false), "ready");
+    assert.equal(modelsWait("openai-compatible", null, false, true), "url");
+    assert.equal(
+      modelsWait("openai-compatible", "https://llm.example.com/v1", false, false),
+      "ready",
+    );
   });
 
   test("an empty model clears it", () => {

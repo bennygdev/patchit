@@ -1,7 +1,7 @@
 import type { ProviderInfo } from "@patchit/core/api/ai";
-import type { Settings, SettingsPatch } from "@patchit/core/api/settings";
+import type { Settings } from "@patchit/core/api/settings";
 import { MAX_UNITS_PER_SCAN } from "@patchit/core/api/settings";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRevokeConsent } from "@/api/mutations-results";
 import { ErrorText, Failure } from "@/components/bits";
 import { Toggle } from "@/components/toggle";
@@ -9,45 +9,59 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDate } from "@/lib/format";
-import { parseCap } from "@/screens/settings/logic";
+import { capEdit, type SettingsSave } from "@/screens/settings/logic";
+import { SavedNote, useSaved } from "@/screens/settings/saved";
 
-type Patch = (body: SettingsPatch) => void;
-
-function CapField({ value, patch }: { value: number; patch: Patch }) {
+function CapField({
+  value,
+  disabled,
+  patch,
+}: {
+  value: number;
+  disabled: boolean;
+  patch: SettingsSave;
+}) {
   const id = useId();
+  const [text, setText] = useState(String(value));
   const [bad, setBad] = useState(false);
+  const { saved, flash } = useSaved();
+  useEffect(() => setText(String(value)), [value]);
+  const commit = () => {
+    const edit = capEdit(text, value);
+    setBad(edit.kind === "bad");
+    if (edit.kind === "save") patch({ ai: { maxUnitsPerScan: edit.cap } }, flash);
+  };
   return (
-    <form
-      className="flex flex-col gap-1.5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const text = new FormData(e.currentTarget).get("cap");
-        const cap = typeof text === "string" ? parseCap(text) : null;
-        setBad(cap === null);
-        if (cap !== null) patch({ ai: { maxUnitsPerScan: cap } });
-      }}
-    >
+    <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>Most units of fix explained per scan</Label>
-      <div className="flex gap-2">
+      <div className="flex items-center gap-3">
         <Input
-          key={value}
           id={id}
-          name="cap"
+          value={text}
           inputMode="numeric"
-          defaultValue={String(value)}
           className="w-28"
           autoComplete="off"
+          disabled={disabled}
+          aria-invalid={bad}
+          onChange={(e) => setText(e.currentTarget.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            // Enter leaves the field, and leaving it saves; Escape puts the saved number back
+            if (e.key === "Enter") e.currentTarget.blur();
+            if (e.key === "Escape") {
+              setText(String(value));
+              setBad(false);
+            }
+          }}
         />
-        <Button type="submit" variant="outline">
-          Save
-        </Button>
+        <SavedNote saved={saved} />
       </div>
       {bad && (
         <ErrorText
           message={`Type a whole number from 0 to ${MAX_UNITS_PER_SCAN.toLocaleString("en-GB")}.`}
         />
       )}
-    </form>
+    </div>
   );
 }
 
@@ -59,26 +73,30 @@ export function AiSending({
 }: {
   ai: Settings["ai"];
   providers: ProviderInfo[];
-  patch: Patch;
+  patch: SettingsSave;
 }) {
   const id = useId();
   const revoke = useRevokeConsent();
+  const chosen = ai.provider !== null;
   return (
     <>
       <div className="flex items-start justify-between gap-3">
         <div>
           <Label htmlFor={`${id}-auto`}>Explain automatically</Label>
           <p className="text-xs text-muted-foreground">
-            After each scan, explain up to {ai.maxUnitsPerScan} units of fix, highest rank first.
+            {chosen
+              ? `After each scan, explain up to ${ai.maxUnitsPerScan} units of fix, highest rank first.`
+              : "Off until you choose a provider."}
           </p>
         </div>
         <Toggle
           id={`${id}-auto`}
-          checked={ai.autoExplain}
+          checked={chosen && ai.autoExplain}
+          disabled={!chosen}
           onCheckedChange={(autoExplain) => patch({ ai: { autoExplain } })}
         />
       </div>
-      <CapField value={ai.maxUnitsPerScan} patch={patch} />
+      <CapField value={ai.maxUnitsPerScan} disabled={!chosen} patch={patch} />
 
       <div className="flex flex-col gap-2">
         {ai.consents.length > 0 ? (

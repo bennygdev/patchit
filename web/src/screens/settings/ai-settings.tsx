@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { AiEndpoint } from "@/screens/settings/ai-endpoint";
 import { AiSending } from "@/screens/settings/ai-sending";
 import { KeyField } from "@/screens/settings/key-field";
+import { modelsWait, type SettingsSave } from "@/screens/settings/logic";
 import { ModelFields } from "@/screens/settings/model-fields";
 
 function DataUse() {
@@ -56,7 +57,9 @@ export function AiSettings({ settings }: { settings: Settings }) {
   const trains =
     (ai.provider === "gemini" && ai.geminiTier === "free") ||
     (ai.provider === "openai-compatible" && ai.customTrainsOnInput);
-  const send = (body: Parameters<typeof patch.mutate>[0]) => patch.mutate(body);
+  const send: SettingsSave = (body, onSaved) => patch.mutate(body, { onSuccess: onSaved });
+  const keyStatus = keys?.keys.find((k) => k.name === keyName);
+  const wait = modelsWait(ai.provider, ai.baseUrl, info?.needsKey ?? true, keyStatus?.set ?? false);
 
   return (
     <HeaderSection
@@ -105,12 +108,13 @@ export function AiSettings({ settings }: { settings: Settings }) {
           <KeyField
             key={keyName}
             name={keyName}
-            status={keys?.keys.find((k) => k.name === keyName)}
+            provider={info?.name ?? keyName}
+            status={keyStatus}
             keyStore={keyStore}
             optional={info?.needsKey === false}
           />
         )}
-        {ai.provider && <ModelFields ai={ai} patch={send} />}
+        {ai.provider && <ModelFields ai={ai} wait={wait} patch={send} />}
         <AiSending ai={ai} providers={list} patch={send} />
         {patch.error && <Failure failure={patch.error.failure} />}
         <DataUse />

@@ -1,13 +1,23 @@
-import type { Settings, SettingsPatch } from "@patchit/core/api/settings";
+import type { Settings } from "@patchit/core/api/settings";
 import { useId } from "react";
 import { useModels } from "@/api/queries";
 import { Choice } from "@/components/choice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MODEL_MAX, modelOrNull } from "@/screens/settings/logic";
+import {
+  MODEL_MAX,
+  type ModelsWait,
+  modelOrNull,
+  type SettingsSave,
+} from "@/screens/settings/logic";
+import { SavedNote, useSaved } from "@/screens/settings/saved";
 
-type Patch = (body: SettingsPatch) => void;
+const WAITING: Record<Exclude<ModelsWait, "ready">, string> = {
+  provider: "Choose a provider to see its models.",
+  url: "Save the address to see the models there.",
+  key: "Set the key to see this provider's models.",
+};
 
 function TextModel({
   id,
@@ -20,15 +30,16 @@ function TextModel({
   label: string;
   value: string | null;
   placeholder: string;
-  onSave: (model: string | null) => void;
+  onSave: (model: string | null, onSaved: () => void) => void;
 }) {
+  const { saved, flash } = useSaved();
   return (
     <form
-      className="flex gap-2"
+      className="flex items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         const text = new FormData(e.currentTarget).get("model");
-        if (typeof text === "string") onSave(modelOrNull(text));
+        if (typeof text === "string") onSave(modelOrNull(text), flash);
       }}
     >
       <Input
@@ -46,14 +57,23 @@ function TextModel({
       <Button type="submit" variant="outline">
         Save
       </Button>
+      <SavedNote saved={saved} />
     </form>
   );
 }
 
 // DESIGN.md §10.11: the provider's own list, or any model typed in; nothing is suggested unasked
-export function ModelFields({ ai, patch }: { ai: Settings["ai"]; patch: Patch }) {
+export function ModelFields({
+  ai,
+  wait,
+  patch,
+}: {
+  ai: Settings["ai"];
+  wait: ModelsWait;
+  patch: SettingsSave;
+}) {
   const id = useId();
-  const models = useModels(ai.provider);
+  const models = useModels(wait === "ready" ? ai.provider : null);
   const list = models.data?.models ?? [];
   return (
     <>
@@ -69,18 +89,23 @@ export function ModelFields({ ai, patch }: { ai: Settings["ai"]; patch: Patch })
             onChange={(model) => patch({ ai: { model } })}
           />
         )}
-        {models.isPending && <p className="text-xs text-muted-foreground">Loading models…</p>}
-        {models.error && (
-          <p className="text-xs text-muted-foreground">
-            The model list isn't available: {models.error.failure.error.message}
-          </p>
+        {wait !== "ready" ? (
+          <p className="text-xs text-muted-foreground">{WAITING[wait]}</p>
+        ) : models.isPending ? (
+          <p className="text-xs text-muted-foreground">Loading models…</p>
+        ) : (
+          models.error && (
+            <p className="text-xs text-muted-foreground">
+              The model list isn't available: {models.error.failure.error.message}
+            </p>
+          )
         )}
         <TextModel
           id={`${id}-typed`}
           label="Model ID"
           value={ai.model}
           placeholder="Or type a model ID"
-          onSave={(model) => patch({ ai: { model } })}
+          onSave={(model, onSaved) => patch({ ai: { model } }, onSaved)}
         />
       </div>
 
@@ -92,7 +117,7 @@ export function ModelFields({ ai, patch }: { ai: Settings["ai"]; patch: Patch })
             label="Fallback model"
             value={ai.fallbackModel}
             placeholder="None"
-            onSave={(fallbackModel) => patch({ ai: { fallbackModel } })}
+            onSave={(fallbackModel, onSaved) => patch({ ai: { fallbackModel } }, onSaved)}
           />
           <p className="text-xs text-muted-foreground">
             If the model declines, patchit asks this one once. Leave it empty for none.

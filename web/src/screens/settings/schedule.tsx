@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { usePatchSettings, useRunDaily } from "@/api/mutations-system";
 import { useDaily, useRepos } from "@/api/queries";
 import { queryKeys } from "@/api/query-keys";
-import { Blankslate, Failure, HeaderSection } from "@/components/bits";
+import { Failure, HeaderSection } from "@/components/bits";
 import { LineSkeleton, QueryFailure } from "@/components/states";
 import { Toggle } from "@/components/toggle";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,6 @@ import { Label } from "@/components/ui/label";
 import { formatDateTime } from "@/lib/format";
 import { href } from "@/lib/nav";
 import { dailyOutcome, dailyPoll } from "@/screens/settings/logic";
-import { RepoLine } from "@/screens/settings/repo-line";
 
 const OUTCOME = {
   scanned: { icon: CheckCircle2, tone: "text-success", text: "Scanned" },
@@ -124,34 +123,35 @@ function DailyJob({ settings, repos }: { settings: Settings; repos: RepoSummary[
   );
 }
 
-// Saved repositories, the daily job, statistics and export (DESIGN.md §12.7, §14, §15)
-export function ReposSchedule({ settings }: { settings: Settings }) {
+// The daily job only; each repository's Daily switch is on the Repositories page (DESIGN.md §14)
+export function Schedule({ settings }: { settings: Settings }) {
   const repos = useRepos();
-  const list = repos.data?.repos ?? [];
   return (
-    <HeaderSection id="repos" title="Saved repositories and schedule">
-      <div className="flex flex-col gap-4">
-        <DailyJob settings={settings} repos={list} />
-        {repos.isError ? (
-          <QueryFailure
-            failure={repos.error.failure}
-            what="saved repositories"
-            onRetry={() => repos.refetch()}
-          />
-        ) : repos.isPending ? (
-          <LineSkeleton what="saved repositories" />
-        ) : list.length === 0 ? (
-          <Blankslate title="No saved repositories">
-            Scan a folder or a GitHub repository and it shows up here.
-          </Blankslate>
-        ) : (
-          <ul className="divide-y">
-            {list.map((repo) => (
-              <RepoLine key={repo.id} repo={repo} />
-            ))}
-          </ul>
-        )}
-      </div>
+    <HeaderSection
+      id="schedule"
+      title="Schedule"
+      description={
+        <>
+          Turn re-scans on for each repository with its Daily switch on the{" "}
+          <a
+            className="underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground"
+            href={href({ name: "repos" })}
+          >
+            Repositories page
+          </a>
+          .
+        </>
+      }
+    >
+      {repos.isError ? (
+        <QueryFailure
+          failure={repos.error.failure}
+          what="saved repositories"
+          onRetry={() => repos.refetch()}
+        />
+      ) : (
+        <DailyJob settings={settings} repos={repos.data?.repos ?? []} />
+      )}
     </HeaderSection>
   );
 }

@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { formatDateTime } from "@/lib/format";
 import { go } from "@/lib/use-route";
 import { type GithubAppInput, parseGithubApp } from "@/screens/settings/logic";
+import { SavedNote, useSaved } from "@/screens/settings/saved";
 
 type AppProblem = Extract<GithubAppInput, { ok: false }>;
 
@@ -20,6 +21,7 @@ function GithubAppFields({ github }: { github: Settings["github"] }) {
   const id = useId();
   const patch = usePatchSettings();
   const [problem, setProblem] = useState<AppProblem | null>(null);
+  const { saved, flash } = useSaved();
   return (
     <form
       className="flex flex-col gap-2 border-t pt-4 text-sm"
@@ -33,7 +35,7 @@ function GithubAppFields({ github }: { github: Settings["github"] }) {
         };
         const parsed = parseGithubApp(text("clientId"), text("appSlug"));
         setProblem(parsed.ok ? null : parsed);
-        if (parsed.ok) patch.mutate({ github: parsed.patch });
+        if (parsed.ok) patch.mutate({ github: parsed.patch }, { onSuccess: flash });
       }}
     >
       <p className="font-medium">Your own GitHub App</p>
@@ -73,9 +75,12 @@ function GithubAppFields({ github }: { github: Settings["github"] }) {
       </div>
       {problem && <ErrorText message={problem.message} />}
       {patch.error && <Failure failure={patch.error.failure} />}
-      <Button type="submit" variant="outline" className="self-start" disabled={patch.isPending}>
-        Save
-      </Button>
+      <div className="flex items-center gap-3">
+        <Button type="submit" variant="outline" disabled={patch.isPending}>
+          Save
+        </Button>
+        <SavedNote saved={saved} />
+      </div>
     </form>
   );
 }

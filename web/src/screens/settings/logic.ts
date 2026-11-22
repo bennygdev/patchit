@@ -1,3 +1,4 @@
+import type { ProviderId } from "@patchit/core/api/common";
 import type { DailyStatus, Doctor } from "@patchit/core/api/doctor";
 import {
   githubAppSlug,
@@ -11,6 +12,8 @@ export const POLL_MS = 1500;
 export const REFRESH_WAIT_MS = 60_000;
 export const RUN_WAIT_MS = 10_000;
 export const MODEL_MAX = 200;
+
+export type SettingsSave = (body: SettingsPatch, onSaved?: () => void) => void;
 
 export type DailyOutcome = "scanned" | "skipped" | "failed";
 
@@ -91,6 +94,29 @@ export function parseCap(text: string): number | null {
   if (!/^\d{1,4}$/.test(trimmed)) return null;
   const n = Number(trimmed);
   return n <= MAX_UNITS_PER_SCAN ? n : null;
+}
+
+export type CapEdit = { kind: "same" } | { kind: "bad" } | { kind: "save"; cap: number };
+
+// The cap saves on blur like a setting: unchanged text sends nothing
+export function capEdit(text: string, current: number): CapEdit {
+  const cap = parseCap(text);
+  if (cap === null) return { kind: "bad" };
+  return cap === current ? { kind: "same" } : { kind: "save", cap };
+}
+
+export type ModelsWait = "ready" | "provider" | "url" | "key";
+
+// DESIGN.md §10.11: listing needs the provider, its address and its key, so ask only once all exist
+export function modelsWait(
+  provider: ProviderId | null,
+  baseUrl: string | null,
+  needsKey: boolean,
+  keySet: boolean,
+): ModelsWait {
+  if (provider === null) return "provider";
+  if ((provider === "ollama" || provider === "openai-compatible") && baseUrl === null) return "url";
+  return needsKey && !keySet ? "key" : "ready";
 }
 
 // An empty model field clears the setting; anything else is sent trimmed
