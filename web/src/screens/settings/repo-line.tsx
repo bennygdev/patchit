@@ -20,7 +20,7 @@ function RepoStats({ repoId }: { repoId: string }) {
   if (points.length === 0) return null;
   const days = timeToFix.medianDays;
   return (
-    <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3">
+    <div className="flex flex-col gap-3">
       <StatsChart stats={stats.data} />
       <p className="text-xs text-muted-foreground">
         {days === null

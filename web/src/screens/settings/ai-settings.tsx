@@ -5,7 +5,7 @@ import { AlertTriangle } from "lucide-react";
 import { useId } from "react";
 import { usePatchSettings } from "@/api/mutations-system";
 import { useApiKeys, useDoctor, useProviders } from "@/api/queries";
-import { Failure, OutLink, Section } from "@/components/bits";
+import { Failure, HeaderSection, OutLink } from "@/components/bits";
 import { Choice } from "@/components/choice";
 import { LineSkeleton, QueryFailure } from "@/components/states";
 import { Label } from "@/components/ui/label";
@@ -16,7 +16,7 @@ import { ModelFields } from "@/screens/settings/model-fields";
 
 function DataUse() {
   return (
-    <div className="rounded-lg bg-muted/50 p-3 text-sm">
+    <div className="text-sm">
       <p className="font-medium">What AI explanations send</p>
       <ul className="mt-1 list-disc pl-5 text-muted-foreground">
         <li>Per unit of fix: finding IDs, severity, KEV and EPSS, package names and versions.</li>
@@ -31,7 +31,7 @@ function DataUse() {
 // The chosen provider's data terms, from the server's providers list (DESIGN.md §10.1)
 function ProviderTerms({ info }: { info: ProviderInfo }) {
   return (
-    <div className="rounded-lg border p-3 text-sm">
+    <div className="border-l-2 pl-3 text-sm">
       <p className="break-words">{info.notice}</p>
       {info.termsUrl && (
         <p className="mt-1">
@@ -59,7 +59,7 @@ export function AiSettings({ settings }: { settings: Settings }) {
   const send = (body: Parameters<typeof patch.mutate>[0]) => patch.mutate(body);
 
   return (
-    <Section
+    <HeaderSection
       id="ai"
       title="AI explanations"
       description="Optional. Uses your own key with the provider you choose."
@@ -115,6 +115,6 @@ export function AiSettings({ settings }: { settings: Settings }) {
         {patch.error && <Failure failure={patch.error.failure} />}
         <DataUse />
       </div>
-    </Section>
+    </HeaderSection>
   );
 }

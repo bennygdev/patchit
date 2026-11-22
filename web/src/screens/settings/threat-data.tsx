@@ -68,7 +68,7 @@ export function ThreatData({
       </Button>
       {refresh.error && <Failure failure={refresh.error.failure} />}
 
-      <div className="flex items-start justify-between gap-3 rounded-lg border p-3">
+      <div className="flex items-start justify-between gap-3">
         <div>
           <Label htmlFor={`${id}-offline`}>Offline OSV mode</Label>
           <p className="text-xs text-muted-foreground">

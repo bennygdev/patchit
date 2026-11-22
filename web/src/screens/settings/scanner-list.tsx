@@ -37,7 +37,7 @@ export function ScannerList({ doctor }: { doctor: Doctor }) {
   const busy = install.isPending || actions.installing;
   return (
     <div className="flex flex-col gap-3">
-      <ul className="divide-y rounded-lg border">
+      <ul className="divide-y border-y">
         {doctor.scanners.map((s) => (
           <li key={s.tool} className="flex flex-col gap-1 px-3 py-2.5 text-sm">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

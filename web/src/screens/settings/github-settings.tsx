@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { useDisconnectGithub } from "@/api/mutations-sources";
 import { usePatchSettings } from "@/api/mutations-system";
 import { useGithub } from "@/api/queries";
-import { ErrorText, Failure, OutLink, Section } from "@/components/bits";
+import { ErrorText, Failure, HeaderSection, OutLink } from "@/components/bits";
 import { LineSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -86,25 +86,25 @@ export function GithubSettings({ settings }: { settings: Settings }) {
   const disconnect = useDisconnectGithub();
   if (query.isError) {
     return (
-      <Section id="github" title="GitHub">
+      <HeaderSection id="github" title="GitHub">
         <QueryFailure
           failure={query.error.failure}
           what="the GitHub connection"
           onRetry={() => query.refetch()}
         />
-      </Section>
+      </HeaderSection>
     );
   }
   if (query.isPending) {
     return (
-      <Section id="github" title="GitHub">
+      <HeaderSection id="github" title="GitHub">
         <LineSkeleton what="the GitHub connection" />
-      </Section>
+      </HeaderSection>
     );
   }
   const github = query.data;
   return (
-    <Section id="github" title="GitHub">
+    <HeaderSection id="github" title="GitHub">
       {github.connected ? (
         <div className="flex flex-col gap-3 text-sm">
           <p className="flex flex-wrap items-center gap-2">
@@ -152,6 +152,6 @@ export function GithubSettings({ settings }: { settings: Settings }) {
       <div className="mt-4">
         <GithubAppFields github={settings.github} />
       </div>
-    </Section>
+    </HeaderSection>
   );
 }

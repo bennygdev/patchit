@@ -29,7 +29,7 @@ export function Settings() {
         title="Settings"
         description="Everything stays on this computer. patchit has no telemetry: nothing is sent to the project."
       />
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-12">
         <AiSettings settings={value} />
         <Health settings={value} />
         <ReposSchedule settings={value} />

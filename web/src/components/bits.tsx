@@ -158,3 +158,28 @@ export function Section({
     </section>
   );
 }
+
+// A section set apart by its heading and space alone, with no box (Settings)
+export function HeaderSection({
+  title,
+  description,
+  children,
+  id,
+}: {
+  title: string;
+  description?: ReactNode;
+  children: ReactNode;
+  id?: string;
+}) {
+  return (
+    <section id={id} className="scroll-mt-20">
+      <h2 className="font-display text-[19px] leading-tight font-[650] font-stretch-[106%] tracking-[-0.01em]">
+        {title}
+      </h2>
+      {description && (
+        <p className="mt-1 max-w-[70ch] text-sm text-muted-foreground">{description}</p>
+      )}
+      <div className="mt-5">{children}</div>
+    </section>
+  );
+}

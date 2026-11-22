@@ -6,7 +6,10 @@ import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 export function WideTabsList({ className, ...props }: ComponentProps<typeof TabsList>) {
   return (
     <TabsList
-      className={cn("h-auto w-full gap-0.5 rounded-[9px] p-[3px] md:w-fit", className)}
+      className={cn(
+        "h-auto w-full gap-0.5 rounded-[9px] p-[3px] group-data-horizontal/tabs:h-auto md:w-fit",
+        className,
+      )}
       {...props}
     />
   );

@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { usePatchSettings, useRunDaily } from "@/api/mutations-system";
 import { useDaily, useRepos } from "@/api/queries";
 import { queryKeys } from "@/api/query-keys";
-import { Blankslate, Failure, Section } from "@/components/bits";
+import { Blankslate, Failure, HeaderSection } from "@/components/bits";
 import { LineSkeleton, QueryFailure } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -81,7 +81,7 @@ function DailyJob({ settings, repos }: { settings: Settings; repos: RepoSummary[
     wasRunning.current = running;
   }, [running, queryClient]);
   return (
-    <div className="flex flex-col gap-3 rounded-lg border p-3">
+    <div className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
         <div>
           <Label htmlFor={`${id}-daily`}>Daily refresh and re-scan</Label>
@@ -129,7 +129,7 @@ export function ReposSchedule({ settings }: { settings: Settings }) {
   const repos = useRepos();
   const list = repos.data?.repos ?? [];
   return (
-    <Section id="repos" title="Saved repositories and schedule">
+    <HeaderSection id="repos" title="Saved repositories and schedule">
       <div className="flex flex-col gap-4">
         <DailyJob settings={settings} repos={list} />
         {repos.isError ? (
@@ -152,6 +152,6 @@ export function ReposSchedule({ settings }: { settings: Settings }) {
           </ul>
         )}
       </div>
-    </Section>
+    </HeaderSection>
   );
 }

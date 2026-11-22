@@ -3,7 +3,7 @@ import type { Settings } from "@patchit/core/api/settings";
 import { AlertTriangle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useDoctor } from "@/api/queries";
-import { Field, Section } from "@/components/bits";
+import { Field, HeaderSection } from "@/components/bits";
 import { LineSkeleton, QueryFailure } from "@/components/states";
 import { formatDateTime } from "@/lib/format";
 import { doctorPoll, REFRESH_WAIT_MS, waitingForRefresh } from "@/screens/settings/logic";
@@ -66,24 +66,24 @@ export function Health({ settings }: { settings: Settings }) {
   }, [refreshSince]);
   if (doctor.isError) {
     return (
-      <Section id="health" title="Scanners and data">
+      <HeaderSection id="health" title="Scanners and data">
         <QueryFailure
           failure={doctor.error.failure}
           what="scanner health"
           onRetry={() => doctor.refetch()}
         />
-      </Section>
+      </HeaderSection>
     );
   }
   if (!d) {
     return (
-      <Section id="health" title="Scanners and data">
+      <HeaderSection id="health" title="Scanners and data">
         <LineSkeleton what="scanner health" />
-      </Section>
+      </HeaderSection>
     );
   }
   return (
-    <Section
+    <HeaderSection
       id="health"
       title="Scanners and data"
       description={`patchit ${d.version} · ${d.platform} · ${d.mode}`}
@@ -109,6 +109,6 @@ export function Health({ settings }: { settings: Settings }) {
         </dl>
         <FileProblems doctor={d} />
       </div>
-    </Section>
+    </HeaderSection>
   );
 }
