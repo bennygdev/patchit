@@ -1,5 +1,4 @@
 import { AlertTriangle, History } from "lucide-react";
-import { useState } from "react";
 import { useStartScan } from "@/api/mutations-sources";
 import { useAppInfo } from "@/api/queries";
 import { Failure } from "@/components/bits";
@@ -90,18 +89,5 @@ export function HistoryScanDialog({
         {open && <HistoryBody repo={repo} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
-  );
-}
-
-export function HistoryScanButton({ repo }: { repo: HistoryRepo }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
-        <History />
-        Scan with history
-      </Button>
-      <HistoryScanDialog repo={repo} open={open} onOpenChange={setOpen} />
-    </>
   );
 }

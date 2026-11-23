@@ -1,44 +1,51 @@
 import { Download } from "lucide-react";
 import { useExportFile } from "@/api/mutations-sources";
 import { Failure } from "@/components/bits";
-import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuTrigger,
+  DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import { saveFile } from "@/lib/save-file";
 
+type Format = "json" | "sarif";
+
 // JSON and SARIF files (DESIGN.md §15), fetched first so a failure shows here, not as a file
-export function ExportMenu({ repoId }: { repoId: string }) {
+export function useExport(repoId: string) {
   const exportFile = useExportFile();
-  const pick = (format: "json" | "sarif") =>
+  const pick = (format: Format) =>
     exportFile.mutate(
       { repoId, query: { format, scan: "latest" } },
       { onSuccess: ({ name, blob }) => saveFile(name, blob) },
     );
+  return { pick, pending: exportFile.isPending, failure: exportFile.error?.failure ?? null };
+}
+
+export type Export = ReturnType<typeof useExport>;
+
+// The two formats as a group inside another menu
+export function ExportItems({ exporter }: { exporter: Export }) {
   return (
-    <div className="flex flex-col items-end gap-1">
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="outline" disabled={exportFile.isPending} />}>
-          <Download />
-          Export
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-max">
-          <DropdownMenuItem onClick={() => pick("json")}>
-            JSON (patchit's own format)
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => pick("sarif")}>
-            SARIF 2.1.0 (for GitHub code scanning)
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {exportFile.error && (
-        <div className="max-w-xs text-right">
-          <Failure failure={exportFile.error.failure} />
-        </div>
-      )}
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>Export</DropdownMenuLabel>
+      <DropdownMenuItem disabled={exporter.pending} onClick={() => exporter.pick("json")}>
+        <Download />
+        JSON (patchit's own format)
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={exporter.pending} onClick={() => exporter.pick("sarif")}>
+        <Download />
+        SARIF 2.1.0 (for GitHub code scanning)
+      </DropdownMenuItem>
+    </DropdownMenuGroup>
+  );
+}
+
+// A failed export on its own line, as wide as the buttons, so it never widens the header
+export function ExportFailure({ exporter }: { exporter: Export }) {
+  if (!exporter.failure) return null;
+  return (
+    <div className="w-0 min-w-full">
+      <Failure failure={exporter.failure} />
     </div>
   );
 }
