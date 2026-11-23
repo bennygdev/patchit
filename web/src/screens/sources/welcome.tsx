@@ -1,9 +1,11 @@
 import { FolderGit2, FolderOpen, ShieldCheck } from "lucide-react";
 import { useAppInfo, useGithub } from "@/api/queries";
 import { PageHeader } from "@/components/bits";
+import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { go } from "@/lib/use-route";
+import { FirstRunSteps } from "@/screens/sources/first-run-steps";
 import { FolderUpload } from "@/screens/sources/folder-upload";
 import { LocalPath, MountedPath } from "@/screens/sources/local-path";
 
@@ -14,10 +16,25 @@ export function Welcome({ firstRun = false }: { firstRun?: boolean }) {
 
   return (
     <>
-      <PageHeader
-        title={firstRun ? "Welcome to patchit" : "Add a repository"}
-        description="patchit runs OSV-Scanner, Betterleaks and zizmor on this computer, ranks what they find, and writes a fix prompt for your own coding agent."
-      />
+      {firstRun ? (
+        <>
+          <PageHeader
+            title={
+              <span className="flex items-center gap-3">
+                <Logo className="size-8 shrink-0 md:size-9" />
+                Welcome to patchit
+              </span>
+            }
+            description="Find what attackers are using in your code first, and fix it with your own coding agent."
+          />
+          <FirstRunSteps />
+        </>
+      ) : (
+        <PageHeader
+          title="Add a repository"
+          description="patchit runs OSV-Scanner, Betterleaks and zizmor on this computer, ranks what they find, and writes a fix prompt for your own coding agent."
+        />
+      )}
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>

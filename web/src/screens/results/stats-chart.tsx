@@ -86,7 +86,7 @@ function StatsTable({ points }: { points: Point[] }) {
 }
 
 // One series, open findings per scan: a 2px line in the accent, a crosshair and a table twin
-export function StatsChart({ stats }: { stats: StatsResponse }) {
+export function StatsChart({ stats, labelledBy }: { stats: StatsResponse; labelledBy: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const width = useWidth(ref);
   const [active, setActive] = useState<number | null>(null);
@@ -124,16 +124,16 @@ export function StatsChart({ stats }: { stats: StatsResponse }) {
     e.preventDefault();
   };
 
+  // Named once, by the card's heading; the slider only says how to use it
   return (
-    <figure className="flex flex-col gap-1.5">
-      <figcaption className="sr-only">Open findings per scan</figcaption>
+    <figure aria-labelledby={labelledBy} className="flex flex-col gap-1.5">
       <p className="text-xs font-medium tabular-nums" aria-live="polite">
         {point ? readout(point) : ""}
       </p>
       <div
         ref={ref}
         role="slider"
-        aria-label="Open findings per scan; arrow keys pick a scan"
+        aria-label="Pick a scan with the arrow keys"
         aria-valuemin={1}
         aria-valuemax={points.length}
         aria-valuenow={shown + 1}

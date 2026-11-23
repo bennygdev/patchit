@@ -184,15 +184,19 @@ export function Section({
   description,
   children,
   id,
+  headingId,
 }: {
   title: string;
   description?: ReactNode;
   children: ReactNode;
   id?: string;
+  headingId?: string;
 }) {
   return (
     <section id={id} className="scroll-mt-20 rounded-xl border bg-card p-4 md:p-5">
-      <h2 className="font-display text-[15.5px] font-semibold">{title}</h2>
+      <h2 id={headingId} className="font-display text-[15.5px] font-semibold">
+        {title}
+      </h2>
       {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
       <div className="mt-4">{children}</div>
     </section>

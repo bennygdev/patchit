@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { useStats } from "@/api/queries";
 import { Failure, Section } from "@/components/bits";
 import { plural } from "@/lib/format";
@@ -12,6 +13,7 @@ function medianText(days: number | null, count: number): string {
 // One repository's local statistics (DESIGN.md §12.7); a single scan has no trend to show
 export function RepoTrend({ repoId }: { repoId: string }) {
   const stats = useStats(repoId);
+  const headingId = useId();
   if (stats.isPending) return null;
   if (stats.isError) {
     return (
@@ -23,9 +25,9 @@ export function RepoTrend({ repoId }: { repoId: string }) {
   const { points, timeToFix } = stats.data;
   if (points.length < 2) return null;
   return (
-    <Section title="Open findings per scan">
+    <Section title="Open findings per scan" headingId={headingId}>
       <div className="flex flex-col gap-3">
-        <StatsChart stats={stats.data} />
+        <StatsChart stats={stats.data} labelledBy={headingId} />
         <p className="text-xs text-muted-foreground">
           {medianText(timeToFix.medianDays, timeToFix.count)}
         </p>
