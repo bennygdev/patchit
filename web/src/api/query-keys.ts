@@ -12,7 +12,6 @@ export const queryKeys = {
   prompt: (repoId: string, unitId: string) => ["repos", repoId, "prompts", unitId],
   explanation: (repoId: string, unitId: string) => ["repos", repoId, "explanations", unitId],
   scans: ["scans"],
-  scan: (scanId: string) => ["scans", scanId],
   github: ["github"],
   githubRepos: ["github", "repos"],
   device: (flowId: string) => ["github", "device", flowId],

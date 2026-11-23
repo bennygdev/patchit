@@ -78,11 +78,6 @@ export function useAllScans(refetchInterval: number | false = false) {
   );
 }
 
-export function useScan(scanId: string) {
-  const api = useApi();
-  return useApiQuery(queryKeys.scan(scanId), () => api.getScan(scanId));
-}
-
 export function useFindings(repoId: string, scan: "latest" | string = "latest") {
   const api = useApi();
   return useApiQuery(queryKeys.findings(repoId, scan), () => api.listFindings(repoId, scan));

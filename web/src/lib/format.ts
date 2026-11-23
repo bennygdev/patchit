@@ -29,16 +29,6 @@ export function ago(iso: string, now = Date.now()): string {
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
 
-const SUFFIX: Record<number, string> = { 1: "st", 2: "nd", 3: "rd" };
-
-export function ordinal(n: number): string {
-  const rest = n % 100;
-  if (rest >= 11 && rest <= 13) return `${n}th`;
-  return `${n}${SUFFIX[n % 10] ?? "th"}`;
-}
-
-export const percentile = (p: number) => `${ordinal(Math.round(p * 100))} percentile`;
-
 export const severityText: Record<SeverityLabel, string> = {
   critical: "Critical",
   high: "High",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Target } from "@patchit/core/api/findings";
-import { PROMPT_CAVEAT } from "../screens/ai/prompt-files.ts";
+import { PROMPT_CAVEAT } from "@patchit/core/prompts/caveat";
 import { promptNote, SECRET_NOTE, seenText, WORKFLOW_NOTE } from "./sheet-text.ts";
 
 test("seen twice gives both dates with times; seen once says so", () => {

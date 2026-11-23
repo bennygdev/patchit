@@ -1,4 +1,5 @@
 import type { BatchPromptResponse } from "@patchit/core/api/prompts";
+import { PROMPT_CAVEAT } from "@patchit/core/prompts/caveat";
 import { cn } from "cn";
 import { Check, ChevronDown, ChevronUp, Copy, Download } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -20,7 +21,6 @@ import { saveFile } from "@/lib/save-file";
 import {
   copiedText,
   copyAllPlan,
-  PROMPT_CAVEAT,
   partFileName,
   partTitle,
   unitFileName,

@@ -1,5 +1,5 @@
 import type { FindingView, UnitView } from "@patchit/core/api/findings";
-import { PROMPT_CAVEAT } from "../screens/ai/prompt-files.ts";
+import { PROMPT_CAVEAT } from "@patchit/core/prompts/caveat";
 import { formatDateTime } from "./format.ts";
 
 export function seenText(firstSeenAt: string, lastSeenAt: string): string {

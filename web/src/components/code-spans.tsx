@@ -1,11 +1,11 @@
 import { codeParts } from "@/lib/code-spans";
+import { keyed } from "@/lib/keyed";
 
 // React escapes every part: scanner and advisory text never becomes markup
 export function CodeSpans({ text }: { text: string }) {
-  return codeParts(text).map((part, i) =>
+  return keyed(codeParts(text), (p) => p.text).map(({ key, item: part }) =>
     part.code ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed string
-      <code key={i} className="font-mono text-[0.86em] font-normal">
+      <code key={key} className="font-mono text-[0.86em] font-normal">
         {part.text}
       </code>
     ) : (

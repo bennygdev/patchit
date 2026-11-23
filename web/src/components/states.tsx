@@ -4,6 +4,7 @@ import { KeyRound, RotateCw, WifiOff } from "lucide-react";
 import type { ApiFailure } from "@/api/client";
 import { Blankslate, ErrorText } from "@/components/bits";
 import { Button } from "@/components/ui/button";
+import { keyed } from "@/lib/keyed";
 
 export function Skeleton({ className }: { className?: string }) {
   return <div aria-hidden className={cn("animate-pulse rounded-md bg-muted", className)} />;
@@ -15,9 +16,8 @@ export function PageSkeleton({ what, rows = 3 }: { what: string; rows?: number }
     <div aria-busy="true" className="flex flex-col gap-3">
       <span className="sr-only">Loading {what}…</span>
       <Skeleton className="mb-3 h-7 w-48" />
-      {Array.from({ length: rows }, (_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
-        <Skeleton key={i} className="h-20 w-full rounded-xl" />
+      {keyed(Array.from({ length: rows }, () => "row")).map(({ key }) => (
+        <Skeleton key={key} className="h-20 w-full rounded-xl" />
       ))}
     </div>
   );

@@ -1,10 +1,6 @@
 import type { FindingView, UnitView } from "@patchit/core/api/findings";
 import { type BatchPromptResponse, MAX_BATCH_UNITS } from "@patchit/core/api/prompts";
 
-// DESIGN.md §9.10, word for word, beside every prompt
-export const PROMPT_CAVEAT =
-  "Review the change and run your tests. Check that any new dependency name is exactly right: AI agents can suggest packages that don't exist, or look-alikes.";
-
 type Part = BatchPromptResponse["parts"][number];
 
 export const unitFileName = (unitId: string) => `patchit-fix-${unitId}.md`;

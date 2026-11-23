@@ -1,6 +1,6 @@
 import type { FindingView } from "@patchit/core/api/findings";
-import { percent } from "@patchit/core/findings/format";
-import { formatDate, percentile } from "@/lib/format";
+import { percent, percentile } from "@patchit/core/findings/format";
+import { formatDate } from "@/lib/format";
 import { gaugePosition } from "@/lib/triage";
 
 // The EPSS score on a rail with the 5% line in the middle (DESIGN.md §3.5); SVG lengths in

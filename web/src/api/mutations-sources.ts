@@ -6,14 +6,6 @@ import { useApiAction, useApiMutation } from "./mutation.ts";
 import { useApi } from "./provider.tsx";
 import { queryKeys as k } from "./query-keys.ts";
 
-export function useCreateRepo() {
-  const api = useApi();
-  return useApiMutation(
-    (body: CreateRepoRequest) => api.createRepo(body),
-    () => [k.repos, k.githubRepos],
-  );
-}
-
 // Save a repository and scan it at once, as Welcome and the GitHub list do
 export function useAddAndScan() {
   const api = useApi();

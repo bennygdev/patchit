@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { keyed } from "@/lib/keyed";
 import { urlParts } from "@/lib/url-breaks";
 import { SentText } from "@/screens/ai/sent-text";
 
@@ -90,9 +91,8 @@ export function ConsentDialog({
               {/* A row of its own, wrapping at the URL's slashes and dots before anywhere else */}
               <Field label="Sent to" className="col-span-full">
                 <span className="font-mono text-xs wrap-anywhere">
-                  {urlParts(data.baseUrl).map((part, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: parts of one fixed string
-                    <Fragment key={i}>
+                  {keyed(urlParts(data.baseUrl)).map(({ key, item: part }, i) => (
+                    <Fragment key={key}>
                       {i > 0 && <wbr />}
                       {part}
                     </Fragment>

@@ -1,4 +1,5 @@
 import type { FindingDetail } from "@patchit/core/api/findings";
+import { osvLink } from "@patchit/core/prompts/advisories";
 import { Check, EyeOff, Sparkles, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -24,11 +25,9 @@ import { WhyRanked } from "@/screens/results/why-ranked";
 
 const BOX = "rounded-lg border bg-muted/40 p-3 text-sm";
 
-function osvLink(id: string) {
-  return /^(GHSA|CVE|MAL|PYSEC|RUSTSEC|GO)-/.test(id)
-    ? `https://osv.dev/vulnerability/${encodeURIComponent(id)}`
-    : null;
-}
+// Only advisory IDs get an osv.dev link; a scanner rule ID has no page there
+const advisoryLink = (id: string) =>
+  /^(GHSA|CVE|MAL|PYSEC|RUSTSEC|GO)-/.test(id) ? osvLink(id) : null;
 
 function IgnoreRecord({ f, repoId }: { f: FindingDetail; repoId: string }) {
   const remove = useDeleteIgnore();
@@ -90,7 +89,7 @@ function Header({ f, firstScan }: { f: FindingDetail; firstScan: boolean }) {
           className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-foreground/75"
         >
           {f.ids.map((id) => {
-            const link = osvLink(id);
+            const link = advisoryLink(id);
             return link ? (
               <OutLink key={id} href={link}>
                 <span className="font-mono text-[11.5px]">{id}</span>

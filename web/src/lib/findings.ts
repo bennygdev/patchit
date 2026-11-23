@@ -1,16 +1,14 @@
 import type { Kind, SeverityLabel, Tier } from "@patchit/core/api/common";
 import type { FindingView, UnitView } from "@patchit/core/api/findings";
+import { type Tab, tabOf as tabOfInput } from "@patchit/core/findings/tabs";
 
-export type Tab = "open" | "ignored" | "suppressed" | "fixed";
-export const tabs: Tab[] = ["open", "ignored", "suppressed", "fixed"];
-
-// DESIGN.md §3.13: one tab each, checked in order Fixed, Suppressed in code, Ignored, Open
-export function tabOf(f: FindingView): Tab {
-  if (f.lifecycle === "not_observed" || f.lifecycle === "resolved") return "fixed";
-  if (f.triage === "suppressed") return "suppressed";
-  if (f.triage === "ignored") return "ignored";
-  return "open";
-}
+// DESIGN.md §3.13: the server's tab rule, read from the view's triage
+export const tabOf = (f: FindingView): Tab =>
+  tabOfInput({
+    lifecycle: f.lifecycle,
+    suppressed: f.triage === "suppressed",
+    activeIgnore: f.triage === "ignored",
+  });
 
 export type Filters = {
   kinds: Kind[];
@@ -82,7 +80,7 @@ const kindGroupTitle: Record<Kind, string> = {
 };
 
 // By package: one group per package name; secrets and workflows grouped by file
-function packageKey(f: FindingView): { key: string; title: string } {
+function groupKeyOf(f: FindingView): { key: string; title: string } {
   if (f.package) {
     const { ecosystem, name } = f.package;
     return { key: `package:${ecosystem}:${name}`, title: `${name} (${ecosystem})` };
@@ -98,7 +96,7 @@ export function group(findings: FindingView[], units: UnitView[], by: Grouping):
     const { key, title } =
       by === "unit"
         ? { key: f.unitId, title: unit?.title ?? `${kindGroupTitle[f.kind]}: ${f.location.path}` }
-        : packageKey(f);
+        : groupKeyOf(f);
     const existing = groups.get(key);
     if (existing) existing.findings.push(f);
     else groups.set(key, { key, title, findings: [f], unit });

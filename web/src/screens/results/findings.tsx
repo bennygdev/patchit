@@ -1,4 +1,5 @@
 import type { FindingsResponse, FindingView } from "@patchit/core/api/findings";
+import { type Tab, TAB_ORDER as tabs } from "@patchit/core/findings/tabs";
 import { Play, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useMarkDone } from "@/api/mutations-results";
@@ -19,9 +20,7 @@ import {
   group,
   inTab,
   noFilters,
-  type Tab,
   tabCounts,
-  tabs,
 } from "@/lib/findings";
 import { formatDateTime, plural } from "@/lib/format";
 import { hasHistory } from "@/lib/history-scan";

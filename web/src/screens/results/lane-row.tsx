@@ -1,5 +1,5 @@
 import type { LaneAction, LaneStatus } from "@patchit/core/api/scans";
-import { CheckCircle2, CircleDashed, CircleMinus, Loader2, XCircle } from "lucide-react";
+import { StateIcon } from "@/components/state-icon";
 import { Button } from "@/components/ui/button";
 import { type LaneRowData, laneText, unnamedText } from "@/screens/results/lanes";
 
@@ -17,14 +17,6 @@ const actionText: Record<LaneAction, string> = {
   switch_online: "Switch to online",
 };
 
-export function StateIcon({ state }: { state: LaneStatus["state"] }) {
-  if (state === "running") return <Loader2 className="size-5 animate-spin text-primary" />;
-  if (state === "done") return <CheckCircle2 className="size-5 text-success" />;
-  if (state === "failed") return <XCircle className="size-5 text-destructive" />;
-  if (state === "not_checked") return <CircleMinus className="size-5 text-muted-foreground" />;
-  return <CircleDashed className="size-5 text-muted-foreground" />;
-}
-
 export function LaneRow({
   row,
   busy,
@@ -39,7 +31,7 @@ export function LaneRow({
   const action = lane?.state === "failed" ? lane.error?.action : null;
   return (
     <li className="flex gap-3 py-3">
-      <StateIcon state={lane?.state ?? "queued"} />
+      <StateIcon state={lane?.state ?? "queued"} className="size-5" />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-2">
           <span className="font-medium">{name}</span>

@@ -1,8 +1,9 @@
+import type { LaneState } from "@patchit/core/api/common";
 import type { Doctor } from "@patchit/core/api/doctor";
 import { bareVersion } from "@patchit/core/findings/format";
-import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { useInstallScanners } from "@/api/mutations-system";
 import { Failure } from "@/components/bits";
+import { StateIcon } from "@/components/state-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { scannerActions } from "@/screens/settings/logic";
@@ -18,13 +19,8 @@ const scannerState: Record<State, string> = {
   failed: "Install failed",
 };
 
-function StateIcon({ state }: { state: State }) {
-  if (state === "ok") return <CheckCircle2 className="size-4 shrink-0 text-success" />;
-  if (state === "installing") {
-    return <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />;
-  }
-  return <XCircle className="size-4 shrink-0 text-destructive" />;
-}
+const iconState = (state: State): LaneState =>
+  state === "ok" ? "done" : state === "installing" ? "running" : "failed";
 
 const badgeVariant = (state: State) =>
   state === "ok" || state === "installing" || state === "not_installed"
@@ -42,7 +38,7 @@ export function ScannerList({ doctor }: { doctor: Doctor }) {
         {doctor.scanners.map((s) => (
           <li key={s.tool} className="flex flex-col gap-1 px-3 py-2.5 text-sm">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <StateIcon state={s.state} />
+              <StateIcon state={iconState(s.state)} className="size-4" />
               <span className="flex-1 font-medium">{scannerName[s.tool]}</span>
               <span className="font-mono text-xs text-muted-foreground">
                 {bareVersion(s.version)}
@@ -55,11 +51,7 @@ export function ScannerList({ doctor }: { doctor: Doctor }) {
           </li>
         ))}
         <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm">
-          {doctor.git.found ? (
-            <CheckCircle2 className="size-4 shrink-0 text-success" />
-          ) : (
-            <XCircle className="size-4 shrink-0 text-muted-foreground" />
-          )}
+          <StateIcon state={doctor.git.found ? "done" : "not_checked"} className="size-4" />
           <span className="flex-1 font-medium">git</span>
           <span className="font-mono text-xs text-muted-foreground">
             {doctor.git.version ?? "not found"}
