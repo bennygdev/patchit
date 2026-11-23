@@ -1,6 +1,7 @@
 import { clip } from "../findings/format.ts";
 import type { ReportedFinding } from "../findings/schema.ts";
 import { cleanLines } from "../prompts/clean.ts";
+import { runsOf } from "../prompts/excerpt-lines.ts";
 import { type LineMark, redactLines } from "../scanners/betterleaks/redact.ts";
 import { clipText } from "../scanners/osv/advisories.ts";
 import type { Window } from "./excerpts.ts";
@@ -19,16 +20,6 @@ export type ExcerptFile = {
   readonly runs: readonly (readonly [number, number])[];
   failed: boolean;
 };
-
-export function runsOf(numbers: readonly number[]): [number, number][] {
-  const out: [number, number][] = [];
-  for (const n of [...numbers].sort((a, b) => a - b)) {
-    const last = out.at(-1);
-    if (last !== undefined && last[1] === n - 1) last[1] = n;
-    else if (last === undefined || last[1] < n) out.push([n, n]);
-  }
-  return out;
-}
 
 const textOf = (lines: ReadonlyMap<number, string>, [a, b]: readonly [number, number]) => {
   const texts: string[] = [];

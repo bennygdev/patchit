@@ -1,7 +1,7 @@
 import { open, readFile, stat, unlink, utimes } from "node:fs/promises";
 import { isoTime, uuid } from "@patchit/core/api/common";
+import { errCode, FILE_MODE } from "@patchit/core/fs/atomic-write";
 import { z } from "zod";
-import { errCode, FILE_MODE } from "./atomic.ts";
 
 // DESIGN.md §12.4 (defaults): touched every 30 seconds, stale after 2 minutes untouched
 export const LOCK_HEARTBEAT_MS = 30_000;

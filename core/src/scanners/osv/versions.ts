@@ -1,3 +1,4 @@
+import { compareSemver, parseSemver } from "../../findings/semver.ts";
 import type { OsvRange } from "./report-schema.ts";
 
 export type RangeType = "SEMVER" | "ECOSYSTEM";
@@ -16,44 +17,11 @@ export const MAX_RANGES = 50;
 export const MAX_EVENTS = 100;
 const VERSION_MAX = 100;
 
-type Semver = { core: number[]; pre: string[] };
-
-// OSV's SEMVER type: major.minor.patch, an optional pre-release, build metadata ignored
-const SEMVER = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
-
-function parseSemver(version: string): Semver | null {
-  const match = SEMVER.exec(version);
-  if (match === null) return null;
-  const core = [match[1], match[2], match[3]].map((part) => Number(part ?? "0"));
-  if (!core.every(Number.isSafeInteger)) return null;
-  return { core, pre: match[4] === undefined ? [] : match[4].split(".") };
-}
-
-function comparePre(a: string[], b: string[]): number {
-  if (a.length === 0 || b.length === 0) return b.length - a.length;
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const x = a[i];
-    const y = b[i];
-    if (x === undefined || y === undefined) return x === undefined ? -1 : 1;
-    if (x === y) continue;
-    const xNum = /^\d+$/.test(x);
-    const yNum = /^\d+$/.test(y);
-    if (xNum && yNum) return Number(x) - Number(y);
-    if (xNum !== yNum) return xNum ? -1 : 1;
-    return x < y ? -1 : 1;
-  }
-  return 0;
-}
-
-export function compareSemver(a: string, b: string): number | null {
-  const x = parseSemver(a);
-  const y = parseSemver(b);
-  if (x === null || y === null) return null;
-  for (let i = 0; i < 3; i++) {
-    const diff = (x.core[i] ?? 0) - (y.core[i] ?? 0);
-    if (diff !== 0) return Math.sign(diff);
-  }
-  return Math.sign(comparePre(x.pre, y.pre));
+// OSV's SEMVER type, read loosely ("1.2" is 1.2.0); null when either isn't a version
+export function compareOsvVersions(a: string, b: string): number | null {
+  const x = parseSemver(a, { loose: true });
+  const y = parseSemver(b, { loose: true });
+  return x === null || y === null ? null : Math.sign(compareSemver(x, y));
 }
 
 const usable = (value: string | undefined): value is string =>
@@ -91,11 +59,11 @@ export function fixedVersionsOf(installed: string, ranges: readonly VersionRange
         other.add(event.fixed);
         continue;
       }
-      const order = compareSemver(event.fixed, installed);
+      const order = compareOsvVersions(event.fixed, installed);
       if (order === null) other.add(event.fixed);
       else if (order > 0) semver.add(event.fixed);
     }
   }
-  const sorted = [...semver].sort((a, b) => compareSemver(a, b) ?? 0);
+  const sorted = [...semver].sort((a, b) => compareOsvVersions(a, b) ?? 0);
   return [...sorted, ...[...other].filter((version) => !semver.has(version))];
 }

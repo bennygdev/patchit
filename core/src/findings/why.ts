@@ -59,7 +59,7 @@ export function epssText(threat: Threat): string | null {
   return `EPSS ${percent(e.probability)} (${percentile(e.percentile)}), scores of ${e.scoreDate}`;
 }
 
-function severityText(f: WhyInput): string {
+function severityReason(f: WhyInput): string {
   const s = f.severity;
   if (s.score === null) {
     return f.kind === "workflow" ? "zizmor severity Unknown" : "Severity unknown";
@@ -100,11 +100,11 @@ export function whyThisRank(f: WhyInput): RankReason[] {
   };
   add("tier", tierText(f));
   if (f.tier === "other") {
-    add("severity", severityText(f));
+    add("severity", severityReason(f));
     add("epss", epssText(f.threat));
   } else {
     add("epss", epssText(f.threat));
-    add("severity", severityText(f));
+    add("severity", severityReason(f));
   }
   add("fix", fixText(f));
   return reasons;

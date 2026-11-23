@@ -1,7 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { z } from "zod";
-import { type AtomicFs, writeFileAtomic } from "./atomic-write.ts";
+import { type AtomicFs, errCode, writeFileAtomic } from "../fs/atomic-write.ts";
 import { readCappedBody } from "./capped-body.ts";
 import type { CorruptFiles } from "./corrupt.ts";
 import { STALE_AFTER_MS, type ThreatLimits } from "./limits.ts";
@@ -39,10 +39,6 @@ export type SourceState<T> = {
 export type RefreshOutcome = "updated" | "not_modified" | "failed";
 
 const NO_VALIDATORS: Validators = { etag: null, lastModified: null };
-
-function isMissing(err: unknown): boolean {
-  return err instanceof Error && "code" in err && err.code === "ENOENT";
-}
 
 export class ThreatSource<T, M extends Validators & { fetchedAt: string }> {
   readonly #spec: SourceSpec<T, M>;
@@ -83,7 +79,7 @@ export class ThreatSource<T, M extends Validators & { fetchedAt: string }> {
       info = await stat(rawPath);
       if (info.size <= this.#spec.maxBytes(this.#ctx.limits)) raw = await readFile(rawPath);
     } catch (err) {
-      if (!isMissing(err)) {
+      if (errCode(err) !== "ENOENT") {
         this.#state = { ...this.#state, error: `Couldn't read the ${label} cache` };
       }
       return;
@@ -113,7 +109,7 @@ export class ThreatSource<T, M extends Validators & { fetchedAt: string }> {
     try {
       text = await readFile(this.#path(file), "utf8");
     } catch (err) {
-      if (!isMissing(err)) this.#reportCorrupt(file);
+      if (errCode(err) !== "ENOENT") this.#reportCorrupt(file);
       return null;
     }
     try {

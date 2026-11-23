@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  compareSemver,
+  compareOsvVersions,
   fixedVersionsOf,
   keepRanges,
   MAX_EVENTS,
   type VersionRange,
 } from "./versions.ts";
 
-test("compareSemver orders cores, pre-releases and missing parts", () => {
+test("compareOsvVersions orders cores, pre-releases and missing parts", () => {
   const ascending = [
     "0.6.14",
     "1.0.0-alpha",
@@ -20,13 +20,13 @@ test("compareSemver orders cores, pre-releases and missing parts", () => {
   ];
   for (let i = 1; i < ascending.length; i++) {
     const [lower, higher] = [ascending[i - 1] ?? "", ascending[i] ?? ""];
-    assert.equal(compareSemver(lower, higher), -1, `${lower} < ${higher}`);
-    assert.equal(compareSemver(higher, lower), 1);
+    assert.equal(compareOsvVersions(lower, higher), -1, `${lower} < ${higher}`);
+    assert.equal(compareOsvVersions(higher, lower), 1);
   }
-  assert.equal(compareSemver("1.2", "1.2.0"), 0);
-  assert.equal(compareSemver("v1.2.3", "1.2.3+build"), 0);
-  assert.equal(compareSemver("1.2.3.4", "1.0.0"), null);
-  assert.equal(compareSemver("2:1.0-1", "1.0.0"), null);
+  assert.equal(compareOsvVersions("1.2", "1.2.0"), 0);
+  assert.equal(compareOsvVersions("v1.2.3", "1.2.3+build"), 0);
+  assert.equal(compareOsvVersions("1.2.3.4", "1.0.0"), null);
+  assert.equal(compareOsvVersions("2:1.0-1", "1.0.0"), null);
 });
 
 const semver = (...events: VersionRange["events"]): VersionRange => ({ type: "SEMVER", events });
@@ -70,4 +70,16 @@ test("keepRanges drops GIT ranges, empty or oversized values, and caps events", 
   assert.deepEqual(kept[0], { type: "SEMVER", events: [{ introduced: "0" }] });
   assert.equal(kept[1]?.events.length, MAX_EVENTS);
   assert.equal(kept.length, 2);
+});
+
+test("numbers past the safe-integer range compare by their digits", () => {
+  const huge = "9007199254740993.0.0";
+  assert.equal(compareOsvVersions(huge, "9007199254740992.0.0"), 1);
+  assert.equal(compareOsvVersions("1.0.0-99999999999999999999", "1.0.0-99999999999999999998"), 1);
+  const higher = "9007199254740994.0.0";
+  assert.deepEqual(fixedVersionsOf("1.0.0", [semver({ fixed: higher }, { fixed: huge })]), [
+    huge,
+    higher,
+  ]);
+  assert.deepEqual(fixedVersionsOf(huge, [semver({ fixed: "1.0.0" })]), []);
 });

@@ -1,6 +1,6 @@
 import { readdir, stat } from "node:fs/promises";
 import { compareTimes } from "@patchit/core/findings/time";
-import { errCode } from "./atomic.ts";
+import { errCode } from "@patchit/core/fs/atomic-write";
 import {
   type FileSpec,
   type ReadResult,

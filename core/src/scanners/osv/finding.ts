@@ -1,5 +1,6 @@
 import { TITLE_MAX } from "../../api/findings.ts";
 import type { MergedGroup } from "../../findings/aliases.ts";
+import { baseEcosystem } from "../../findings/ecosystem.ts";
 import { fingerprintOf } from "../../findings/fingerprint.ts";
 import { type ReportedFinding, reportedFinding } from "../../findings/schema.ts";
 import { packageSeverity } from "../../findings/severity.ts";
@@ -20,8 +21,6 @@ export type GroupInput = {
 };
 
 export type BuiltFinding = { finding: ReportedFinding; ranges: AdvisoryRanges[] };
-
-const baseEcosystem = (ecosystem: string) => ecosystem.split(":")[0] ?? ecosystem;
 
 function affectsPackage(vuln: OsvVulnerability, key: PackageKey) {
   return (vuln.affected ?? []).filter(

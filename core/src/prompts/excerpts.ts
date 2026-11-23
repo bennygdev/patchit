@@ -1,12 +1,12 @@
-import { attribute, cleanLines, escapeFences } from "./clean.ts";
+import { attribute, escapeFences } from "./clean.ts";
+import { clipLine, pickLines, redactSecretLines, runsOf, storedLines } from "./excerpt-lines.ts";
 import { own, type PromptFinding, type SecretLine, type StoredExcerpt } from "./inputs.ts";
-import { code, safeValue } from "./values.ts";
+import { code } from "./values.ts";
 
 // DESIGN.md §9.2 (defaults)
 export const EXCERPT_CONTEXT_LINES = 20;
 export const EXCERPT_MAX_LINES = 120;
 export const EXCERPT_LINE_MAX_CHARS = 400;
-const CUT_MARK = "…[cut]";
 
 // DESIGN.md §9.8: files that commonly hold secrets are never excerpted, whatever was stored
 const SECRET_FILES = [
@@ -58,66 +58,10 @@ export function unitExcerpt(
   return error === null ? undefined : { error };
 }
 
-function storedLines(stored: Extract<StoredExcerpt, { ranges: unknown }>): Map<number, string> {
-  const lines = new Map<number, string>();
-  for (const r of stored.ranges) {
-    const texts = cleanLines(r.text.split("\n"));
-    texts.forEach((text, i) => {
-      const n = r.startLine + i;
-      if (n <= r.endLine && !lines.has(n)) lines.set(n, text);
-    });
-  }
-  return lines;
-}
-
-// DESIGN.md §9.8 and §10.4 step 3, again at prompt time: every secret's own lines replaced whole
-function redact(lines: Map<number, string>, path: string, secrets: readonly SecretLine[]): void {
-  for (const s of secrets) {
-    if (s.path !== path || s.line === null) continue;
-    const start = s.line;
-    const end = Math.max(start, s.endLine ?? start);
-    const marker = `[REDACTED:${safeValue("rule", s.ruleId) ?? "secret"}]`;
-    for (const n of lines.keys()) if (n >= start && n <= end) lines.set(n, marker);
-  }
-}
-
-// Each finding's own lines first, then outwards, until the prompt's line cap
-function pickLines(available: ReadonlySet<number>, findings: readonly PromptFinding[]): number[] {
-  const picked = new Set<number>();
-  const add = (n: number): void => {
-    if (available.has(n) && picked.size < EXCERPT_MAX_LINES) picked.add(n);
-  };
-  const sorted = [...available].sort((a, b) => a - b);
-  for (const { finding: f } of findings) {
-    if (f.location.line === null) continue;
-    const start = f.location.line;
-    const end = Math.max(start, f.location.endLine ?? start);
-    for (const n of sorted) if (n >= start && n <= end) add(n);
-    for (let d = 1; d <= EXCERPT_CONTEXT_LINES; d++) {
-      add(end + d);
-      add(start - d);
-    }
-  }
-  return [...picked].sort((a, b) => a - b);
-}
-
-function runs(numbers: readonly number[]): [number, number][] {
-  const out: [number, number][] = [];
-  for (const n of numbers) {
-    const last = out.at(-1);
-    if (last !== undefined && last[1] === n - 1) last[1] = n;
-    else out.push([n, n]);
-  }
-  return out;
-}
-
-function clipLine(text: string): string {
-  const chars = [...text];
-  if (chars.length <= EXCERPT_LINE_MAX_CHARS) return text;
-  return `${chars.slice(0, EXCERPT_LINE_MAX_CHARS - CUT_MARK.length).join("")}${CUT_MARK}`;
-}
-
-function wanted(available: ReadonlySet<number>, findings: readonly PromptFinding[]): number {
+function wantedLineCount(
+  available: ReadonlySet<number>,
+  findings: readonly PromptFinding[],
+): number {
   const all = new Set<number>();
   for (const { finding: f } of findings) {
     if (f.location.line === null) continue;
@@ -149,19 +93,22 @@ export function excerptPart(
       note: `No excerpt of ${file}: ${EXCERPT_ERRORS[stored.error] ?? UNKNOWN_ERROR}.`,
     };
   }
-  const lines = storedLines(stored);
-  redact(lines, path, secrets);
+  const lines = storedLines(stored.ranges);
+  redactSecretLines(lines, path, secrets);
   const available = new Set(lines.keys());
-  const picked = pickLines(available, findings);
+  const picked = pickLines(available, findings, {
+    context: EXCERPT_CONTEXT_LINES,
+    max: EXCERPT_MAX_LINES,
+  });
   // Escaped as one text, so a bracket at the end of one line and a name on the next still count
-  const blocks = runs(picked).map(([a, b]) => {
+  const blocks = runsOf(picked).map(([a, b]) => {
     const text = [];
-    for (let n = a; n <= b; n++) text.push(clipLine(lines.get(n) ?? ""));
+    for (let n = a; n <= b; n++) text.push(clipLine(lines.get(n) ?? "", EXCERPT_LINE_MAX_CHARS));
     return `<untrusted-file path="${attribute(path)}" lines="${a}-${b}">\n${escapeFences(text.join("\n"))}\n</untrusted-file>`;
   });
   const cut: string[] = [];
   let note: string | null = null;
-  if (wanted(available, findings) > picked.length) {
+  if (wantedLineCount(available, findings) > picked.length) {
     cut.push(`excerpt lines past ${EXCERPT_MAX_LINES}`);
     note = `patchit shows at most ${EXCERPT_MAX_LINES} lines of excerpts. Read ${file} for the rest.`;
   }

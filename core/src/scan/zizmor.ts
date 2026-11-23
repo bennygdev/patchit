@@ -1,10 +1,9 @@
+import { plural } from "../findings/plural.ts";
 import type { ReportedFinding } from "../findings/schema.ts";
 import type { ZizmorLane } from "../scanners/zizmor/read.ts";
 import { zizmorLinesToCheck, zizmorSuppression } from "../scanners/zizmor/suppressed.ts";
 import type { LaneOutcome } from "./lane-status.ts";
 import { readFileLines } from "./read-lines.ts";
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export type ZizmorOutcome = { outcome: LaneOutcome; notes: string[] };
 
@@ -54,7 +53,7 @@ export async function zizmorOutcome(lane: ZizmorLane, scanRoot: string): Promise
   const notes: string[] = [];
   if (lane.dropped > 0) {
     notes.push(
-      `Left out ${plural(lane.dropped, "zizmor result", "zizmor results")}: the path was outside the scan folder or couldn't be stored.`,
+      `Left out ${plural(lane.dropped, "zizmor result")}: the path was outside the scan folder or couldn't be stored.`,
     );
   }
   const { paths, unnamed } = lane.notParsed;

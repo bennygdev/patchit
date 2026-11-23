@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { semverAdvisory } from "../../test/fixtures/prompts/scenarios.ts";
+import { parseSemver, type SemVer } from "../findings/semver.ts";
 import { comparableRanges } from "./ranges.ts";
-import { compareSemver, isMajorUpgrade, parseSemver, type SemVer } from "./semver.ts";
 import { planUpgrade, settle, stillAffecting } from "./upgrade.ts";
 
 const v = (raw: string): SemVer => {
@@ -10,31 +10,6 @@ const v = (raw: string): SemVer => {
   if (parsed === null) throw new Error(`not semver: ${raw}`);
   return parsed;
 };
-
-test("SemVer precedence, prerelease rules and huge numbers", () => {
-  const ordered = [
-    "1.0.0-alpha",
-    "1.0.0-alpha.1",
-    "1.0.0-alpha.beta",
-    "1.0.0-beta.2",
-    "1.0.0-beta.11",
-    "1.0.0-rc.1",
-    "1.0.0",
-    "1.0.1",
-    "1.10.0",
-    "99999999999999999999.0.0",
-  ];
-  for (let i = 1; i < ordered.length; i++) {
-    assert.ok(compareSemver(v(ordered[i - 1] ?? ""), v(ordered[i] ?? "")) < 0, ordered[i]);
-  }
-  assert.equal(compareSemver(v("1.0.0+build.1"), v("1.0.0")), 0);
-  assert.equal(compareSemver(v("v1.2.3"), v("1.2.3")), 0);
-  for (const bad of ["1.2", "x", "1.2.3.4", "1.2.3-", ""])
-    assert.equal(parseSemver(bad), null, bad);
-  assert.equal(isMajorUpgrade(v("1.2.3"), v("2.0.0")), true);
-  assert.equal(isMajorUpgrade(v("0.6.10"), v("0.7.0")), true);
-  assert.equal(isMajorUpgrade(v("1.2.3"), v("1.9.0")), false);
-});
 
 const pkg = { ecosystem: "npm", name: "lodash", version: "1.2.0" };
 const adv = (id: string, events: Record<string, string>[]) =>

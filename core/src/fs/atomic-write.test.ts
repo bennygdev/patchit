@@ -2,10 +2,20 @@ import assert from "node:assert/strict";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { withTempDir } from "../../test/fixtures/store/temp.ts";
-import { type AtomicFs, cleanTempFiles, nodeAtomicFs, writeFileAtomic } from "./atomic.ts";
+import { withTempDir } from "../threat/test-fakes.ts";
+import { type AtomicFs, isTempName, nodeAtomicFs, writeFileAtomic } from "./atomic-write.ts";
 
 const codeError = (code: string): Error => Object.assign(new Error(code), { code });
+
+test("replaces the file and leaves no temp file", async () => {
+  await withTempDir(async (dir) => {
+    const target = join(dir, "kev.json");
+    await writeFile(target, "old");
+    await writeFileAtomic(target, "new");
+    assert.equal(await readFile(target, "utf8"), "new");
+    assert.deepEqual(await readdir(dir), ["kev.json"]);
+  });
+});
 
 test("replaces the file, syncs its folder and leaves no temp file", async () => {
   await withTempDir(async (dir) => {
@@ -20,7 +30,31 @@ test("replaces the file, syncs its folder and leaves no temp file", async () => 
   });
 });
 
-test("a crash mid-write leaves the old file whole", async () => {
+test("writes bytes as they are", async () => {
+  await withTempDir(async (dir) => {
+    const target = join(dir, "epss.csv.gz");
+    await writeFileAtomic(target, new Uint8Array([0x1f, 0x8b, 0x00, 0xff]));
+    assert.deepEqual([...(await readFile(target))], [0x1f, 0x8b, 0x00, 0xff]);
+  });
+});
+
+test("a crash before the rename leaves the old file whole", async () => {
+  await withTempDir(async (dir) => {
+    const target = join(dir, "kev.json");
+    await writeFile(target, "old");
+    const crashing: AtomicFs = {
+      ...nodeAtomicFs,
+      rename: async () => {
+        throw codeError("EIO");
+      },
+    };
+    await assert.rejects(writeFileAtomic(target, "new", crashing));
+    assert.equal(await readFile(target, "utf8"), "old");
+    assert.deepEqual(await readdir(dir), ["kev.json"]);
+  });
+});
+
+test("a failure partway through writing leaves the old file whole", async () => {
   await withTempDir(async (dir) => {
     const target = join(dir, "triage.json");
     await writeFile(target, "old");
@@ -79,20 +113,10 @@ test("gives up after five refusals and keeps the old file", async () => {
   });
 });
 
-test("cleans only the temp files a crash left, never other files", async () => {
-  await withTempDir(async (dir) => {
-    await writeFile(join(dir, "settings.json"), "{}");
-    await writeFile(join(dir, "settings.json.0123456789ab.tmp"), "half");
-    await writeFile(join(dir, "settings.json.corrupt-20261121T000000000Z"), "bad");
-    await writeFile(join(dir, "notes.tmp"), "user's");
-    assert.deepEqual(await cleanTempFiles(dir), ["settings.json.0123456789ab.tmp"]);
-    assert.deepEqual((await readdir(dir)).sort(), [
-      "notes.tmp",
-      "settings.json",
-      "settings.json.corrupt-20261121T000000000Z",
-    ]);
-    assert.deepEqual(await cleanTempFiles(join(dir, "missing")), []);
-  });
+test("temp names are the target's name, 12 hex digits and .tmp", () => {
+  assert.equal(isTempName("kev.json.0123456789ab.tmp"), true);
+  for (const name of ["notes.tmp", ".0123456789ab.tmp", "kev.json.0123456789AB.tmp", "kev.json"])
+    assert.equal(isTempName(name), false, name);
 });
 
 test("files are 0600 on POSIX", { skip: process.platform === "win32" }, async () => {

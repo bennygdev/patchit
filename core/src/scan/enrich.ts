@@ -1,5 +1,6 @@
 import type { AdvisoryRecord, Target } from "../api/findings.ts";
 import { applyLifecycle, type LaneStates } from "../findings/lifecycle.ts";
+import { plural } from "../findings/plural.ts";
 import type { ReportedFinding, StoredFinding } from "../findings/schema.ts";
 import type { RunnerDeps } from "../scanners/run/launch.ts";
 import type { ScanRoot } from "../source/scan-root.ts";
@@ -32,7 +33,7 @@ export type EnrichedBody = {
 };
 
 const redactionNote = (files: number) =>
-  `No excerpt was stored for ${files} ${files === 1 ? "file" : "files"}: the secret check on its lines failed, so nothing unredacted was kept.`;
+  `No excerpt was stored for ${plural(files, "file")}: the secret check on its lines failed, so nothing unredacted was kept.`;
 
 // DESIGN.md §8 steps 6 to 8: findings, lifecycle, then excerpts and targets while the root exists
 export async function enrichScan(

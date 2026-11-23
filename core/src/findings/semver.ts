@@ -7,15 +7,17 @@ export type SemVer = {
 
 const SEMVER =
   /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+// OSV's looser reading: a missing minor or patch is 0, and pre-release parts may be empty
+const LOOSE = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 const MAX_VERSION_LENGTH = 100;
 
 const trimZeros = (digits: string): string => digits.replace(/^0+(?=\d)/, "");
 
-export function parseSemver(raw: string): SemVer | null {
+export function parseSemver(raw: string, options: { loose?: boolean } = {}): SemVer | null {
   if (raw.length > MAX_VERSION_LENGTH) return null;
-  const m = SEMVER.exec(raw);
+  const m = (options.loose === true ? LOOSE : SEMVER).exec(raw);
   if (m === null) return null;
-  const [, major = "", minor = "", patch = "", pre] = m;
+  const [, major = "", minor = "0", patch = "0", pre] = m;
   return {
     raw,
     core: [trimZeros(major), trimZeros(minor), trimZeros(patch)],

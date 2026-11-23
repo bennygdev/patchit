@@ -1,5 +1,6 @@
 import type { AdvisoryRecord } from "../../api/findings.ts";
 import { mergeAliasGroups } from "../../findings/aliases.ts";
+import { plural } from "../../findings/plural.ts";
 import type { ReportedFinding } from "../../findings/schema.ts";
 import { advisoryRecordOf, isAdvisoryId } from "./advisories.ts";
 import { buildFinding, type PackageKey } from "./finding.ts";
@@ -62,8 +63,6 @@ function sourceGroup(group: OsvGroup): SourceGroup {
 
 const count = <T extends string>(counts: Map<T, number>, reason: T) =>
   counts.set(reason, (counts.get(reason) ?? 0) + 1);
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function collect(report: OsvReport, ctx: MapContext) {
   const buckets = new Map<string, Bucket>();

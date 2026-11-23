@@ -18,11 +18,9 @@ function idsText(ids: readonly string[]): string {
   return more > 0 ? `${shown} and ${more} more` : shown;
 }
 
-function severityText(f: PromptFinding["finding"]): string {
+export function severityText(f: PromptFinding["finding"]): string {
   const label = capitalise(f.severity.label);
-  return f.severity.score === null
-    ? `Severity ${label}.`
-    : `Severity ${label} (${score(f.severity.score)}).`;
+  return f.severity.score === null ? label : `${label} (${score(f.severity.score)})`;
 }
 
 function threatText(p: PromptFinding, available: ThreatAvailability): [string, string] {
@@ -56,7 +54,7 @@ export function findingEntry(n: number, p: PromptFinding, available: ThreatAvail
   const title = blockLine(f.title).replace(/\.+$/, "");
   const [kev, epss] = threatText(p, available);
   return [
-    `${n}. ${idsText(f.ids)}: ${title}. ${severityText(f)} ${kev}`,
+    `${n}. ${idsText(f.ids)}: ${title}. Severity ${severityText(f)}. ${kev}`,
     `   ${epss} Fix: ${fixAvailable(f) ? "yes" : "no"}.`,
     `   ${whereText(f)}`,
   ].join("\n");

@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { type AtomicFs, nodeAtomicFs } from "@patchit/core/fs/atomic-write";
 import { type Behaviour, uploadRepo, waitUntil } from "../../test/fixtures/daily/fakes.ts";
 import { localAt, POLL, repoIds, withDaily } from "../../test/fixtures/daily/setup.ts";
 import { githubRepo } from "../../test/fixtures/store/examples.ts";
-import { type AtomicFs, nodeAtomicFs } from "../store/atomic.ts";
 import { dailyFile } from "../store/state-files.ts";
 
 const [a, b, c, d] = repoIds;

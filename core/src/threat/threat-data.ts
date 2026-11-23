@@ -1,7 +1,7 @@
 import { mkdir, readdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { type AtomicFs, nodeAtomicFs, TEMP_FILE_PATTERN } from "./atomic-write.ts";
+import { type AtomicFs, isTempName, nodeAtomicFs } from "../fs/atomic-write.ts";
 import { type CorruptFile, CorruptFiles } from "./corrupt.ts";
 import type { EpssData } from "./epss.ts";
 import type { KevData } from "./kev.ts";
@@ -151,7 +151,7 @@ async function removeLeftoverTemps(dir: string): Promise<void> {
   const names = await readdir(dir).catch(() => [] as string[]);
   for (const name of names) {
     const owner = CACHE_FILES.find((file) => name.startsWith(`${file}.`));
-    if (owner !== undefined && TEMP_FILE_PATTERN.test(name.slice(owner.length))) {
+    if (owner !== undefined && isTempName(name)) {
       await unlink(join(dir, name)).catch(() => undefined);
     }
   }

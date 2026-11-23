@@ -2,8 +2,8 @@ import { readdir } from "node:fs/promises";
 import { isoTime, uuid } from "@patchit/core/api/common";
 import { githubOwner, githubRepoName, gitRef, localPath, repoLabel } from "@patchit/core/api/repos";
 import { compareTimes } from "@patchit/core/findings/time";
+import { errCode } from "@patchit/core/fs/atomic-write";
 import { z } from "zod";
-import { errCode } from "./atomic.ts";
 import {
   type FileSpec,
   type ReadResult,

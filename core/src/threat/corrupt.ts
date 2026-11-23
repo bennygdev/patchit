@@ -1,4 +1,4 @@
-import type { AtomicFs } from "./atomic-write.ts";
+import { type AtomicFs, errCode } from "../fs/atomic-write.ts";
 
 export type CorruptFile = { path: string; movedTo: string | null; at: string };
 
@@ -6,10 +6,6 @@ type Entry = CorruptFile & { absolute: string; handled: boolean };
 
 function stamp(at: string): string {
   return at.replace(/[-:]/g, "").replace(/\.\d+/, "");
-}
-
-function isMissing(err: unknown): boolean {
-  return err instanceof Error && "code" in err && err.code === "ENOENT";
 }
 
 // DESIGN.md §12.5: a bad file is reported, then moved aside before patchit writes that path again
@@ -29,7 +25,7 @@ export class CorruptFiles {
         await fs.rename(absolute, `${absolute}${suffix}`);
         entry.movedTo = `${entry.path}${suffix}`;
       } catch (err) {
-        if (!isMissing(err)) throw err;
+        if (errCode(err) !== "ENOENT") throw err;
       }
       entry.handled = true;
     }

@@ -1,7 +1,7 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { type AtomicFs, DIR_MODE, errCode, writeFileAtomic } from "@patchit/core/fs/atomic-write";
 import type { z } from "zod";
-import { type AtomicFs, DIR_MODE, errCode, writeFileAtomic } from "./atomic.ts";
 import { inRoot } from "./layout.ts";
 import type { Problems } from "./problems.ts";
 import type { KeyedQueue } from "./queue.ts";

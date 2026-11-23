@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { kind } from "../api/common.ts";
-import { capitalise, percent, percentile, score } from "../findings/format.ts";
+import { percent, percentile } from "../findings/format.ts";
 import type { ThreatAvailability } from "../findings/tier.ts";
 import type { Unit } from "../findings/units.ts";
 import { ADVISORY_MAX_CHARS, advisoriesOf, clipChars } from "../prompts/advisories.ts";
 import { cleanLine, cleanText } from "../prompts/clean.ts";
-import { IDS_PER_FINDING } from "../prompts/findings-block.ts";
+import { IDS_PER_FINDING, severityText } from "../prompts/findings-block.ts";
 import type { PromptFinding, PromptScan, SecretLine } from "../prompts/inputs.ts";
 import { own } from "../prompts/inputs.ts";
 import { promptTitle } from "../prompts/title.ts";
@@ -64,11 +64,6 @@ export type BuiltPayload = {
   // Each ref sent, with the finding's fingerprint; the fingerprint itself is never sent
   readonly refs: ReadonlyMap<string, string>;
 };
-
-function severityText(f: PromptFinding["finding"]): string {
-  const label = capitalise(f.severity.label);
-  return f.severity.score === null ? label : `${label} (${score(f.severity.score)})`;
-}
 
 function ruleOf(f: PromptFinding["finding"]): z.infer<typeof rule> | null {
   if (f.secret !== null)

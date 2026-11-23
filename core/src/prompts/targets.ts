@@ -1,10 +1,10 @@
 import type { Target } from "../api/findings.ts";
+import { isMajorUpgrade, type SemVer } from "../findings/semver.ts";
 import { type UnitFields, unitKeyOf } from "../findings/units.ts";
 import { type FileFinding, type FilePlan, fileTargets, pinKey, planFile } from "./file-targets.ts";
 import { queryVersion } from "./osv-query.ts";
 import { lookupSha, type UsesRef } from "./pins.ts";
 import type { OsvTargetAdvisory } from "./ranges.ts";
-import { isMajorUpgrade, type SemVer } from "./semver.ts";
 import {
   movedOn,
   nextCandidate,

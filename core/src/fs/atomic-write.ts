@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { open, rename, unlink } from "node:fs/promises";
+import { dirname } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 export type WritableHandle = {
@@ -12,27 +13,43 @@ export type AtomicFs = {
   open(path: string, flags: "wx", mode: number): Promise<WritableHandle>;
   rename(from: string, to: string): Promise<void>;
   unlink(path: string): Promise<void>;
+  syncDir(dir: string): Promise<void>;
 };
+
+// POSIX makes a rename durable once the folder is synced: best effort, as Windows can't open one
+async function syncDir(dir: string): Promise<void> {
+  if (process.platform === "win32") return;
+  const handle = await open(dir, "r").catch(() => null);
+  if (handle === null) return;
+  await handle.sync().catch(() => undefined);
+  await handle.close();
+}
 
 export const nodeAtomicFs: AtomicFs = {
   open: (path, flags, mode) => open(path, flags, mode),
   rename,
   unlink,
+  syncDir,
 };
 
+export const FILE_MODE = 0o600;
+export const DIR_MODE = 0o700;
 const RENAME_TRIES = 5;
-const RENAME_GAP_MS = 200;
+const RENAME_GAP_MS = 250;
 const RETRY_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
+const TEMP_NAME = /^.+\.[0-9a-f]{12}\.tmp$/;
 
-export const TEMP_FILE_PATTERN = /\.[0-9a-f]{12}\.tmp$/;
-
-function errCode(err: unknown): string | undefined {
+export function errCode(err: unknown): string | undefined {
   return err instanceof Error && "code" in err && typeof err.code === "string"
     ? err.code
     : undefined;
 }
 
-// DESIGN.md §12.4: temp file in the same folder (wx), write, fsync, rename over the target
+export function isTempName(name: string): boolean {
+  return TEMP_NAME.test(name);
+}
+
+// DESIGN.md §12.4: a temp file beside the target (wx), write, fsync, rename over the target
 export async function writeFileAtomic(
   target: string,
   data: Uint8Array | string,
@@ -40,7 +57,7 @@ export async function writeFileAtomic(
 ): Promise<void> {
   const temp = `${target}.${randomBytes(6).toString("hex")}.tmp`;
   try {
-    const handle = await fs.open(temp, "wx", 0o600);
+    const handle = await fs.open(temp, "wx", FILE_MODE);
     try {
       await handle.writeFile(data);
       await handle.sync();
@@ -52,10 +69,11 @@ export async function writeFileAtomic(
     await fs.unlink(temp).catch(() => undefined);
     throw err;
   }
+  await fs.syncDir(dirname(target));
 }
 
-// Windows refuses a rename while another program holds the file, so retry for about a second
-async function renameWithRetry(from: string, to: string, fs: AtomicFs): Promise<void> {
+// Windows refuses a rename while another program holds the file: 5 tries over about a second
+export async function renameWithRetry(from: string, to: string, fs: AtomicFs): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
       await fs.rename(from, to);

@@ -3,7 +3,7 @@ import { readdir, readFile, unlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { nodeAtomicFs } from "./atomic-write.ts";
+import { nodeAtomicFs } from "../fs/atomic-write.ts";
 import {
   Clock,
   epssFixture,

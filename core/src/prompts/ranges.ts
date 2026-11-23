@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { compareSemver, parseSemver, type SemVer } from "./semver.ts";
+import { baseEcosystem } from "../findings/ecosystem.ts";
+import { compareSemver, parseSemver, type SemVer } from "../findings/semver.ts";
 
 const text = z.string().min(1).max(200);
 
@@ -41,8 +42,6 @@ function normalisedName(ecosystem: string, name: string): string {
   if (ecosystem === "crates.io") return name.toLowerCase().replaceAll("_", "-");
   return name;
 }
-
-const baseEcosystem = (ecosystem: string): string => ecosystem.split(":")[0] ?? ecosystem;
 
 // The affected entries for one package; an advisory with a single entry is taken as is
 export function entriesFor(

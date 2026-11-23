@@ -26,7 +26,7 @@ export type ExcerptsOutcome =
 export type Window = { fingerprint: string; start: number; end: number };
 
 // Excerpts come from the scan root, so a secret seen only in history has none (DESIGN.md §8)
-function wanted(f: Located): Window | null {
+function windowOf(f: Located): Window | null {
   const { line, endLine, path } = f.location;
   if (line === null || f.kind === "package" || isSecretFile(path)) return null;
   if (!f.lanes.some((lane) => lane === "betterleaks" || lane === "zizmor")) return null;
@@ -46,7 +46,7 @@ export async function computeExcerpts(
 ): Promise<ExcerptsOutcome> {
   const windows = new Map<string, Window[]>();
   for (const f of observed) {
-    const window = wanted(f);
+    const window = windowOf(f);
     if (window === null) continue;
     windows.set(f.location.path, [...(windows.get(f.location.path) ?? []), window]);
   }

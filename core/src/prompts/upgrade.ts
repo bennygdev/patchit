@@ -1,3 +1,4 @@
+import { compareSemver, parseSemver, type SemVer } from "../findings/semver.ts";
 import {
   type AdvisoryRanges,
   affects,
@@ -7,7 +8,6 @@ import {
   fixedVersionsOf,
   type OsvTargetAdvisory,
 } from "./ranges.ts";
-import { compareSemver, parseSemver, type SemVer } from "./semver.ts";
 
 export const MAX_FIXED_VERSIONS = 100;
 

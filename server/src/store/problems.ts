@@ -1,4 +1,4 @@
-import { type AtomicFs, errCode, renameWithRetry } from "./atomic.ts";
+import { type AtomicFs, errCode, renameWithRetry } from "@patchit/core/fs/atomic-write";
 
 // Paths are relative to the data folder, as doctor shows them (DESIGN.md §16.16)
 export type CorruptFile = { path: string; movedTo: string | null; at: string };

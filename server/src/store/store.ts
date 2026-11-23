@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { chmod, mkdir, rm } from "node:fs/promises";
-import { type AtomicFs, cleanTempFiles, DIR_MODE, nodeAtomicFs } from "./atomic.ts";
+import { type AtomicFs, DIR_MODE, nodeAtomicFs } from "@patchit/core/fs/atomic-write";
 import type { StoreContext } from "./json-file.ts";
 import { DIRS, inRoot, LOCK_FILE, LOCK_GUARD_FILE, repoDirRel, scansDirRel } from "./layout.ts";
 import { acquireLock, type HeldLock, type LockInfo, pidAlive } from "./lock.ts";
@@ -11,6 +11,7 @@ import { listRepoIds, repoKey, reposRepo } from "./repos.ts";
 import { scansRepo } from "./scans.ts";
 import { settingsRepo } from "./settings.ts";
 import { dailyRepo, osvDownloadRepo } from "./state-files.ts";
+import { cleanTempFiles } from "./temp-files.ts";
 
 export type StoreOptions = {
   // The data folder, from resolveDataDir
