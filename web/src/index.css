@@ -31,7 +31,9 @@
   --sidebar: oklch(0.985 0 0);
   --tier-malicious: #b91c1c;
   --tier-kev: #be185d;
-  --tier-secret: #b7791f;
+  --tier-secret: #eab308;
+  /* Sunflower is under 3:1 on white, so lone secret icons take a darker gold of the same hue */
+  --tier-secret-ink: #a67c00;
   --tier-epss: #1d4ed8;
   --tier-other: #64748b;
   --tier-on: #ffffff;
@@ -66,6 +68,7 @@
   --tier-malicious: #dc2626;
   --tier-kev: #db2777;
   --tier-secret: #d69e2e;
+  --tier-secret-ink: #d69e2e;
   --tier-epss: #2563eb;
   --done: #22c55e;
   --done-foreground: #052e16;
@@ -104,6 +107,7 @@
   --color-tier-malicious: var(--tier-malicious);
   --color-tier-kev: var(--tier-kev);
   --color-tier-secret: var(--tier-secret);
+  --color-tier-secret-ink: var(--tier-secret-ink);
   --color-tier-epss: var(--tier-epss);
   --color-tier-other: var(--tier-other);
   --color-tier-on: var(--tier-on);

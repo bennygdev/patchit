@@ -1,6 +1,6 @@
 import type { Tier } from "@patchit/core/api/common";
 
-// Literal class names, so Tailwind finds each one; secrets take dark text on their amber
+// Literal class names, so Tailwind finds each one; secrets take dark text on their gold
 export const stubTone: Record<Tier, string> = {
   malicious: "bg-tier-malicious text-tier-on",
   kev: "bg-tier-kev text-tier-on",
@@ -20,7 +20,7 @@ export const barTone: Record<Tier, string> = {
 export const textTone: Record<Tier, string> = {
   malicious: "text-tier-malicious",
   kev: "text-tier-kev",
-  leaked_secret: "text-tier-secret",
+  leaked_secret: "text-tier-secret-ink",
   likely_exploited: "text-tier-epss",
   other: "text-tier-other",
 };
