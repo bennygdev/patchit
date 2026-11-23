@@ -9,7 +9,8 @@
 
 <p align="center"><strong>A local supply-chain scanner: what attackers are using comes first, with a fix prompt for your own coding agent.</strong></p>
 
-patchit checks a code repository for supply-chain attacks and the weaknesses they use. It runs on your own computer as a small web app, wraps three open-source scanners, ranks what they find by what attackers are actually doing, and writes a prompt you paste into the coding agent you already use to fix it.
+> [!NOTE]
+> **Not released yet.** v0.1 is built, but nothing is published: `npx patchit-cli` and the Docker image below won't work until the first release. Until then, [run it from source](CONTRIBUTING.md#build-and-run-it-from-source) with Node.js 24 and pnpm.
 
 What it looks for, most urgent first:
 
@@ -19,10 +20,18 @@ What it looks for, most urgent first:
 
 ![The ranked list of findings for a repository: a bar counting the open findings in each tier, then a malicious package first, a known exploited one, and two leaked secrets, each with Mark done and Fix](docs/images/findings.png)
 
-- **Proven scanners, not detection of its own:** [OSV-Scanner](https://github.com/google/osv-scanner) for packages, [Betterleaks](https://github.com/betterleaks/betterleaks) for secrets and [zizmor](https://docs.zizmor.sh/) for workflows. Each is a pinned release, checked by SHA-256 before every run.
+## How it works
+
+1. **Scan.** Add a GitHub repository or a folder on your computer. patchit runs [OSV-Scanner](https://github.com/google/osv-scanner) for packages, [Betterleaks](https://github.com/betterleaks/betterleaks) for secrets and [zizmor](https://docs.zizmor.sh/) for workflows, with its own settings, so a config planted in the repository can't hide a finding. Each scanner is a pinned release, checked by SHA-256 before every run.
+2. **Rank.** It joins the latest KEV and EPSS data and puts what attackers are using first. Each finding says why it has its rank, and ranks move when the data does.
+3. **Fix.** Each fix (one package upgrade, or one file) gets a prompt you paste into the coding agent you already use. Your agent changes the code, you review it, and "Rescan to verify" checks the result.
+
+patchit is a small web app on your own computer:
+
 - **Your code stays with you.** There's no patchit server, no account and no telemetry. [What leaves your machine](#what-leaves-your-machine) is short.
 - **It never runs your project's code:** no installs, no builds, no scripts.
-- **It never changes your code.** Your coding agent does that, from patchit's prompt, and you review the result.
+- **It never changes your code.** Your coding agent does that, from patchit's prompt.
+- **AI is optional.** With your own key, patchit explains each fix in plain words; without one, everything else works the same.
 
 ## Contents
 
@@ -36,7 +45,9 @@ What it looks for, most urgent first:
 
 ## Quick start
 
-Pick one: npx runs patchit straight on your computer; Docker keeps it and its scanners in a locked-down container.
+Pick one: npx runs patchit straight on your computer; Docker keeps it and its scanners in a locked-down container. To build it yourself, see [Build and run it from source](CONTRIBUTING.md#build-and-run-it-from-source).
+
+**Platforms:** Windows, macOS and Linux on x64 and Arm64, with glibc. zizmor has no Windows on Arm build, so workflows aren't checked there. Alpine and other musl systems aren't supported.
 
 ### npx
 
@@ -116,14 +127,19 @@ docker compose up
 
 Each scanner's row on the scan page ends **Done** with a count, **Not checked** with the reason (for example no workflows to check), or **Failed** with what to do. A failed scanner never makes earlier findings disappear: they stay, marked "Not checked in the latest scan".
 
-**Secrets in git history:** "Scan with history", in a repository's "…" menu on the Repositories page and on its findings page, also runs Betterleaks over every past commit of a GitHub repository or a local git repository, so it finds secrets that were deleted but are still in every clone. It needs git, says what it does before it starts, and covers that one scan: daily re-scans never include history. On GitHub it includes pull-request branches, outside contributors' too. For a local folder, git itself reads the repository to copy its history, so scan the history only of folders you trust, with git kept up to date.
-
-patchit refreshes KEV and EPSS once a day and re-scans your saved GitHub repositories and local folders daily while it's running. Ranks move with the new data even without a new scan. Every scan is kept, with no limit; "Forget", in a repository's "…" menu on the Repositories page, deletes everything about it.
+- **Daily:** patchit refreshes KEV and EPSS once a day and re-scans your saved GitHub repositories and local folders daily while it's running. Ranks move with the new data even without a new scan.
+- **Kept:** every scan is kept, with no limit. "Forget", in a repository's "…" menu on the Repositories page, deletes everything about it.
+- **Secrets in git history:** "Scan with history", in the "…" menu of a repository on the Repositories page and on its findings page, also runs Betterleaks over every past commit of a GitHub repository or a local git repository, so it finds secrets that were deleted but are still in every clone.
+  - It needs git, says what it does before it starts, and covers that one scan: daily re-scans never include history.
+  - On GitHub it includes pull-request branches, outside contributors' too.
+  - For a local folder, git itself reads the repository to copy its history, so scan the history only of folders you trust, with git kept up to date.
 
 ### The ranked list
 
-Open findings are sorted by tier first: malicious, then known exploited (KEV), then leaked secrets, then likely exploited (EPSS 5% or more), then everything else. Inside the first four tiers, the EPSS score and then the severity decide; in the last, severity comes first. Each finding says why it has its rank, and notes when the rank changed, for example "Moved up: added to KEV on 2026-11-19". The bar above the list counts the open findings in each tier: click a part of it to show only that tier.
+Open findings are sorted by tier first: malicious, then known exploited (KEV), then leaked secrets, then likely exploited (EPSS 5% or more), then everything else. Inside the first four tiers, the EPSS score and then the severity decide; in the last, severity comes first.
 
+- **Why:** each finding says why it has its rank, and notes when the rank changed, for example "Moved up: added to KEV on 2026-11-19".
+- **The tier bar** above the list counts the open findings in each tier: click a part of it to show only that tier.
 - **Mark done:** the Open tab works as a to-do list. When you've fixed a finding, "Mark done" ticks it and greys it out. The next scan settles it: a finding it no longer sees moves to Fixed, and one it still finds says so, so you can check the fix or unmark it.
 - **Ignores:** pick a reason (Not affected, False positive, Tolerable risk, Fix started, No time). Not affected and False positive need a comment. An ignore can lapse on a date or when a fix becomes available, and lapses by itself if the finding becomes malicious or known exploited.
 - **New:** "New" marks a finding that wasn't in the last scan; a repository's first scan has nothing to compare with, so it says "First scan" instead. The Filter menu's "New since <date>" counts from a baseline: the first scan, until you pick another with "Count new from here" in the scans list on the findings page.
@@ -132,13 +148,15 @@ Open findings are sorted by tier first: malicious, then known exploited (KEV), t
 
 ![A finding's details at the fix patchit worked out: the upgrade from the old version to the new one, the fix prompt, the warning to review the change, and the Download and Copy prompt buttons](docs/images/fix-prompt.png)
 
-Every unit of fix (one package upgrade, or one file) gets one prompt that names every open finding in it. Copy it, or download it, and paste it into the coding agent you already use: Claude Code, Codex, Copilot, Cursor or any other. To fix several at once, "Copy all prompts" on the Open tab copies one text with every open unit in rank order, leaving out the ones you've marked done and are waiting on the next scan. Past 20 units or 120,000 characters, it opens the text in parts small enough to paste, to copy one at a time. No AI is needed for the prompt: patchit works out the target version and the steps itself.
+Every unit of fix (one package upgrade, or one file) gets one prompt that names every open finding in it. No AI is needed for the prompt: patchit works out the target version and the steps itself.
+
+- **Copy or download it,** and paste it into the coding agent you already use: Claude Code, Codex, Copilot, Cursor or any other.
+- **Copy all prompts,** on the Open tab, copies one text with every open unit in rank order, leaving out the ones you've marked done and are waiting on the next scan. Past 20 units or 120,000 characters, it opens the text in parts small enough to paste, to copy one at a time.
+- **Rescan to verify** checks your agent's change. For a GitHub repository, push the change first.
 
 The prompt quotes code, advisory text and any AI explanation in fenced data blocks, and tells your agent never to follow instructions inside them. That lowers the risk; it can't remove it (see [Known limits](#known-limits)). As the app says beside a package's prompt:
 
 > Review the change and run your tests. Check that any new dependency name is exactly right: AI agents can suggest packages that don't exist, or look-alikes.
-
-After your agent's change, "Rescan to verify" checks it. For a GitHub repository, push the change first.
 
 ### AI explanations (optional)
 
@@ -163,7 +181,11 @@ The Export menu saves the findings as JSON, or as SARIF 2.1.0 for GitHub code sc
 
 ![Settings, Scanners and data: OSV-Scanner, Betterleaks and zizmor verified, git found, and the dates of the KEV and EPSS data](docs/images/scanner-health.png)
 
-Settings shows each scanner's pinned version and whether it's verified, the age of the threat data, the AI set-up, the daily schedule, and the GitHub connection. Each repository's Daily switch is on the Repositories page, and its open findings per scan and median time to fix are on its findings page. "Offline OSV mode" keeps package names on your computer: OSV-Scanner then matches against downloaded databases instead of asking OSV.dev (a JavaScript project downloads about 210 MB a day).
+- **Scanners and data:** each scanner's pinned version and whether it's verified, and the age of the threat data.
+- **Offline OSV mode** keeps package names on your computer: OSV-Scanner then matches against downloaded databases instead of asking OSV.dev (a JavaScript project downloads about 210 MB a day).
+- **The rest:** the AI set-up, the daily schedule and the GitHub connection.
+
+A repository's own settings live with it: its Daily switch is on the Repositories page, and its open findings per scan and median time to fix are on its findings page.
 
 ## What leaves your machine
 
@@ -207,7 +229,7 @@ The scanners get the same care. Each one is pinned in [`core/src/scanners/pins.j
 - **"Not checked" next to Fixed findings:** if you delete a repository's last lockfile (or its last workflow), the next scan has nothing for that scanner to read. Its row says "Not checked: no lockfiles or manifests found", yet its earlier findings move to Fixed. Both are right: the scanner ran and finished, found nothing to check, so those findings really are gone. A scanner that failed or timed out is different: its earlier findings stay open.
 - **Uploaded folders aren't re-scanned daily.** patchit deletes its copy after the scan, so to scan one again, use "Upload again" (or "Pick the folder again") and pick the same folder. Its ranks still move with new KEV and EPSS data.
 - **In npx mode the scanners run with your user's rights,** as any program you install does. Docker keeps them in a container with no capabilities.
-- **Platforms:** Windows, macOS and Linux on x64 and Arm64, with glibc. zizmor has no Windows on Arm build, so workflows aren't checked there. Alpine and other musl systems aren't supported.
+- **No Windows on Arm workflow checks, and no musl:** see [Platforms](#quick-start).
 - **Docker on Linux:** the container runs as user 10001, so it can't read files in `/src` that only their owner may read (mode 600, for example a private `.env`).
 - **Not in v0.1:** proxies, LAN access, notifications, ignores wider than one finding, and a CLI for CI. [DESIGN §19](docs/DESIGN.md#19-not-in-v01) has the full list.
 
