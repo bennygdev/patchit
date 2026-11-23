@@ -8,7 +8,7 @@ import {
   doneRequest,
   type ResolutionsResponse,
   resolutionsRequest,
-} from "@patchit/core/api/findings";
+} from "@patchit/core/api/triage";
 import { dismissal } from "@patchit/core/findings/ai-suggestion";
 import { resolveBaseline, setBaseline } from "@patchit/core/findings/baseline";
 import { markable, withDoneMarks, withoutDoneMark } from "@patchit/core/findings/done";

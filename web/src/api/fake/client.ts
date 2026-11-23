@@ -2,6 +2,7 @@ import type { ErrorCode, ErrorDetail } from "@patchit/core/api/errors";
 import type { ApiClient, ApiFailure, ApiResult, Done } from "../client.ts";
 import { aiApi } from "./client-ai.ts";
 import { findingsApi } from "./client-findings.ts";
+import { githubApi } from "./client-github.ts";
 import { scansApi } from "./client-scans.ts";
 import { sourcesApi } from "./client-sources.ts";
 import { systemApi } from "./client-system.ts";
@@ -60,6 +61,7 @@ export function createFakeClient(options: FakeOptions = { delayMs: 250, tickMs: 
   const scans = scansApi(context);
   return {
     ...sourcesApi(context, scans.scanUpload),
+    ...githubApi(context),
     ...scans.api,
     ...findingsApi(context),
     ...aiApi(context, scans.resumeWaiting),

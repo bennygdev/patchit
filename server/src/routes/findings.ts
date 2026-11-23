@@ -1,9 +1,6 @@
 import { fingerprint } from "@patchit/core/api/common";
-import {
-  type FindingResponse,
-  type FindingsResponse,
-  findingsQuery,
-} from "@patchit/core/api/findings";
+import type { FindingResponse } from "@patchit/core/api/finding-detail";
+import { type FindingsResponse, findingsQuery } from "@patchit/core/api/findings";
 import { toFindingView } from "@patchit/core/findings/view";
 import { z } from "zod";
 import { type ApiRoute, noQuery, readRoute } from "../http/routes.ts";

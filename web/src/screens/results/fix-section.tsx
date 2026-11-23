@@ -1,4 +1,5 @@
-import type { FindingDetail, Target } from "@patchit/core/api/findings";
+import type { FindingDetail } from "@patchit/core/api/finding-detail";
+import type { Target } from "@patchit/core/api/findings";
 import { ruleDocsUrl, sheetFix } from "@patchit/core/prompts/steps/workflow-rules";
 import { RotateCw } from "lucide-react";
 import type { Ref } from "react";

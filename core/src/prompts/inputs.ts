@@ -1,6 +1,7 @@
 import type { Explanation } from "../api/ai.ts";
 import type { ScannerTool, SourceKind } from "../api/common.ts";
-import type { AdvisoryRecord, Target } from "../api/findings.ts";
+import type { AdvisoryRecord } from "../api/finding-detail.ts";
+import type { Target } from "../api/findings.ts";
 import type { EvaluatedFinding, ReadResult } from "../findings/evaluate.ts";
 import type { ThreatAvailability } from "../findings/tier.ts";
 import type { Unit } from "../findings/units.ts";

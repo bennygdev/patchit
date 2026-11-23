@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pkg, secret } from "../../test/fixtures/findings/builders.ts";
-import { createIgnoresRequest } from "../api/findings.ts";
+import { createIgnoresRequest } from "../api/triage.ts";
 import {
   createIgnores,
   type IgnoreInput,

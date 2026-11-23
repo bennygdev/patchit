@@ -1,4 +1,4 @@
-import type { AdvisoryRecord, FindingDetail } from "@patchit/core/api/findings";
+import type { AdvisoryRecord, FindingDetail } from "@patchit/core/api/finding-detail";
 import { fp } from "./ids.ts";
 
 type Extra = Pick<FindingDetail, "advisories" | "evidence" | "excerpt">;

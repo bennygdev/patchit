@@ -1,4 +1,4 @@
-import type { IgnoreReason } from "../api/findings.ts";
+import type { IgnoreReason } from "../api/triage.ts";
 import type { EvaluatedFinding } from "../findings/evaluate.ts";
 import type { StoredFinding } from "../findings/schema.ts";
 import { keptOutOfGit } from "../prompts/steps/secret.ts";

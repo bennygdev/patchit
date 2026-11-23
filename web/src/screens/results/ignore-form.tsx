@@ -3,7 +3,7 @@ import {
   type IgnoreReason,
   type VexJustification,
   vexJustification,
-} from "@patchit/core/api/findings";
+} from "@patchit/core/api/triage";
 import { useId, useState } from "react";
 import { useCreateIgnores } from "@/api/mutations-results";
 import { ErrorText, Failure } from "@/components/bits";

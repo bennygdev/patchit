@@ -1,7 +1,8 @@
 import type { Explanation } from "../../src/api/ai.ts";
-import type { FindingView, Ignore, UnitView } from "../../src/api/findings.ts";
+import type { FindingView, UnitView } from "../../src/api/findings.ts";
 import type { RepoSummary } from "../../src/api/repos.ts";
 import type { AiPassStatus, LaneStatus, ScanDetail, ScanSummary } from "../../src/api/scans.ts";
+import type { Ignore } from "../../src/api/triage.ts";
 
 // Valid examples of the API's shared shapes; tests copy and change them
 export const ids = {

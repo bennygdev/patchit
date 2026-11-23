@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
-import {
-  baselineResponse,
-  createIgnoresResponse,
-  findingResponse,
-  findingsResponse,
-} from "@patchit/core/api/findings";
+import { findingResponse } from "@patchit/core/api/finding-detail";
+import { findingsResponse } from "@patchit/core/api/findings";
 import { batchPromptResponse, promptResponse } from "@patchit/core/api/prompts";
 import { statsResponse } from "@patchit/core/api/stats";
+import { baselineResponse, createIgnoresResponse } from "@patchit/core/api/triage";
 import { pkg, secret, workflow } from "../../test/fixtures/api/findings.ts";
 import { type Api, addLocal, json, openApi, scanAndWait } from "../../test/fixtures/api/harness.ts";
 import { errorCode } from "../http/test-app.ts";

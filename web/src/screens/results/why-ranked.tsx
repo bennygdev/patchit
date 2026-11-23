@@ -1,4 +1,4 @@
-import type { FindingDetail } from "@patchit/core/api/findings";
+import type { FindingDetail } from "@patchit/core/api/finding-detail";
 import type { ReactNode } from "react";
 import { CvssLadder } from "@/components/cvss-ladder";
 import { EpssGauge } from "@/components/epss-gauge";

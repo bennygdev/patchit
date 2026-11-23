@@ -1,18 +1,14 @@
-import type { FindingsResponse, FindingView } from "@patchit/core/api/findings";
-import { type Tab, TAB_ORDER as tabs } from "@patchit/core/findings/tabs";
-import { Play, Sparkles } from "lucide-react";
+import type { FindingView } from "@patchit/core/api/findings";
+import type { Tab } from "@patchit/core/findings/tabs";
+import { Play } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useMarkDone } from "@/api/mutations-results";
 import { useStartScan } from "@/api/mutations-sources";
 import { useFindings, useRepo, useRepoScans } from "@/api/queries";
 import { Blankslate, Failure } from "@/components/bits";
-import { ExportMenu } from "@/components/export-menu";
-import { HistoryScanButton } from "@/components/history-scan";
 import { PageSkeleton, QueryFailure } from "@/components/states";
 import { TriageLine } from "@/components/triage-line";
 import { Button } from "@/components/ui/button";
-import { Tabs } from "@/components/ui/tabs";
-import { WideTab, WideTabsList } from "@/components/wide-tabs";
 import {
   activeFilterCount,
   type Filters,
@@ -22,26 +18,19 @@ import {
   noFilters,
   tabCounts,
 } from "@/lib/findings";
-import { formatDateTime, plural } from "@/lib/format";
-import { hasHistory } from "@/lib/history-scan";
-import { href } from "@/lib/nav";
+import { upgradeTargets } from "@/lib/fix-targets";
+import { formatDateTime } from "@/lib/format";
 import { newSinceText, tallyText } from "@/lib/new-since";
 import { triageSegments } from "@/lib/triage";
 import { go } from "@/lib/use-route";
-import { CopyAllPrompts } from "@/screens/ai/fix-prompt";
-import { copyAllNote, copyAllUnits } from "@/screens/ai/prompt-files";
+import { copyAllUnits } from "@/screens/ai/prompt-files";
 import { FindingSheet } from "@/screens/results/finding-sheet";
-import { FindingTag } from "@/screens/results/finding-tag";
+import { FindingsActions } from "@/screens/results/findings-actions";
 import { FindingsHeader } from "@/screens/results/findings-header";
-import { FindingsToolbar } from "@/screens/results/findings-toolbar";
+import { FindingsList } from "@/screens/results/findings-list";
+import { FindingsNotices } from "@/screens/results/findings-notices";
+import { FindingsTabs } from "@/screens/results/findings-tabs";
 import { RepoScans } from "@/screens/results/repo-scans";
-
-const tabText: Record<Tab, string> = {
-  open: "Open",
-  ignored: "Ignored",
-  suppressed: "Suppressed in code",
-  fixed: "Fixed",
-};
 
 const emptyText: Record<Tab, string> = {
   open: "Nothing open. patchit checks again every day.",
@@ -49,17 +38,6 @@ const emptyText: Record<Tab, string> = {
   suppressed: "No findings carry a suppression comment.",
   fixed: "Nothing has been fixed since the first scan yet.",
 };
-
-// The version each package's unit upgrades to, for the tag's version step (DESIGN.md §9.5)
-function upgradeTargets(units: FindingsResponse["units"]): Map<string, string> {
-  const to = new Map<string, string>();
-  for (const unit of units) {
-    for (const t of unit.targets) {
-      if (t.kind === "upgrade" && t.to) to.set(`${unit.unitId}:${t.name}`, t.to);
-    }
-  }
-  return to;
-}
 
 // Screen 4: every finding of the latest scan, ranked, in four tabs
 export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint: string | null }) {
@@ -83,7 +61,6 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
   const segments = useMemo(() => triageSegments(data?.findings ?? []), [data]);
   const targets = useMemo(() => upgradeTargets(data?.units ?? []), [data]);
   const copyAll = useMemo(() => copyAllUnits(data?.units ?? [], data?.findings ?? []), [data]);
-  const copyAllLine = copyAllNote(copyAll);
 
   const scanNow = () =>
     startScan.mutate(
@@ -98,25 +75,13 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
       short={short}
       actions={
         data && (
-          <>
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<a href={href({ name: "scan", scanId: data.scan.id })} />}
-            >
-              Scan details
-            </Button>
-            {repo && hasHistory(repo.kind) && (
-              <HistoryScanButton repo={{ id: repo.id, kind: repo.kind, label: repo.label }} />
-            )}
-            <ExportMenu repoId={repoId} />
-            {repo?.kind !== "upload" && (
-              <Button onClick={scanNow} disabled={startScan.isPending}>
-                <Play />
-                Scan now
-              </Button>
-            )}
-          </>
+          <FindingsActions
+            repo={repo}
+            repoId={repoId}
+            scanId={data.scan.id}
+            onScanNow={scanNow}
+            scanning={startScan.isPending}
+          />
         )
       }
     />
@@ -155,11 +120,7 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
   if (!data) return null;
 
   const actionError = startScan.error ?? markDone.error;
-  // DESIGN.md §3.5: without KEV or EPSS data, tiers 2 and 4 can't be worked out
-  const { kev, epss } = data.threatAvailable;
-  const missingThreat = !kev && !epss ? "KEV and EPSS" : !kev ? "KEV" : !epss ? "EPSS" : null;
   const newCount = data.findings.filter((f) => f.rank !== null && f.newSinceLast).length;
-  const counts = tabCounts(data.findings);
   // DESIGN.md §3.8: a first scan has no earlier scan to be new against
   const firstScan = data.previousScanId === null;
   const baselineScan = repoScans.data?.scans.find((s) => s.id === data.baseline?.scanId);
@@ -188,24 +149,11 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
         tally.short,
       )}
 
-      {missingThreat && (
-        <p className="mb-4 rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm">
-          {missingThreat} not available, so findings are ranked by the other signals. Refresh the
-          threat data in Settings.
-        </p>
-      )}
-
-      {data.counts.provisionallyIgnored > 0 && tab === "open" && !filters.aiSuggested && (
-        <button
-          type="button"
-          onClick={() => setFilters({ ...noFilters, aiSuggested: true })}
-          className="mb-4 flex w-full items-center gap-2 rounded-lg border p-3 text-left text-sm hover:bg-muted/50"
-        >
-          <Sparkles className="size-4 shrink-0" />
-          {plural(data.counts.provisionallyIgnored, "finding")} provisionally ignored by the AI.
-          They stay open until you confirm or dismiss. Review
-        </button>
-      )}
+      <FindingsNotices
+        threat={data.threatAvailable}
+        provisional={tab === "open" && !filters.aiSuggested ? data.counts.provisionallyIgnored : 0}
+        onReview={() => setFilters({ ...noFilters, aiSuggested: true })}
+      />
 
       <TriageLine
         segments={segments}
@@ -214,38 +162,21 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
         className="mt-6 mb-5"
       />
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={tab} onValueChange={setTab} className="w-full md:w-auto">
-          <WideTabsList>
-            {tabs.map((t) => (
-              <WideTab key={t} value={t} className="max-md:flex-col max-md:gap-0">
-                <span className={t === "suppressed" ? "max-md:hidden" : undefined}>
-                  {tabText[t]}
-                </span>
-                {t === "suppressed" && <span className="md:hidden">Suppressed</span>}
-                <small className="text-xs text-muted-foreground md:ml-1">{counts[t]}</small>
-              </WideTab>
-            ))}
-          </WideTabsList>
-        </Tabs>
-        <div className="flex flex-wrap items-center gap-2">
-          {tab === "open" && copyAll.unitIds.length > 0 && (
-            <CopyAllPrompts repoId={repoId} unitIds={copyAll.unitIds} />
-          )}
-          <FindingsToolbar
-            filters={filters}
-            onFilters={setFilters}
-            grouping={grouping}
-            onGrouping={setGrouping}
-            showNew={!firstScan}
-            baselineText={baselineText}
-          />
-        </div>
-      </div>
-
-      {tab === "open" && copyAllLine !== null && (
-        <p className="-mt-2 mb-4 text-xs text-muted-foreground md:text-right">{copyAllLine}</p>
-      )}
+      <FindingsTabs
+        tab={tab}
+        onTab={setTab}
+        counts={tabCounts(data.findings)}
+        repoId={repoId}
+        copyAll={copyAll}
+        toolbar={{
+          filters,
+          onFilters: setFilters,
+          grouping,
+          onGrouping: setGrouping,
+          showNew: !firstScan,
+          baselineText,
+        }}
+      />
 
       {actionError && (
         <div className="mb-3">
@@ -256,38 +187,15 @@ export function Findings({ repoId, fingerprint }: { repoId: string; fingerprint:
       {shown.length === 0 ? (
         <Blankslate title={filtered ? "No findings match these filters" : emptyText[tab]} />
       ) : (
-        <div className="grid gap-6">
-          {groups.map((g) => (
-            <section key={g.key} className="grid gap-3" aria-label={g.title || undefined}>
-              {g.title && (
-                <h2 className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                  <span className="font-medium">{g.title}</span>
-                  <span className="text-muted-foreground">
-                    {plural(g.findings.length, "finding")}
-                    {g.unit?.rank ? `, best rank ${g.unit.rank}` : ""}
-                  </span>
-                </h2>
-              )}
-              <ul className="grid gap-3">
-                {g.findings.map((f) => (
-                  <FindingTag
-                    key={f.fingerprint}
-                    f={f}
-                    repoId={repoId}
-                    fixTo={
-                      f.package ? (targets.get(`${f.unitId}:${f.package.name}`) ?? null) : null
-                    }
-                    firstScan={firstScan}
-                    onMarkDone={f.rank !== null ? () => toggleDone(f) : undefined}
-                    onUnmark={f.done ? () => toggleDone(f) : undefined}
-                    busy={markDone.isPending && markDone.variables?.fingerprint === f.fingerprint}
-                    onFix={f.rank !== null ? () => openFix(f.fingerprint) : undefined}
-                  />
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
+        <FindingsList
+          groups={groups}
+          repoId={repoId}
+          targets={targets}
+          firstScan={firstScan}
+          onToggleDone={toggleDone}
+          busyFingerprint={markDone.isPending ? (markDone.variables?.fingerprint ?? null) : null}
+          onFix={openFix}
+        />
       )}
 
       <div className="mt-8">

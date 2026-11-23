@@ -89,6 +89,8 @@ export type SkipReason = z.infer<typeof skipReason>;
 
 // A path relative to the scan root, as DESIGN.md §3.1 stores it
 export const repoPath = z.string().min(1).max(1024);
+export const lineNumber = z.int().positive();
+export const advisoryId = z.string().min(1).max(100);
 
 // Open findings per rank tier, ranked at read time like the findings list (DESIGN.md §3.5)
 export const tierCounts = z.strictObject({

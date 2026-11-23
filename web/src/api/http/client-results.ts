@@ -1,13 +1,13 @@
+import { findingResponse } from "@patchit/core/api/finding-detail";
+import { findingsResponse } from "@patchit/core/api/findings";
+import { batchPromptResponse, promptResponse } from "@patchit/core/api/prompts";
+import { scanListResponse, scanResponse, startScanResponse } from "@patchit/core/api/scans";
 import {
   baselineResponse,
   createIgnoresResponse,
   doneResponse,
-  findingResponse,
-  findingsResponse,
   resolutionsResponse,
-} from "@patchit/core/api/findings";
-import { batchPromptResponse, promptResponse } from "@patchit/core/api/prompts";
-import { scanListResponse, scanResponse, startScanResponse } from "@patchit/core/api/scans";
+} from "@patchit/core/api/triage";
 import type { ApiClient } from "../client.ts";
 import { type StreamDeps, watchEvents } from "./events.ts";
 import { api, type Requester, withQuery } from "./request.ts";

@@ -1,5 +1,5 @@
 import type { Lane } from "../api/common.ts";
-import type { AdvisoryRecord } from "../api/findings.ts";
+import type { AdvisoryRecord } from "../api/finding-detail.ts";
 import type { BetterleaksLane } from "../scanners/betterleaks/outcome.ts";
 import type { MirrorSource } from "../scanners/git/clone.ts";
 import type { OsvLaneResult } from "../scanners/osv/lane.ts";

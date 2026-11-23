@@ -1,4 +1,4 @@
-import type { AdvisoryRecord } from "../../api/findings.ts";
+import type { AdvisoryRecord } from "../../api/finding-detail.ts";
 import { mergeAliasGroups } from "../../findings/aliases.ts";
 import { plural } from "../../findings/plural.ts";
 import type { ReportedFinding } from "../../findings/schema.ts";

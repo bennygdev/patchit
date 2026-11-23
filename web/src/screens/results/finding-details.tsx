@@ -1,4 +1,4 @@
-import type { AdvisoryRecord, FindingDetail } from "@patchit/core/api/findings";
+import type { AdvisoryRecord, FindingDetail } from "@patchit/core/api/finding-detail";
 import { useState } from "react";
 import { CodeBlock, Field, OutLink, UntrustedText } from "@/components/bits";
 import { Button } from "@/components/ui/button";

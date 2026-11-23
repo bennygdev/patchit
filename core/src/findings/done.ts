@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { fingerprint, isoTime, type Lane, type LaneState, type ScanStatus } from "../api/common.ts";
-import type { DoneView } from "../api/findings.ts";
+import type { DoneView } from "../api/triage.ts";
 import { matchesRecord } from "./match.ts";
 import { ADVISORY_ID_MAX, type StoredFinding } from "./schema.ts";
 import type { Tab } from "./tabs.ts";

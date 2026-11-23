@@ -1,4 +1,5 @@
-import type { DoneView, FindingView } from "@patchit/core/api/findings";
+import type { FindingView } from "@patchit/core/api/findings";
+import type { DoneView } from "@patchit/core/api/triage";
 import { MovedNote } from "@/components/moved-note";
 import { TriageTag } from "@/components/triage-tag";
 import { VersionStep } from "@/components/version-step";

@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
-import type { AdvisoryRecord } from "../../api/findings.ts";
+import type { AdvisoryRecord } from "../../api/finding-detail.ts";
 import type { ReportedFinding } from "../../findings/schema.ts";
 import { type Pins, type PlatformName, platformPinFor } from "../install/pins.ts";
 import { verifyInstalled } from "../install/verify.ts";

@@ -9,12 +9,8 @@ import {
 import { appInfo } from "@patchit/core/api/app";
 import { dailyStatus, doctor } from "@patchit/core/api/doctor";
 import { type ScanEvent, scanEvent } from "@patchit/core/api/events";
-import {
-  createIgnoresResponse,
-  doneResponse,
-  findingResponse,
-  findingsResponse,
-} from "@patchit/core/api/findings";
+import { findingResponse } from "@patchit/core/api/finding-detail";
+import { findingsResponse } from "@patchit/core/api/findings";
 import {
   deviceFlowStart,
   deviceFlowStatus,
@@ -27,6 +23,7 @@ import { repoListResponse } from "@patchit/core/api/repos";
 import { scanListResponse, scanResponse } from "@patchit/core/api/scans";
 import { settings } from "@patchit/core/api/settings";
 import { statsResponse } from "@patchit/core/api/stats";
+import { createIgnoresResponse, doneResponse } from "@patchit/core/api/triage";
 import type { ApiResult } from "../client.ts";
 import { createFakeClient } from "./client.ts";
 import { fp, repoIds, units } from "./ids.ts";

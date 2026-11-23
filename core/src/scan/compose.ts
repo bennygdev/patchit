@@ -1,5 +1,6 @@
 import type { ApiErrorBody } from "../api/errors.ts";
-import type { AdvisoryRecord, Target } from "../api/findings.ts";
+import type { AdvisoryRecord } from "../api/finding-detail.ts";
+import type { Target } from "../api/findings.ts";
 import type { LaneStatus, ScanData } from "../api/scans.ts";
 import type { StoredFinding } from "../findings/schema.ts";
 import type { SourceReport } from "../source/scan-root.ts";

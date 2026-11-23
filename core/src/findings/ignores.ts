@@ -9,7 +9,7 @@ import {
   ignoreReason,
   type VexJustification,
   vexJustification,
-} from "../api/findings.ts";
+} from "../api/triage.ts";
 import type { Issue } from "./result.ts";
 import { ADVISORY_ID_MAX } from "./schema.ts";
 import { tierIndex } from "./tier.ts";

@@ -6,7 +6,7 @@ import {
   SCAN_ROOT,
   SCANNER,
 } from "../../../test/fixtures/osv/captured.ts";
-import { advisoryRecord } from "../../api/findings.ts";
+import { advisoryRecord } from "../../api/finding-detail.ts";
 import { fingerprintOf } from "../../findings/fingerprint.ts";
 import { reportedFinding } from "../../findings/schema.ts";
 import { readRun } from "./lane.ts";

@@ -1,4 +1,5 @@
-import type { AdvisoryRecord, Target } from "../api/findings.ts";
+import type { AdvisoryRecord } from "../api/finding-detail.ts";
+import type { Target } from "../api/findings.ts";
 import { applyLifecycle, type LaneStates } from "../findings/lifecycle.ts";
 import { plural } from "../findings/plural.ts";
 import type { ReportedFinding, StoredFinding } from "../findings/schema.ts";

@@ -1,5 +1,6 @@
-import type { FindingDetail, Ignore } from "@patchit/core/api/findings";
+import type { FindingDetail } from "@patchit/core/api/finding-detail";
 import { BATCH_UNITS_PER_PART } from "@patchit/core/api/prompts";
+import type { Ignore } from "@patchit/core/api/triage";
 import { tabOf } from "../../lib/findings.ts";
 import type { ApiClient } from "../client.ts";
 import type { FakeContext } from "./client.ts";

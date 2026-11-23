@@ -1,5 +1,5 @@
 import { isoTime } from "../../api/common.ts";
-import { type AdvisoryRecord, advisoryRecord } from "../../api/findings.ts";
+import { type AdvisoryRecord, advisoryRecord } from "../../api/finding-detail.ts";
 import { ADVISORY_ID_MAX } from "../../findings/schema.ts";
 import type { OsvVulnerability } from "./report-schema.ts";
 

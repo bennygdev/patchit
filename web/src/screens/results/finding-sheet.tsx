@@ -1,4 +1,4 @@
-import type { FindingDetail } from "@patchit/core/api/findings";
+import type { FindingDetail } from "@patchit/core/api/finding-detail";
 import { osvLink } from "@patchit/core/prompts/advisories";
 import { Check, EyeOff, Sparkles, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";

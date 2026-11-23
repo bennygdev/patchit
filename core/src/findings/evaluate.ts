@@ -1,5 +1,6 @@
 import type { Lifecycle, ReopenReason, Tier, TierCounts, Triage } from "../api/common.ts";
-import type { DoneView, Ignore, RankReason } from "../api/findings.ts";
+import type { RankReason } from "../api/findings.ts";
+import type { DoneView, Ignore } from "../api/triage.ts";
 import type { ThreatLookup } from "../threat/lookup.ts";
 import { type AiSuggestion, aiSuggestionFor, type UnitExplanation } from "./ai-suggestion.ts";
 import { isNewSinceBaseline, isNewSinceLast } from "./baseline.ts";

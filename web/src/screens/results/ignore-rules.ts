@@ -1,4 +1,5 @@
-import type { FindingView, Ignore } from "@patchit/core/api/findings";
+import type { FindingView } from "@patchit/core/api/findings";
+import type { Ignore } from "@patchit/core/api/triage";
 import { formatDate } from "../../lib/format.ts";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;

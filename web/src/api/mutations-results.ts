@@ -1,6 +1,6 @@
 import type { ConsentRequest, Explanation } from "@patchit/core/api/ai";
-import type { CreateIgnoresRequest, DoneResponse } from "@patchit/core/api/findings";
 import type { BatchPromptRequest } from "@patchit/core/api/prompts";
+import type { CreateIgnoresRequest, DoneResponse } from "@patchit/core/api/triage";
 import type { ApiResult } from "./client.ts";
 import { useApiAction, useApiMutation } from "./mutation.ts";
 import { useApi } from "./provider.tsx";

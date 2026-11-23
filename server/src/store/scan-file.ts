@@ -1,6 +1,7 @@
 import { passState } from "@patchit/core/ai/pass/state";
 import { fingerprint } from "@patchit/core/api/common";
-import { advisoryRecord, target } from "@patchit/core/api/findings";
+import { advisoryRecord } from "@patchit/core/api/finding-detail";
+import { target } from "@patchit/core/api/findings";
 import { scanDetail } from "@patchit/core/api/scans";
 import { storedFinding } from "@patchit/core/findings/schema";
 import { storedExcerpt, UNIT_KEY_MAX } from "@patchit/core/scan/result";

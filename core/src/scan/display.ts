@@ -1,4 +1,5 @@
-import { type AdvisoryRecord, TITLE_MAX } from "../api/findings.ts";
+import type { AdvisoryRecord } from "../api/finding-detail.ts";
+import { TITLE_MAX } from "../api/findings.ts";
 import { clip } from "../findings/format.ts";
 import type { ReportedFinding } from "../findings/schema.ts";
 import { readThreat } from "../findings/tier.ts";

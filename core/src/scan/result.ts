@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { fingerprint } from "../api/common.ts";
-import { advisoryRecord, target } from "../api/findings.ts";
+import { advisoryRecord } from "../api/finding-detail.ts";
+import { target } from "../api/findings.ts";
 import { scanDetail } from "../api/scans.ts";
 import { storedFinding } from "../findings/schema.ts";
 

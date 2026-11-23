@@ -12,15 +12,8 @@ import type { AppInfo } from "@patchit/core/api/app";
 import type { DailyStatus, Doctor, InstallRequest } from "@patchit/core/api/doctor";
 import type { ErrorCode, ErrorResponse } from "@patchit/core/api/errors";
 import type { ScanEvent } from "@patchit/core/api/events";
-import type {
-  BaselineResponse,
-  CreateIgnoresRequest,
-  CreateIgnoresResponse,
-  DoneResponse,
-  FindingResponse,
-  FindingsResponse,
-  ResolutionsResponse,
-} from "@patchit/core/api/findings";
+import type { FindingResponse } from "@patchit/core/api/finding-detail";
+import type { FindingsResponse } from "@patchit/core/api/findings";
 import type {
   DeviceFlowStart,
   DeviceFlowStatus,
@@ -49,6 +42,13 @@ import type {
 } from "@patchit/core/api/scans";
 import type { Settings, SettingsPatch } from "@patchit/core/api/settings";
 import type { ExportQuery, StatsResponse } from "@patchit/core/api/stats";
+import type {
+  BaselineResponse,
+  CreateIgnoresRequest,
+  CreateIgnoresResponse,
+  DoneResponse,
+  ResolutionsResponse,
+} from "@patchit/core/api/triage";
 import type { FinishUploadResponse } from "@patchit/core/api/uploads";
 
 // Failures the client finds itself, beside the server's own codes; status 0 means no answer

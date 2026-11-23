@@ -1,5 +1,9 @@
-import type { AdvisoryRecord, FindingDetail, FindingEvidence } from "@patchit/core/api/findings";
-import { MAX_HISTORY_POINTS } from "@patchit/core/api/findings";
+import type {
+  AdvisoryRecord,
+  FindingDetail,
+  FindingEvidence,
+} from "@patchit/core/api/finding-detail";
+import { MAX_HISTORY_POINTS } from "@patchit/core/api/finding-detail";
 import { finishedScans } from "@patchit/core/findings/baseline";
 import type { EvaluatedFinding } from "@patchit/core/findings/evaluate";
 import { createMatchIndex } from "@patchit/core/findings/match";

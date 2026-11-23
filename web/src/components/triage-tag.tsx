@@ -1,4 +1,5 @@
-import type { DoneView, FindingView } from "@patchit/core/api/findings";
+import type { FindingView } from "@patchit/core/api/findings";
+import type { DoneView } from "@patchit/core/api/triage";
 import { cn } from "cn";
 import type { ReactNode } from "react";
 import { CodeSpans } from "@/components/code-spans";
