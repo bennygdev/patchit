@@ -129,7 +129,7 @@ Each scanner's row on the scan page ends **Done** with a count, **Not checked** 
 
 - **Daily:** patchit refreshes KEV and EPSS once a day and re-scans your saved GitHub repositories and local folders daily while it's running. Ranks move with the new data even without a new scan.
 - **Kept:** every scan is kept, with no limit. "Forget", in a repository's "…" menu on the Repositories page, deletes everything about it.
-- **Secrets in git history:** "Scan with history", in the "…" menu of a repository on the Repositories page and on its findings page, also runs Betterleaks over every past commit of a GitHub repository or a local git repository, so it finds secrets that were deleted but are still in every clone.
+- **Secrets in git history:** "Scan with history", in a repository's "…" menu on the Repositories page and on its findings page, also runs Betterleaks over every past commit of a GitHub repository or a local git repository, so it finds secrets that were deleted but are still in every clone.
   - It needs git, says what it does before it starts, and covers that one scan: daily re-scans never include history.
   - On GitHub it includes pull-request branches, outside contributors' too.
   - For a local folder, git itself reads the repository to copy its history, so scan the history only of folders you trust, with git kept up to date.
@@ -175,7 +175,7 @@ With your own API key, patchit explains each unit of fix in plain words: what th
 
 ### Export
 
-The Export menu saves the findings as JSON, or as SARIF 2.1.0 for GitHub code scanning. Exports hold no secret values and no lines of code, and leave out a local folder's path.
+Export, in the "…" menu on a repository's findings page, saves the findings as JSON, or as SARIF 2.1.0 for GitHub code scanning. Exports hold no secret values and no lines of code, and leave out a local folder's path.
 
 ### Settings
 
