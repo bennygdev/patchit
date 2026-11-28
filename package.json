@@ -15,7 +15,7 @@
     "bump-pins": "pnpm --filter @patchit/bump-pins bump-pins"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.7",
+    "@biomejs/biome": "2.6.8",
     "@types/node": "24.19.2",
     "typescript": "7.0.2"
   }

@@ -10,9 +10,9 @@
     "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.8.0",
+    "@anthropic-ai/sdk": "1.12.0",
     "@napi-rs/keyring": "2.1.2",
-    "openai": "7.57.0",
+    "openai": "7.62.0",
     "tar": "7.5.23",
     "zod": "4.6.7"
   },
