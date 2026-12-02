@@ -1,5 +1,15 @@
 import { createHash } from "node:crypto";
-import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -12,7 +22,8 @@ export type Sandbox = {
 };
 
 export async function makeSandbox(): Promise<Sandbox> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "patchit-test-"));
+  // The real path, as the sources return theirs (Windows runners' TEMP is an 8.3 short name)
+  const dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "patchit-test-")));
   const tmpRoot = path.join(dir, "a", "b", "tmp");
   await mkdir(tmpRoot, { recursive: true });
   return {
