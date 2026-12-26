@@ -1,7 +1,7 @@
 # DESIGN.md §18.4. First: pnpm --filter patchit-cli build, then pnpm pack in cli/
 
 # node:26-slim (Debian 13), multi-arch index digest, looked up 2026-11-21 (Node 26.13.1)
-FROM --platform=$BUILDPLATFORM node:26-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS app
+FROM --platform=$BUILDPLATFORM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS app
 COPY cli/package.json cli/patchit-cli-*.tgz cli/dis[t]/docker/install-scanners.mjs /pkg/
 WORKDIR /pkg
 # The image ships the tarball's own files, so it and the npm package hold the same bytes
@@ -20,7 +20,7 @@ RUN set -eu; \
 FROM scratch AS scanner-assets
 
 # DESIGN.md §4.3-§4.5: patchit's own installer, for the target's platform, run on the builder
-FROM --platform=$BUILDPLATFORM node:26-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS scanners
+FROM --platform=$BUILDPLATFORM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS scanners
 ARG TARGETARCH
 COPY --from=app /pkg/package/dist/pins.json /pkg/install-scanners.mjs /build/
 COPY --from=scanner-assets / /build/assets/
@@ -32,7 +32,7 @@ RUN node /build/install-scanners.mjs --arch "$TARGETARCH" --pins /build/pins.jso
     && chmod 0444 /opt/patchit/scanners/licences/* \
     && chmod -R a+rX,a-w /opt/patchit/scanners
 
-FROM node:26-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 LABEL org.opencontainers.image.source="https://github.com/bennygdev/patchit" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.description="patchit: a local web app that scans code repositories."
