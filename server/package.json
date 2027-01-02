@@ -9,7 +9,7 @@
     "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@hono/node-server": "2.1.8",
+    "@hono/node-server": "2.2.0",
     "@patchit/core": "workspace:*",
     "hono": "4.13.28",
     "zod": "4.6.7"
