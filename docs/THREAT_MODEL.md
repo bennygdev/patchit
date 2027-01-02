@@ -380,7 +380,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 **T9.1 The owner of a GitHub App can generate a private key at any time and mint installation tokens.** So whoever controls the project's app, or takes over the account that owns it, could read every repository it's installed on. This is how GitHub Apps work in general (inferred from GitHub's installation-token model, not tested).
 - The app asks only for Contents read and Metadata read, has no webhooks, and the UI recommends "Only select repositories".
 - Two alternatives avoid that trust: a fine-grained PAT, or the user's own app's client ID (DESIGN §11.4).
-- **Residual:** users of the project's app trust its owner. The README says so.
+- **Residual:** users of the project's app trust its owner. The [usage guide](guides/usage.md#add-a-repository) says so.
 
 **T9.2 Stolen tokens.**
 - Tokens live in the keychain, env or memory; never in files, logs or the browser (DESIGN §11). Access tokens last 8 hours.

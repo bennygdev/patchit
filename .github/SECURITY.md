@@ -12,7 +12,7 @@ In scope, including flaws in the [design](../docs/DESIGN.md) that the code faith
 - **Scanner supply chain:** flaws in how patchit pins, downloads, verifies and runs OSV-Scanner, Betterleaks and zizmor.
 - **Prompt injection:** content in a scanned repository, or in an advisory, that steers the AI explanation, breaks out of the fix prompt's data blocks, or gets the coding agent the user pastes the prompt into to do something the prompt didn't ask for.
 - **Keys and tokens:** anything that reads an API key or GitHub token back to the browser, writes one to disk, logs it, or sends it to any host other than its own provider.
-- **Leaks:** anything that sends code, secrets or other data anywhere the README's "What leaves your machine" doesn't list, or sends a secret value unredacted.
+- **Leaks:** anything that sends code, secrets or other data anywhere [What leaves your machine](../docs/guides/privacy.md) doesn't list, or sends a secret value unredacted.
 - **The localhost server:** another web page, another local user or another process using patchit's API without the launch token or session, including DNS rebinding, cross-site requests and cookie tricks.
 - **Running the scanned code:** anything that makes patchit, a scanner or git run code from a scanned project, or write outside its own folders.
 - **Hidden findings:** a scanned repository hiding findings from patchit, or making a failed scan look clean.
