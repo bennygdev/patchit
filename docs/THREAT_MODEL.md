@@ -102,10 +102,11 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 - **Residual:** the scanners still parse hostile files. A parser bug in a scanner could be exploited, with the user's rights in npx mode, or the container's in Docker (T3.5).
 
 **T1.6 A hostile tarball.** Path traversal, absolute paths, symbolic links to `/`, hard links, devices, archive bombs by count, size or depth, very long paths, case clashes, Windows reserved names.
-- node-tar parses only; patchit writes:
+- node-tar parses only, from an entry point that can't reach the file system; patchit writes:
   - links and devices are never written;
   - unsafe paths, entries outside the top folder and mismatched header and pax names abort the extraction;
   - entry, size, depth and path-length caps, with the gunzipped stream counted as it arrives;
+  - a header that tar programs read in different ways fails the source, which makes it harder to hide a file from the scan;
   - files written with `wx` under a fresh temp folder, always removed (DESIGN §6.1, §6.4, §6.5, §6.7).
 - **Residual:** a bug in node-tar's parser. Its pinned version is checked against OSV (DESIGN §18.1). Most of node-tar's past advisories were in its write path, which patchit doesn't use.
 
@@ -235,7 +236,7 @@ What patchit protects, who might attack it, how each attack is stopped, and what
 
 **T3.3 Archive tricks in a release.**
 - Only the pinned entry is extracted; unsafe entries refuse the archive (DESIGN §4.4).
-- **Residual:** on Windows, node-tar turns backslashes in pax and GNU long names into `/` before patchit's filter sees them (ustar names are checked raw). Only the exact pinned entry is ever written, so a renamed entry can't land elsewhere. The first `pins.json` was made by hand with the checks in DESIGN §4.7, before the maintainer tool existed; its `--check` confirmed it field by field on 2026-11-21.
+- **Residual:** the first `pins.json` was made by hand with the checks in DESIGN §4.7, before the maintainer tool existed; its `--check` confirmed it field by field on 2026-11-21.
 
 **T3.4 The cached binary is changed after install.**
 - The cache is read-only, and each binary is re-hashed against `pins.json` before every spawn (DESIGN §4.5).

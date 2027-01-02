@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { open, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -93,6 +94,20 @@ describe("GitHub tarballs: the happy path", () => {
   });
 });
 
+describe("GitHub tarballs: a disk that fails", () => {
+  test("a full disk fails the source and leaves nothing behind", async (t) => {
+    const handle = await open(path.join(box.tmpRoot, "probe"), "w");
+    const fileHandle = Object.getPrototypeOf(handle) as typeof handle;
+    await handle.close();
+    await rm(path.join(box.tmpRoot, "probe"));
+    t.mock.method(fileHandle, "writeFile", async () => {
+      throw Object.assign(new Error("no space left"), { code: "ENOSPC" });
+    });
+    const result = await extract(githubTarball([{ path: "a", body: "1" }]));
+    await assertRefused(result, "write_failed");
+  });
+});
+
 describe("GitHub tarballs: unsafe paths abort", () => {
   const cases: [string, TarSpec, string][] = [
     ["a '..' segment", { path: `${TOP}/../evil`, body: "x" }, "dot_segment"],
@@ -102,6 +117,7 @@ describe("GitHub tarballs: unsafe paths abort", () => {
     ["a drive letter", { path: "C:/Windows/evil", body: "x" }, "drive_letter"],
     ["a backslash", { path: `${TOP}\\..\\evil`, body: "x" }, "backslash"],
     ["a control character", { path: `${TOP}/a\u001bb`, body: "x" }, "control_char"],
+    ["a backslash in a pax name", { path: "x", pax: { path: `${TOP}/a\\..\\b` } }, "backslash"],
     [
       "a control character in a pax name",
       { path: "x", pax: { path: `${TOP}/\u0085` } },
@@ -111,6 +127,7 @@ describe("GitHub tarballs: unsafe paths abort", () => {
     ["an empty segment", { path: `${TOP}//a`, body: "x" }, "empty_segment"],
     ["a second top folder", { path: "other-top/a", body: "x" }, "outside_top_folder"],
     ["a file beside the top folder", { path: "loose.txt", body: "x" }, "outside_top_folder"],
+    ["a file named like the top folder", { path: TOP, body: "x" }, "outside_top_folder"],
   ];
   for (const [name, spec, problem] of cases) {
     test(name, async () => {
@@ -129,6 +146,20 @@ describe("GitHub tarballs: unsafe paths abort", () => {
     ]);
     assert.deepEqual(await inRoot(root), ["a"]);
     assert.equal(await readFile(path.join(root.path, "a"), "utf8"), "cut");
+  });
+
+  test("the download stops there", async () => {
+    const noise = Array.from({ length: 40 }, () => ({ path: "n", body: randomBytes(64 * 1024) }));
+    const bytes = githubTarball([{ path: "../evil", body: "x" }, ...noise]);
+    let read = 0;
+    async function* download() {
+      for (let at = 0; at < bytes.length; at += 64 * 1024) {
+        read += 1;
+        yield bytes.subarray(at, at + 64 * 1024);
+      }
+    }
+    await assertRefused(await extract(download()), "unsafe_archive", "dot_segment");
+    assert.ok(read < 20, `read ${read} of 40 chunks`);
   });
 
   test("a pax name that disagrees with the header's prefix", async () => {
@@ -181,8 +212,61 @@ describe("GitHub tarballs: links and devices are skipped, never extracted", () =
     );
   });
 
+  test("a sparse file, whose bytes in the archive aren't its content", async () => {
+    const root = await extracted([
+      { path: "gnu", type: "S", body: "x" },
+      { path: "pax", pax: { "GNU.sparse.major": "1", "GNU.sparse.minor": "0" }, body: "x" },
+      { path: "after", body: "1" },
+    ]);
+    assert.deepEqual(await inRoot(root), ["after"]);
+    assert.deepEqual(root.skipped, [
+      { path: "gnu", reason: "device" },
+      { path: "pax", reason: "device" },
+    ]);
+  });
+
   test("a link with an unsafe name still aborts", async () => {
     const bytes = githubTarball([{ path: "../l", type: "2", linkpath: "/" }]);
     await assertRefused(await extract(bytes), "unsafe_archive", "dot_segment");
   });
+});
+
+// Archives two tar programs would read differently, which can hide a file from a scan
+describe("GitHub tarballs: nothing is read two ways", () => {
+  test("a newline in a pax value can't start a second record", async () => {
+    const root = await extracted([
+      { path: "real.txt", pax: { comment: `x\n40 path=${TOP}/forged.txt\n` }, body: "1" },
+    ]);
+    assert.deepEqual(await inRoot(root), ["real.txt"]);
+  });
+
+  const entry: TarSpec = { path: `${TOP}/a`, body: "1" };
+  const record = (text: string) => `${text.length + 3} ${text}`;
+  const cases: [string, TarSpec[]][] = [
+    [
+      "a global header that sets a path",
+      [{ path: "g", type: "g", body: record(`path=${TOP}/b\n`) }, entry],
+    ],
+    ["a global header that sets a size", [{ path: "g", type: "g", body: "10 size=0\n" }, entry]],
+    [
+      "two pax headers for one entry",
+      [
+        { path: "x", type: "x", body: "13 comment=a\n" },
+        { ...entry, pax: { comment: "b" } },
+      ],
+    ],
+    ["a pax size that isn't a plain number", [{ ...entry, pax: { size: "0x1" } }]],
+    [
+      "a pax record with the wrong length",
+      [{ path: "x", type: "x", body: "99 comment=a\n" }, entry],
+    ],
+    ["a link with a body", [{ path: `${TOP}/l`, type: "2", linkpath: "a", body: "1" }, entry]],
+    ["a file named like a folder", [{ path: `${TOP}/d/`, body: "1" }, entry]],
+  ];
+  for (const [name, specs] of cases) {
+    test(`${name} is damage`, async () => {
+      const bytes = tarball([{ path: `${TOP}/`, type: "5" }, ...specs]);
+      await assertRefused(await extract(bytes), "bad_archive");
+    });
+  }
 });

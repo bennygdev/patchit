@@ -1,6 +1,6 @@
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
-import { Parser, ReadEntry } from "tar";
+import { type EntryData, Parser } from "tar/core";
 import { checkEntryName } from "./entry-name.ts";
 import { type Extracted, type Failure, fail, isTooLarge, quote, tooLarge } from "./failure.ts";
 
@@ -26,21 +26,14 @@ export async function extractTarGzEntry(
     if (isTooLarge(error)) return tooLarge(cap);
     return fail("bad_archive", "The archive's gzip data is corrupt.");
   }
-  // node-tar would decompress a second gzip layer itself, past the cap
-  if (tar[0] === 0x1f && tar[1] === 0x8b) {
-    return fail("bad_archive", "The archive is compressed twice.");
-  }
   return readEntries(tar, entry);
 }
 
-// Every entry is classified; only the pinned one is let through the filter and read
-function classify(entry: ReadEntry, wanted: string): Failure | "skip" | "pinned" | "not_file" {
-  // node-tar turns backslashes into slashes on Windows, so the raw header name is checked too
-  const raw = entry.header.path ?? "";
-  const shown = raw.includes("\\") ? raw : entry.path;
-  const name = checkEntryName(shown);
+// Every entry is classified; only the pinned one is read
+function classify(entry: EntryData, wanted: string): Failure | "skip" | "pinned" | "not_file" {
+  const name = checkEntryName(entry.path);
   if (!name.ok) {
-    return fail("unsafe_entry", `Archive refused: entry ${quote(shown)} ${name.reason}.`);
+    return fail("unsafe_entry", `Archive refused: entry ${quote(entry.path)} ${name.reason}.`);
   }
   if (LINK_OR_DEVICE.has(entry.type)) {
     return fail("unsafe_entry", `Archive refused: ${quote(entry.path)} is a link or device.`);
@@ -52,65 +45,30 @@ function classify(entry: ReadEntry, wanted: string): Failure | "skip" | "pinned"
   return REGULAR.has(entry.type) ? "pinned" : "not_file";
 }
 
-function readEntries(tar: Buffer, wanted: string): Promise<Extracted> {
-  return new Promise((resolve) => {
-    const classified = new WeakSet<ReadEntry>();
-    const chunks: Buffer[] = [];
-    let refusal: Failure | null = null;
-    let pinned: ReadEntry | null = null;
-    let settled = false;
-    const refuse = (failure: Failure): false => {
-      refusal ??= failure;
-      return false;
-    };
-    const settle = (result: Extracted) => {
-      if (settled) return;
-      settled = true;
-      resolve(result);
-    };
-
-    const filter = (_path: string, entry: unknown): boolean => {
-      if (!(entry instanceof ReadEntry)) {
-        return refuse(fail("bad_archive", "Unexpected tar entry."));
-      }
-      classified.add(entry);
-      const verdict = classify(entry, wanted);
-      if (typeof verdict === "object") return refuse(verdict);
-      if (verdict === "skip") return false;
-      if (pinned !== null) {
-        return refuse(fail("entry_duplicate", `${quote(wanted)} appears twice.`));
-      }
-      pinned = entry;
-      if (verdict === "not_file") {
-        return refuse(fail("entry_not_file", `${quote(wanted)} isn't a file.`));
-      }
-      return true;
-    };
-
-    const parser = new Parser({
-      strict: true,
-      zstd: false,
-      filter,
-      onReadEntry: (entry) => entry.on("data", (chunk: Buffer) => chunks.push(chunk)),
-    });
-    // Entries node-tar skips before the filter (unknown types, oversized headers) refuse it too
-    parser.on("ignoredEntry", (entry: ReadEntry) => {
-      if (!classified.has(entry)) {
-        refuse(fail("unsafe_entry", "Archive refused: unsupported entry."));
-      }
-    });
-    parser.on("error", () => settle(fail("bad_archive", "The archive's tar data is corrupt.")));
-    parser.on("end", () => settle(finish()));
-    parser.end(tar);
-
-    function finish(): Extracted {
-      if (refusal !== null) return refusal;
-      if (pinned === null) return fail("entry_missing", `The archive has no ${quote(wanted)}.`);
-      const bytes = Buffer.concat(chunks);
-      if (bytes.length !== pinned.size) {
-        return fail("bad_archive", "The archive's entry is cut short.");
-      }
-      return { ok: true, bytes };
+function readEntries(tar: Buffer, wanted: string): Extracted {
+  // node-tar only parses; strict: any damage throws
+  const parser = new Parser({ strict: true });
+  parser.push(tar);
+  parser.end();
+  const chunks: Uint8Array[] = [];
+  let found = false;
+  let reading = false;
+  try {
+    for (let event = parser.next(); event !== undefined; event = parser.next()) {
+      if (event.type === "body" && reading) chunks.push(event.data);
+      if (event.type === "entryEnd") reading = false;
+      if (event.type !== "entry") continue;
+      const verdict = classify(event.entry, wanted);
+      if (typeof verdict === "object") return verdict;
+      if (verdict === "skip") continue;
+      if (found) return fail("entry_duplicate", `${quote(wanted)} appears twice.`);
+      if (verdict === "not_file") return fail("entry_not_file", `${quote(wanted)} isn't a file.`);
+      found = true;
+      reading = true;
     }
-  });
+  } catch {
+    return fail("bad_archive", "The archive's tar data is corrupt.");
+  }
+  if (!found) return fail("entry_missing", `The archive has no ${quote(wanted)}.`);
+  return { ok: true, bytes: Buffer.concat(chunks) };
 }

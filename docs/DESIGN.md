@@ -418,10 +418,10 @@ The archive is already verified by hash, so these are defence in depth.
 - **Only the pinned `entry` is extracted.** Other regular files (`LICENSE`, `README.md`) are skipped.
 - **Refuse the whole archive** when any entry:
   - has an absolute path, any `:` (a drive letter or a Windows alternate data stream), a backslash, a control character, or a `..` segment;
-  - is a symbolic link, hard link, device, or a type node-tar skips before the filter (an unknown type, an oversized pax header);
+  - is a symbolic link, hard link, device, sparse file, or any other type that isn't a plain file or folder;
   - or when the pinned entry is missing, appears twice, or isn't a regular file.
   - `./name` is read as `name`.
-- **`tar.gz`:** node-tar, reading entries with a filter. Nothing is written by node-tar itself; patchit writes the one entry. A second gzip layer inside is refused.
+- **`tar.gz`:** node-tar's parser in strict mode, from `tar/core`, its entry point that can't reach the file system. patchit gunzips first, looks at every entry, and writes the one it wants. Any damage refuses the archive: a bad checksum, a cut-off entry, a pax header over 1 MB, a second gzip layer.
 - **`zip`:** a minimal reader of the central directory:
   - stored and deflate methods only, on every entry (`zlib.inflateRawSync` with `maxOutputLength` set to the cap below);
   - the entry's local header must agree with the central directory (name, method, flags, CRC-32 and sizes), or the archive is refused. When flag bit 3 is set (Go's zip writer sets it), the local CRC and sizes are zero, and the data descriptor after the data must agree instead;
@@ -738,15 +738,16 @@ patchit uses the system's `git`, never one it downloads. `doctor` shows whether 
 - Download: `GET https://api.github.com/repos/{owner}/{repo}/tarball/{sha}` with the token. It answers 302 to `codeload.github.com`. For a private repository that link expires after five minutes ([docs](https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-tar)).
   - The redirect may only go to `codeload.github.com`. The `Authorization` header is never sent to it.
   - The link is never logged.
-- **The response streams through gunzip,** counted against the total-bytes cap (§6.5) with headers and padding, **into node-tar's parser** in strict mode. node-tar writes nothing.
+- **The response streams through gunzip,** counted against the total-bytes cap (§6.5) with headers and padding, **into node-tar's parser** in strict mode, from `tar/core`, its entry point that can't reach the file system.
   - patchit strips GitHub's top folder, checks each entry, and writes it itself into a fresh temp folder (`patchit-src-`) with flag `wx`: files 0600, folders 0700.
-  - Since patchit gunzips, node-tar's own ratio check doesn't apply; the byte cap replaces it.
-- **The entry filter:**
+  - node-tar's parser doesn't decompress, so the byte cap is the only limit on a bomb.
+  - patchit asks for one event at a time and finishes writing it before the next, so a slow disk holds back the download.
+- **What happens to each entry:**
   - regular files and folders are written;
   - **symbolic links, hard links, devices and FIFOs are skipped, never written,** and listed with the reason. Other special types are listed as `device`;
   - **an absolute path, a drive letter, a backslash, a `..` segment, a NUL or control character aborts the extraction,** and the scan fails ("unsafe archive");
   - so does an entry outside the one top folder, or one whose header name and pax name disagree;
-  - any node-tar warning (a bad checksum, a cut-off archive, a pax header over 1 MB) fails the source as damaged;
+  - any node-tar warning (a bad checksum, a cut-off archive, a pax header over 1 MB) fails the source as damaged. So does a header that tar programs read in different ways, such as a global pax header that sets a path, or a pax size that isn't a plain number: it could hide a file from the scan;
   - the path rules (§6.4) and caps (§6.5) apply to every entry.
 - No skip list: everything in a tarball was committed, so a committed `dist/` with a secret in it is a real leak.
 - The temp folder is removed when the scan ends, in `finally`.

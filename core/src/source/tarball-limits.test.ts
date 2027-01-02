@@ -251,7 +251,6 @@ describe("GitHub tarballs: damaged input", () => {
     ],
     [
       "a pax header over node-tar's 1 MB limit",
-      // node-tar drops it silently, so the next entry would lose its pax name
       () =>
         githubTarball([
           { path: "p", type: "x", body: Buffer.alloc(2 * 1024 * 1024, 0x20) },

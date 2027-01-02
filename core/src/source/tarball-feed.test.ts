@@ -1,65 +1,50 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { describe, test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { type FeedParser, feedTarball } from "./tarball-feed.ts";
-
-type Fake = FeedParser & { written: number[]; full: boolean };
-
-function fakeParser(): Fake {
-  const fake = Object.assign(new EventEmitter(), {
-    written: [] as number[],
-    full: false,
-    write(chunk: Buffer) {
-      fake.written.push(chunk.length);
-      return !fake.full;
-    },
-  });
-  return fake;
-}
+import { feedTarball } from "./tarball-feed.ts";
 
 // Many inflated chunks: zlib hands them over 16 KiB at a time
 const body = gzipSync(Buffer.alloc(200_000, 1));
-const never = new Promise<void>(() => {});
 
 describe("the tarball feed", () => {
-  test("stops parsing at the end-of-archive blocks but keeps counting", async () => {
-    const parser = fakeParser();
-    const outcome = await feedTarball(body, {
-      parser,
-      maxBytes: Infinity,
-      stopped: never,
-      isStopped: () => false,
-      sawEnd: () => parser.written.length > 0,
-    });
-    assert.equal(outcome, "done");
-    assert.equal(parser.written.length, 1);
-    const capped = fakeParser();
-    const over = await feedTarball(body, {
-      parser: capped,
-      maxBytes: 100_000,
-      stopped: never,
-      isStopped: () => false,
-      sawEnd: () => capped.written.length > 0,
-    });
-    assert.equal(over, "too_large");
+  test("hands over every byte, and stops past the cap", async () => {
+    let bytes = 0;
+    const take = async (chunk: Uint8Array) => {
+      bytes += chunk.length;
+      return true;
+    };
+    assert.equal(await feedTarball(body, { maxBytes: 200_000, take }), "done");
+    assert.equal(bytes, 200_000);
+    bytes = 0;
+    assert.equal(await feedTarball(body, { maxBytes: 199_999, take }), "too_large");
+    assert.ok(bytes < 200_000);
   });
 
-  test("waits for drain after a false write", async () => {
-    const parser = fakeParser();
-    parser.full = true;
+  test("reads nothing more until a chunk is handled", async () => {
+    let chunks = 0;
+    const gate = Promise.withResolvers<void>();
     const feeding = feedTarball(body, {
-      parser,
       maxBytes: Infinity,
-      stopped: never,
-      isStopped: () => false,
-      sawEnd: () => false,
+      take: async () => {
+        chunks += 1;
+        await gate.promise;
+        return true;
+      },
     });
     await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.equal(parser.written.length, 1);
-    parser.full = false;
-    parser.emit("drain");
+    assert.equal(chunks, 1);
+    gate.resolve();
     assert.equal(await feeding, "done");
-    assert.ok(parser.written.length > 1);
+    assert.ok(chunks > 1);
+  });
+
+  test("stops reading once a chunk is refused", async () => {
+    let chunks = 0;
+    const take = async () => {
+      chunks += 1;
+      return chunks < 2;
+    };
+    assert.equal(await feedTarball(body, { maxBytes: Infinity, take }), "stopped");
+    assert.equal(chunks, 2);
   });
 });

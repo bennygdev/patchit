@@ -1,8 +1,5 @@
-import { once } from "node:events";
-import type { WriteStream } from "node:fs";
-import { Parser } from "tar/parse";
-import { ReadEntry } from "tar/read-entry";
-import type { EntryTypeName } from "tar/types";
+import type { FileHandle } from "node:fs/promises";
+import { type EntryData, Parser } from "tar/core";
 import { type SourceLimits, TARBALL_LIMITS } from "./caps.ts";
 import {
   badArchive,
@@ -29,7 +26,6 @@ export type GithubTarballOptions = {
   limits?: SourceLimits;
 };
 
-type Write = Extract<IntakeDecision, { action: "write" }>;
 type Unpacked = { ok: true; report: SourceReport } | { ok: false; error: SourceError };
 
 export async function extractGithubTarball(options: GithubTarballOptions): Promise<SourceResult> {
@@ -52,7 +48,7 @@ export async function extractGithubTarball(options: GithubTarballOptions): Promi
   }
 }
 
-function entryType(type: EntryTypeName): EntryType {
+function entryType(type: EntryData["type"]): EntryType {
   switch (type) {
     case "File":
     case "OldFile":
@@ -76,39 +72,22 @@ async function unpackInto(
 ): Promise<Unpacked> {
   const intake = createIntake({ limits, skipList: false, refusals: "refuse" });
   const writer = createTreeWriter(root);
-  const writes = new WeakMap<ReadEntry, Write>();
-  const seen = new WeakSet<ReadEntry>();
-  const jobs = new Set<Promise<void>>();
-  const streams = new Set<WriteStream>();
-  const state: { failure: SourceError | null; top: string | null; ended: boolean } = {
+  // node-tar only parses, and patchit writes what the rules admit; strict: any damage throws
+  const parser = new Parser({ strict: true });
+  const state: { failure: SourceError | null; top: string | null; out: FileHandle | null } = {
     failure: null,
     top: null,
-    ended: false,
+    out: null,
   };
-  const { promise: stopped, resolve: stop } = Promise.withResolvers<void>();
-
-  // Nothing is written by node-tar itself: it parses, and patchit writes what the rules admit
-  const parser = new Parser({
-    strict: true,
-    brotli: false,
-    zstd: false,
-    filter: (_path, entry) => entry instanceof ReadEntry && admit(entry),
-  });
 
   const fail = (error: SourceError) => {
-    if (state.failure !== null) return;
-    state.failure = error;
-    stop();
-    for (const stream of streams) stream.destroy();
-    parser.abort(new Error(error.code));
-  };
-  const refuse = (problem: UnsafeProblem) => {
-    fail(unsafeArchive(problem));
+    state.failure ??= error;
     return null;
   };
+  const refuse = (problem: UnsafeProblem) => fail(unsafeArchive(problem));
 
   // DESIGN.md §6.1: unsafe names abort, links and devices are skipped and listed
-  const decide = (entry: ReadEntry): IntakeDecision | null => {
+  const decide = (entry: EntryData): IntakeDecision | null => {
     const type = entryType(entry.type);
     const raw = entry.header.path ?? "";
     const whole = checkPath(type === "dir" && raw.endsWith("/") ? raw.slice(0, -1) : raw);
@@ -123,96 +102,69 @@ async function unpackInto(
     if (rest.length === 0) return null;
     const decision = intake.consider(rest.join("/"), type, entry.size);
     if (decision.action === "refuse") return refuse(decision.refusal);
-    if (decision.action === "over_cap") {
-      fail(tooLarge(decision.cap, decision.limit));
-      return null;
-    }
+    if (decision.action === "over_cap") return fail(tooLarge(decision.cap, decision.limit));
     return decision;
   };
 
-  const admit = (entry: ReadEntry): boolean => {
-    seen.add(entry);
-    if (state.failure !== null) return false;
+  const begin = async (entry: EntryData) => {
     const decision = decide(entry);
-    if (decision?.action !== "write") return false;
-    writes.set(entry, decision);
-    return true;
-  };
-
-  const makeDir = async (entry: ReadEntry, write: Write) => {
-    entry.resume();
-    const outcome = await writer.ensureDir(write.segments);
-    if (outcome === "outside") refuse("escapes_root");
-    if (outcome === "clash") intake.recordClash(write.path, null);
-  };
-
-  const writeFile = async (entry: ReadEntry, write: Write) => {
-    const opened = await writer.openFile(write.segments);
-    if (opened.kind !== "opened") {
-      entry.resume();
-      if (opened.kind === "outside") refuse("escapes_root");
-      else intake.recordClash(write.path, entry.size);
+    if (decision?.action !== "write") return;
+    if (entryType(entry.type) === "dir") {
+      const outcome = await writer.ensureDir(decision.segments);
+      if (outcome === "outside") refuse("escapes_root");
+      if (outcome === "clash") intake.recordClash(decision.path, null);
       return;
     }
-    if (state.failure !== null) {
-      await opened.handle.close();
-      return;
-    }
-    const out = opened.handle.createWriteStream();
-    streams.add(out);
+    const opened = await writer.openFile(decision.segments);
+    if (opened.kind === "opened") state.out = opened.handle;
+    else if (opened.kind === "outside") refuse("escapes_root");
+    else intake.recordClash(decision.path, entry.size);
+  };
+
+  const closeFile = async () => {
+    const out = state.out;
+    state.out = null;
+    await out?.close();
+  };
+
+  const nextEvent = () => {
     try {
-      await new Promise<void>((resolve, reject) => {
-        out.once("error", reject);
-        out.once("close", resolve);
-        entry.pipe(out);
-      });
-    } finally {
-      streams.delete(out);
+      return parser.next();
+    } catch {
+      fail(badArchive());
     }
   };
 
-  parser.on("entry", (entry: ReadEntry) => {
-    const write = writes.get(entry);
-    if (write === undefined || state.failure !== null) {
-      entry.resume();
-      return;
+  // Each event is finished before the next one, so a slow disk holds back the download
+  const readEvents = async () => {
+    try {
+      for (let event = nextEvent(); event !== undefined; event = nextEvent()) {
+        if (event.type === "entry") await begin(event.entry);
+        if (event.type === "body") await state.out?.writeFile(event.data);
+        if (event.type === "entryEnd") await closeFile();
+        if (state.failure !== null) return;
+      }
+    } catch (error) {
+      fail(writeFailed(error));
     }
-    const job = entryType(entry.type) === "dir" ? makeDir(entry, write) : writeFile(entry, write);
-    const tracked = job.catch((error: unknown) => fail(writeFailed(error)));
-    jobs.add(tracked);
-    void tracked.finally(() => jobs.delete(tracked));
-  });
-  // Entries node-tar drops before the filter: unknown types, and oversized pax headers
-  parser.on("ignoredEntry", (entry: ReadEntry) => {
-    if (seen.has(entry) || state.failure !== null) return;
-    if (entry.meta) fail(badArchive());
-    else decide(entry);
-  });
-  parser.on("eof", () => {
-    state.ended = true;
-  });
-  // strict: every node-tar warning (bad checksum, truncation, bad header) arrives here
-  parser.on("error", () => fail(badArchive()));
+  };
 
-  const outcome = await feedTarball(input, {
-    parser,
-    maxBytes: limits.maxTotalBytes,
-    stopped,
-    isStopped: () => state.failure !== null,
-    sawEnd: () => state.ended,
-  });
+  // The parser drops what follows the end-of-archive block; the feed still counts it
+  const take = async (chunk: Uint8Array) => {
+    parser.push(chunk);
+    await readEvents();
+    return state.failure === null;
+  };
+
+  const outcome = await feedTarball(input, { maxBytes: limits.maxTotalBytes, take });
   if (outcome === "too_large") fail(tooLarge("total_bytes", limits.maxTotalBytes));
   if (outcome === "read_failed") fail(readFailed());
   if (outcome === "bad_archive") fail(badArchive());
   if (outcome === "done") {
-    const finished = once(parser, "end").then(
-      () => undefined,
-      () => undefined,
-    );
     parser.end();
-    await Promise.race([finished, stopped]);
+    await readEvents();
   }
-  while (jobs.size > 0) await Promise.all(jobs);
+  await closeFile().catch((error: unknown) => fail(writeFailed(error)));
   return state.failure === null
     ? { ok: true, report: intake.report() }
     : { ok: false, error: state.failure };
